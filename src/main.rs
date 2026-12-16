@@ -6,7 +6,7 @@ mod i18n;
 mod autostart;
 mod gdi;
 mod icon;
-mod inspect;
+mod apps;
 mod settings;
 mod features;
 mod sensors;

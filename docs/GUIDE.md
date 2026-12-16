@@ -9,11 +9,11 @@
 
 [Overview](../README.md) · [Hardware compatibility](HARDWARE.md) · [Privacy](../PRIVACY.md)
 
-Start the [portable build](../README.md#build-from-source). Look beside the notification area on the primary taskbar. New profiles use Midnight Navy. Screenshots here show the Windows UI with sample readings, fictional apps and demonstration IDs. Your sensors and available space will differ.
+Start the [portable build](../README.md#build-from-source). Look beside the notification area on the primary taskbar. New profiles use Midnight Navy. Screenshots here show the Windows UI with sample readings, fictional apps. Your sensors and available space will differ.
 
 <img src="taskbar.png" width="466" alt="Default taskbar with CPU, GPU, RAM, power and temperature">
 
-**Click** to see the recent CPU, RAM and GPU graphs. Press **Esc** or click elsewhere to close the panel. **Right-click** for display shortcuts, **Settings and activity** or **Exit**.
+**Click** to see the recent CPU, RAM and GPU graphs. Choose **Settings** to customize the display or **Exit LoadOwl** to close every overlay. Use **Tab** or **Shift+Tab** to focus an action, then **Enter** or **Space** to activate it. Press **Esc** or click elsewhere to close just the panel. **Right-click** for display shortcuts, **Settings and activity** or **Exit**.
 
 <img src="menu.png" width="334" alt="LoadOwl menu for the primary display with View details, Settings and activity, appearance and startup controls">
 
@@ -23,7 +23,7 @@ Open **Settings and activity → General**. The default readings use Windows cou
 
 ![General with power and temperature on and optional collection off](settings-general.png)
 
-**Processor utility** accounts for CPU speed. Leave it off for busy time, the fraction of the interval the processors spent working. The two percentages can differ. **App ranking**, **Process inspection** and **Service inspection** each unlock one tab. These readers operate only while an activity tab is open. Close Settings or return to General to discard the activity view.
+**Processor utility** accounts for CPU speed. Leave it off for busy time, the fraction of the interval the processors spent working. The two percentages can differ. **App ranking** unlocks the Apps tab. It samples resources only while that tab is open. Leaving Apps discards the results.
 
 ## Show LoadOwl on multiple monitors
 
@@ -76,7 +76,7 @@ Open **Settings and activity → General**, enable **Network speeds**, then choo
 
 In **Sensors**, each selector lists the original channels from the enabled providers. **Automatic** chooses a reading for you. The checkboxes control the Windows battery, energy meters, WDDM GPU temperature and ACPI thermal zones independently. Turning off a provider stops its reader. Hiding a metric under **Metrics** only changes that taskbar.
 
-Click the bar to see **Power** and **Temperature**. A small square marks the sources used on the taskbar. In automatic mode, **PWR** prefers battery draw while discharging, then an enabled CPU package source, then a Windows component meter. **TEMP** prefers a supported CPU reading, then the main GPU, then the hottest reported thermal zone. An unavailable CPU package sensor shows a dash. A thermal zone can cover several devices.
+Click the bar to see **Power** and **Temperature**. A small square marks the sources used on the taskbar. In automatic mode, **PWR** prefers battery draw while discharging, then a Windows energy meter. **TEMP** prefers the main GPU, then the hottest reported thermal zone. A thermal zone can cover several devices. LoadOwl does not report a CPU die temperature.
 
 Choose **More sensors** or press **Enter** in the popup to see the original sensor names, sources, sample ages and values. Click a row or use the arrow keys and **Enter** to pin it across all displays. **Page Up** and **Page Down** move between pages. Choose **Automatic** for that category to reset it. **Esc** returns to the summary, then closes the popup. A missing pinned source stays selected and displays a dash.
 
@@ -86,37 +86,18 @@ On hardware that reports identical APU and Socket Power, the summary combines th
 
 [Default sensor settings](settings-sensors.png) · [Supported hardware and limitations](HARDWARE.md)
 
-## Optional CPU readings
-
-Open **Settings and activity → Sensors**. Both checkboxes below are off on fresh installs and upgrades. LoadOwl never starts another monitor, requests elevation or installs drivers.
-
-- **LibreHardwareMonitor · WMI** reads CPU channels published by a running [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) instance with local WMI support.
-- **HWiNFO · shared memory** reads an existing local HWiNFO sensor session. Enable **Shared Memory Support** in HWiNFO if your [edition and license](https://www.hwinfo.com/licenses/) allow it. Sharing can expire.
-
-The status below each switch shows available values or explains when data is missing. With both enabled, Automatic tries LibreHardwareMonitor first for each reading. Select a specific sensor to override it. A missing automatic source falls back to the next available reading. Turning off Power or Temperature in General also applies to these readers.
-
-Windows energy meters can provide CPU package watts without either add-on. Look for **CPU package #0 · RAPL** in the popup and the original meter such as `RAPL_Package0_PKG` under **More sensors**. The taskbar shows tenths of a watt below 10 W and displays `<0.1W` for smaller positive readings. CPU Power, package power and battery draw measure different scopes. Keep them separate.
-
-![Example of LibreHardwareMonitor selected with simulated CPU package watts and Tctl/Tdie temperature](settings-cpu.png)
-
-If a provider is unavailable, check that it is already publishing locally. Try **Automatic** to return to available readings. A GPU or thermal-zone reading is labeled separately. Do not use it as a CPU temperature.
+Windows energy meters can provide CPU package watts on supported devices. Look for **CPU package #0 · RAPL** in the popup and the original meter such as `RAPL_Package0_PKG` under **More sensors**. The taskbar shows tenths of a watt below 10 W and displays `<0.1W` for smaller positive readings. CPU Power, package power and battery draw measure different scopes. Keep them separate.
 
 ## Investigate a CPU spike
 
 Suppose the taskbar shows **43% CPU** while you export a document. The one-minute chart can show when the increase began. To see which apps are busy, inspect them while the load is still present.
 
-1. Turn on **App ranking** and **Process inspection** under General. Open **Apps** and wait for two samples. Click the **CPU** column to put the busiest apps first.
+1. Turn on **App ranking** under General. Open **Apps** and wait for two samples. Click the **CPU** column to put the busiest apps first.
 2. In this example, **PaperMill.exe** accounts for **25.6%** across three processes. The app name groups matching executable names, even if the programs came from different folders.
 
 ![CPU ranking with PaperMill.exe at the top with three processes](apps.png)
 
-3. Double-click **PaperMill.exe**. PID **4216** accounts for **18.7%**, more than the other two combined. Wait for the export to finish and watch whether CPU usage falls. Click **Processes** again to clear the filter.
-
-![Filtered process list with PaperMill PIDs 4216, 5984 and 6240](processes.png)
-
-4. For a Windows host, also enable **Service inspection**. Double-click a running service to find its process, then double-click the process to see its services. **Media index** and **Project catalog** share PID **9504** below. The process reading covers them together. Counting it twice would overstate usage.
-
-![Services with running and stopped examples and two services in one host](services.png)
+3. Search for **PaperMill** and watch the CPU column as the export finishes. A drop helps connect the workload to the spike. Clear the search to compare apps again.
 
 **Partial** means some counters were inaccessible. Reads and writes include non-disk I/O. The physical disk figures at the bottom cover the entire system. A high rank is a lead for investigation. It cannot establish which app consumed the most battery. [How the counters work](PHASE-2.md#what-the-readings-mean)
 

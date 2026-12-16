@@ -58,12 +58,6 @@ jobs:
           LOADOWL_RUNNER: ${{ runner.environment }}
         run: ./.github/scripts/Test-Privacy.ps1 -NetworkSpeeds
 
-      - name: Trace optional CPU readers without third-party providers
-        shell: pwsh
-        env:
-          LOADOWL_RUNNER: ${{ runner.environment }}
-        run: ./.github/scripts/Test-Privacy.ps1 -HardwareProviders
-
       - name: Verify overlay recovery after Explorer restarts on the disposable VM
         shell: pwsh
         env:

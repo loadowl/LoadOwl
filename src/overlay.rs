@@ -183,7 +183,11 @@ unsafe fn appbar(hwnd: HWND, msg: u32) {
     SHAppBarMessage(msg, &mut abd);
 }
 
-unsafe fn quit() {
+pub(crate) unsafe fn dashboard_settings(hwnd: HWND) {
+    menu::handle_command(hwnd, menu::ID_SETTINGS);
+}
+
+pub(crate) unsafe fn quit() {
     let _ = KillTimer(Some(host()), popup::TIMER_TICK);
     for bar in bars::current() {
         let _ = DestroyWindow(bar.hwnd);

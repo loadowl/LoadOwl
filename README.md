@@ -15,32 +15,32 @@ LoadOwl keeps CPU, GPU, memory, power and temperature in view while you work. Cl
 
 ## What works today
 
-<p align="center"><img src="docs/popup.png" width="664" alt="Details panel with CPU and GPU activity, memory usage, network speeds and labeled power and temperature sensors"></p>
+<p align="center"><img src="docs/popup.png" width="664" alt="Details panel with CPU and GPU activity, memory usage, native sensors, Settings and Exit LoadOwl"></p>
 
-*The screenshots use sample data. The panel above includes optional network speeds and LibreHardwareMonitor readings. Both start off.*
+*Screenshots use sample data.* Choose **Settings** at the bottom of the dashboard to customize the display. **Exit LoadOwl** closes the app on all screens.
 
 - **One sampler for all taskbars.** Show the same measurements everywhere or give each display its own metrics, position, spacing, skin and thresholds. LoadOwl hides the bar on a fullscreen display.
 - **A source for each reading.** Open **More sensors** to see which device supplied a value and when it was sampled. A dash means a reading is pending or unavailable.
-- **Optional investigation.** Rank active apps, inspect a process or find the services sharing its host. [Follow a sample CPU spike](docs/GUIDE.md#investigate-a-cpu-spike).
+- **Optional app ranking.** See which apps use the most CPU, memory, GPU or I/O. [Follow a sample CPU spike](docs/GUIDE.md#investigate-a-cpu-spike).
 - **Local preferences.** Keep 60 graph samples in memory. Exit to discard them. English and Vietnamese are available.
 
 ## Settings and activity
 
-Right-click a bar and choose **Settings and activity**. Try **Ctrl+Alt+Shift+L** for the [shortcut menu](docs/menu.png) on the display under the pointer.
+Click **Settings** on the dashboard or right-click a bar and choose **Settings and activity**. Try **Ctrl+Alt+Shift+L** for the [shortcut menu](docs/menu.png) on the display under the pointer.
 
 | Tab | What you can change |
 | --- | --- |
 | [General](docs/settings-general.png) | Turn features on or off, change language or start at sign-in. |
 | [Displays](docs/settings-displays.png) | Choose displays and preview placement, spacing, colors and the Midnight Navy, Windows, Light, Dark or High contrast skins. |
 | [Metrics](docs/settings-metrics.png) | Pick metrics and edit warning and critical levels per screen. |
-| [Sensors](docs/settings-sensors.png) | Select a shared power and temperature source, switch units or enable an optional CPU provider. |
-| [Apps](docs/apps.png) · [Processes](docs/processes.png) · [Services](docs/services.png) | Inspect live activity. Each tab needs its own opt-in under General. |
+| [Sensors](docs/settings-sensors.png) | Select shared power and temperature sources, choose Windows readers and switch units. |
+| [Apps](docs/apps.png) | Search and sort grouped resource totals after enabling App ranking in General. |
 
 ### Feature defaults
 
 Power and temperature start on alongside CPU, GPU and RAM. VRAM is available under Metrics. Windows supplies the native sensors that your hardware exposes. The default placement is the primary taskbar with the Midnight Navy skin.
 
-Sign-in startup, processor utility, network speeds, app ranking, process inspection, service inspection and both external CPU providers are **off by default**. Only an open activity tab samples app, process or service details. [What stays on this PC](PRIVACY.md)
+Sign-in startup, processor utility, network speeds and app ranking are **off by default**. Only the open Apps tab samples app activity. [What stays on this PC](PRIVACY.md)
 
 ### Show network speeds
 
@@ -48,22 +48,22 @@ Sign-in startup, processor utility, network speeds, app ranking, process inspect
 
 Enable **General → Network speeds**. Follow one routed adapter automatically or pin an adapter. Choose download and upload separately on each taskbar. [Adapter selection and units](docs/GUIDE.md#show-network-speeds)
 
-### Optional CPU readings
+### Windows sensors
 
-Under **Sensors**, enable the input for a running **LibreHardwareMonitor** or **HWiNFO** session. LoadOwl never launches either application or installs a driver. Some PCs already expose CPU package watts through Windows. Thermal zones have separate labels because they can cover several devices. [Sensor selection](docs/GUIDE.md#read-the-sensor-panel) · [Tested hardware](docs/HARDWARE.md)
+Open **Sensors** to choose from Windows battery, Energy Meter, GPU temperature and thermal zones. CPU package watts are available on some PCs. A thermal zone can span several components. [Sensor selection](docs/GUIDE.md#read-the-sensor-panel) · [Tested hardware](docs/HARDWARE.md)
 
 ## Performance baseline
 
-Both checks ran on the same Windows 11 laptop. Phase 0 measured 15 minutes. The current check measured 60 seconds on an isolated desktop with default collectors. See the [verification record](docs/VERIFICATION.md) for a separate 15-minute run and measurement limits.
+The Phase 0 check ran for 15 minutes. Both later checks ran for 60 seconds with default collectors on a private desktop on the same laptop. Each popup measurement covers 30 opens through synchronous paint.
 
-| Metric | Phase 0 | Current build | Target |
-| --- | ---: | ---: | ---: |
-| Average machine CPU | 0.0091% | 0.0114% | <1% |
-| Peak private memory | 7.99 MiB | 8.11 MiB | <40 MiB |
-| Popup opening p95 | 8.37 ms | 11.91 ms | <200 ms |
-| Executable size | 235.5 KiB | 642 KiB | — |
+| Metric | Phase 0 | Phase G | Simplified preview | Target |
+| --- | ---: | ---: | ---: | ---: |
+| Average machine CPU | 0.0091% | 0.0114% | 0.0097% | <1% |
+| Peak private memory | 7.99 MiB | 8.11 MiB | 7.44 MiB | <40 MiB |
+| Popup opening p95 | 8.37 ms | 11.91 ms | 13.80 ms | <200 ms |
+| Executable size | 235.5 KiB | 642 KiB | 581 KiB | — |
 
-[Phase 0 measurements](docs/PHASE-0.md#first-performance-baseline) · [Current checks and limits](docs/VERIFICATION.md) · [Windows CI](https://github.com/loadowl/loadowl/actions/workflows/ci.yml)
+[Phase 0 measurements](docs/PHASE-0.md#first-performance-baseline) · [Phase G checks and limits](docs/VERIFICATION.md) · [Windows CI](https://github.com/loadowl/loadowl/actions/workflows/ci.yml)
 
 ## Build from source
 

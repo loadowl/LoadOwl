@@ -47,8 +47,8 @@ Review fixes on a topic branch and preserve attribution. Keep `main` tracking `o
 | `src/overlay/displays.rs`, `src/overlay/menu.rs`, `src/overlay/skin.rs` | Display identity, settings, preview and Windows colors |
 | `src/popup.rs`, `src/gdi.rs` | Detail panel, DPI scaling and double-buffered drawing |
 | `src/features.rs`, `src/settings.rs`, `src/settings/` | Opt-in switches, display and sensor preferences, native activity tables |
-| `src/sensors.rs`, `src/sensors/` | Native meters, optional CPU readers, freshness, pinning and consolidation |
-| `src/network.rs`, `src/inspect.rs` | Optional interface rates and short-lived process and service inspection |
+| `src/sensors.rs`, `src/sensors/` | Windows sensors, freshness, pinning and consolidation |
+| `src/network.rs`, `src/apps.rs` | Optional interface rates and opt-in app ranking |
 | `src/i18n.rs` | English and Vietnamese strings via `tr!` |
 | `src/autostart.rs`, `src/package.rs` | Startup preference and package detection |
 
@@ -73,13 +73,13 @@ See the [Phase 1 verification record](PHASE-1.md) for live, hosted and simulated
 The default suite opens the real native settings window on a private desktop. Run the following local checks separately on Windows. They inspect live system data, briefly exercise one CPU thread and print the results to the console.
 
 ```powershell
-cargo test --locked --release inspect::tests -- --ignored --nocapture --test-threads=1
+cargo test --locked --release apps::tests -- --ignored --nocapture --test-threads=1
 cargo test --locked --release -- --exact sensors::tests::local_readings --ignored --nocapture
 ```
 
-The service test checks exact name equality against Windows PowerShell. If a service is installed or removed during the two snapshots, repeat under stable conditions. Hardware counters vary by driver. See [Phase 2](PHASE-2.md) for measurement boundaries.
+The app tests check that the sample workload rises and falls in the ranking. Hardware counters vary by driver. See [Phase 2](PHASE-2.md) for measurement boundaries.
 
-`Features` under the existing LoadOwl user key is a DWORD. Bits 0 and 1 enable power and temperature, 2 through 4 enable apps, processes and services, 5 selects Fahrenheit, 6 selects processor utility and 7 enables network speeds. A clear bit 6 uses CPU busy time. A missing value defaults to 3. Add future features as opt-in bits, expose them in Settings and test that fresh profiles and upgrades leave their collectors idle.
+`Features` under the existing LoadOwl user key is a DWORD. Bits 0 and 1 enable power and temperature, 2 enables app ranking, 5 selects Fahrenheit, 6 selects processor utility and 7 enables network speeds. A clear bit 6 uses CPU busy time. A missing value defaults to 3. Keep bits 3, 4, 8 and 9 reserved for compatibility with earlier profiles. Add future features as opt-in bits, expose them in Settings and test that fresh profiles and upgrades leave their collectors idle.
 
 ## Phase B checks
 
@@ -104,7 +104,7 @@ The MSVC build runs the Windows SDK resource compiler. Set `RC` to the full path
 
 Run `cargo test --locked` and `cargo clippy --locked --all-targets -- -D warnings`. The isolated Windows session exercises actual settings controls with disposable registry data and stand-in taskbars. It verifies Tab and Enter, English and Vietnamese, startup changes, switching and reordering displays, editing a hidden display, menu synchronization, malformed and legacy preferences, reset, last-item protection, unit changes, missing sources, automatic selection and provider switches. The settings screenshots use simulated displays and sample sensors. Run the connected layout check above separately to measure the popup on physical displays.
 
-- `src/settings/preferences.rs` builds the native controls. The display picker tracks the stable monitor ID. Both menu and GUI write through `displays::commit`. The live preview uses the overlay renderer. Only the three activity pages start inspection.
+- `src/settings/preferences.rs` builds the native controls. The display picker tracks the stable monitor ID. Both menu and GUI write through `displays::commit`. The live preview uses the overlay renderer. Only the Apps tab starts the optional ranking worker. Leaving that tab discards the grouped totals.
 - Per-display `CpuLimits`, `GpuLimits`, `VramLimits`, `RamLimits`, `PowerLimits` and `TemperatureLimits` are DWORD pairs. The low word is warning and the high word is critical. Zero disables both. Invalid or absent pairs fall back to 60/85 for percentages and off for sensors. Values use percent, watts or ninths of a degree Celsius so integer Fahrenheit and Celsius limits convert exactly. The editor rounds for display and preserves unchanged limits.
 - `DisabledProviders` under the user key mutes battery, energy, GPU temperature and thermal zones with bits 0 through 3. A missing value leaves existing readers available. Global feature switches still gate the whole category. The source dropdown and popup share pinned IDs. Disabling a reader retains its pin and clears stale data.
 
@@ -118,15 +118,9 @@ The shared worker reads [interface counters](https://learn.microsoft.com/en-us/w
 - On a connected system in automatic mode, run `cargo test --release --locked network::tests -- --ignored --nocapture --test-threads=1` for a live comparison with GetIfEntry2, a simulated resume of the live sampler and a worker shutdown check. The tests generate no network traffic.
 - Run the connected layout check above for both popup views and current taskbar space. The hosted Windows workflow repeats its file and network trace with the feature off and on.
 
-## Phase F checks
+## Windows sensor checks
 
-Optional CPU inputs use bits 8 and 9 in `Features` for LibreHardwareMonitor and HWiNFO. The four Windows readers keep their existing defaults. A change to either category restarts the affected optional worker with the new mask. The UI rejects late replies and never waits for WMI. A blocked call may finish after disable, but its reply is discarded and a second call cannot start while it is blocked.
-
-- [LibreHardwareMonitor WMI](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/master/LibreHardwareMonitor.Windows.Forms/TestScripts/basicwmi.py) exposes sensor identifiers and values under `ROOT\LibreHardwareMonitor`. Accept only matching CPU paths, sensor types and explicit names such as [Core (Tctl/Tdie) and Package](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/master/LibreHardwareMonitorLib/Hardware/Cpu/Amd17Cpu.cs). WMI sample age measures the last successful query. It cannot detect a publisher that still replies with a frozen value.
-- [HWiNFO SM2 layout](https://github.com/dranben/karen-hud/blob/main/docs/hwinfo-shared-memory.md) uses little-endian packed rows. Check section sizes, offsets, signature, version, poll timestamp, CPU group, original labels and units. Reject snapshots at least ten seconds old, future timestamps, invalid units and malformed tables. Release the mapping after each poll and respect [sharing availability](https://www.hwinfo.com/licenses/).
-- **Automatic** prefers battery discharge, then a supported external package wattage, then native meters. Native APU and socket stay first among Windows component meters. A RAPL package precedes individual CPU and GPU meters. Core-only channels never stand in for the package. Temperature prefers a supported package or die channel, then WDDM, then a named zone. A manual choice retains the source identity across shutdowns. The compact view shows one package per category. More sensors keeps separate choices.
-- `cargo test --locked` exercises the real WMI client, an in-memory WMI sensor, disposable named mappings with two SM2 layouts, publisher disappearance, invalid samples, fallback, the Settings switches and pin persistence. CI runs a third privacy trace with both readers enabled on a clean VM without the publishers.
-- For a hardware comparison, run `cargo test --locked -- --exact sensors::cpu::tests::compare_package --ignored --nocapture`. This explicit test queries both readers independently of your saved preferences and runs two worker threads for 12 seconds. Compare matching timestamps, labels, units and socket numbers with the provider under baseline and load. Stop the publisher and check automatic fallback, a missing manual pin and recovery after restart. Do not compare a CPU package against a zone or a battery.
+Automatic power prefers battery discharge, then native energy meters. APU and socket precede the RAPL package and individual CPU and GPU meters. Core-only channels never stand in for the package. Temperature prefers WDDM, then a named thermal zone. Existing Windows pins remain selected during disconnects. Unrecognized pins fall back to Automatic.
 
 ## Stage a local preview
 

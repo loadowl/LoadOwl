@@ -1,8 +1,5 @@
-//! Short-lived inspection worker. No names, samples or process IDs go to disk.
-use crate::{
-    features::{APPS, PROCESSES, SERVICES},
-    metrics::Pdh,
-};
+//! Group live resource usage by executable before sending it to the Apps tab.
+use crate::metrics::Pdh;
 use std::{
     collections::HashMap,
     sync::{
@@ -12,21 +9,20 @@ use std::{
     time::{Duration, Instant},
 };
 use windows::{
-    core::{w, Result, PCWSTR},
+    core::{w, Result},
     System::Diagnostics::ProcessDiagnosticInfo,
     Win32::{
         Foundation::*,
         System::{
             Com::CoIncrementMTAUsage,
             ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS},
-            Services::*,
             Threading::*,
         },
     },
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Key {
+struct Key {
     pub pid: u32,
     pub start: i64,
     boot: u64,
@@ -87,29 +83,26 @@ impl Usage {
     }
 }
 
-#[derive(Clone, Debug)]
-pub struct Process {
-    pub pid: u32,
-    pub key: Option<Key>,
+#[derive(Default, Debug)]
+pub struct App {
     pub name: String,
+    pub count: usize,
     pub usage: Usage,
     pub partial: bool,
 }
-#[derive(Clone, Debug)]
-pub struct Service {
-    pub host: Option<Key>,
-    pub name: String,
-    pub display: String,
-    pub state: u32,
-    pub startup: Option<u32>,
-    pub pid: u32,
+fn aggregate(apps: &mut HashMap<String, App>, name: String, usage: Usage, partial: bool) {
+    let app = apps.entry(name.to_lowercase()).or_insert_with(|| App {
+        name,
+        ..Default::default()
+    });
+    app.count += 1;
+    app.partial |= partial || usage.cpu.is_none() || usage.read.is_none() || usage.write.is_none();
+    app.usage.merge(&usage);
 }
 #[derive(Default, Debug)]
 pub struct Snapshot {
-    pub processes: Vec<Process>,
-    pub services: Vec<Service>,
-    pub process_error: bool,
-    pub service_error: bool,
+    pub apps: Vec<App>,
+    pub failed: bool,
     pub sampled: Option<Instant>,
     pub disk: [Option<f64>; 2],
 }
@@ -170,8 +163,7 @@ impl History {
         &mut self,
         now: Instant,
         gpu: HashMap<u32, HashMap<String, f64>>,
-    ) -> Result<Vec<Process>> {
-        // The snapshot includes creation times even for services that deny OpenProcess.
+    ) -> Result<Vec<App>> {
         // Requesting a separate WinRT usage report per PID is prohibitively expensive.
         // windows-rs caches the agile activation factory process-wide. Keep one MTA
         // reference for its lifetime, including between activity sessions. No sampler
@@ -182,7 +174,7 @@ impl History {
         let list = ProcessDiagnosticInfo::GetForProcesses()?;
         let mut gpu = gpu;
         let mut current = HashMap::new();
-        let mut processes = Vec::new();
+        let mut apps = HashMap::new();
         let seconds = self
             .last
             .map(|t| now.duration_since(t).as_secs_f64())
@@ -198,13 +190,16 @@ impl History {
             if pid == 0 {
                 continue;
             }
-            let name = entry
+            let Some(name) = entry
                 .ExecutableFileName()
                 .ok()
                 .map(|s| s.to_string_lossy())
                 .filter(|s| !s.is_empty())
                 .map(|s| s.rsplit(['\\', '/']).next().unwrap_or("").to_string())
-                .unwrap_or_else(|| format!("PID {pid}"));
+                .filter(|s| !s.is_empty())
+            else {
+                continue;
+            };
             let key = entry
                 .ProcessStartTime()
                 .ok()
@@ -231,203 +226,63 @@ impl History {
                 }
                 current.insert(k, counts);
             }
-            processes.push(Process {
-                pid,
-                key,
-                name,
-                usage,
-                partial,
-            });
+            aggregate(&mut apps, name, usage, partial);
         }
         self.previous = current;
         self.last = Some(now);
-        Ok(processes)
-    }
-}
-
-pub fn grouped(processes: &[Process]) -> Vec<(String, usize, Usage, bool)> {
-    let mut map = HashMap::new();
-    for p in processes {
-        let entry = map
-            .entry(p.name.to_lowercase())
-            .or_insert_with(|| (p.name.clone(), 0, Usage::default(), false));
-        entry.1 += 1;
-        entry.2.merge(&p.usage);
-        entry.3 |=
-            p.partial || p.usage.cpu.is_none() || p.usage.read.is_none() || p.usage.write.is_none();
-    }
-    map.into_values().collect()
-}
-
-struct Sc(SC_HANDLE);
-impl Drop for Sc {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = CloseServiceHandle(self.0);
-        }
-    }
-}
-
-unsafe fn startup(manager: SC_HANDLE, name: PCWSTR) -> Option<u32> {
-    let service = Sc(OpenServiceW(manager, name, SERVICE_QUERY_CONFIG).ok()?);
-    // SCM's maximum config buffer is 8 KiB. Retain only the start mode.
-    let mut data = [0usize; 8192 / size_of::<usize>()];
-    let config = data.as_mut_ptr().cast::<QUERY_SERVICE_CONFIGW>();
-    let mut used = 0;
-    QueryServiceConfigW(service.0, Some(config), 8192, &mut used).ok()?;
-    Some((*config).dwStartType.0)
-}
-
-fn services() -> Result<Vec<Service>> {
-    unsafe {
-        let manager = Sc(OpenSCManagerW(
-            PCWSTR::null(),
-            PCWSTR::null(),
-            SC_MANAGER_CONNECT | SC_MANAGER_ENUMERATE_SERVICE,
-        )?);
-        let mut records = Vec::new();
-        let mut buf = vec![0usize; 256 * 1024 / size_of::<usize>()];
-        let mut resume = 0;
-        loop {
-            let (mut size, mut count) = (0, 0);
-            let bytes = std::slice::from_raw_parts_mut(
-                buf.as_mut_ptr().cast::<u8>(),
-                buf.len() * size_of::<usize>(),
-            );
-            let response = EnumServicesStatusExW(
-                manager.0,
-                SC_ENUM_PROCESS_INFO,
-                SERVICE_WIN32,
-                SERVICE_STATE_ALL,
-                Some(bytes),
-                &mut size,
-                &mut count,
-                Some(&mut resume),
-                PCWSTR::null(),
-            );
-            if let Err(ref e) = response {
-                if e.code() != ERROR_MORE_DATA.to_hresult() || count == 0 {
-                    return Err(e.clone());
-                }
-            }
-            for row in std::slice::from_raw_parts(
-                buf.as_ptr().cast::<ENUM_SERVICE_STATUS_PROCESSW>(),
-                count as usize,
-            ) {
-                let state = row.ServiceStatusProcess.dwCurrentState;
-                let pid = if matches!(
-                    state,
-                    SERVICE_RUNNING
-                        | SERVICE_PAUSED
-                        | SERVICE_PAUSE_PENDING
-                        | SERVICE_CONTINUE_PENDING
-                ) {
-                    row.ServiceStatusProcess.dwProcessId
-                } else {
-                    0
-                };
-                records.push(Service {
-                    host: None,
-                    name: row.lpServiceName.to_string().unwrap_or_default(),
-                    display: row.lpDisplayName.to_string().unwrap_or_default(),
-                    state: state.0,
-                    pid,
-                    startup: startup(manager.0, PCWSTR(row.lpServiceName.0)),
-                });
-            }
-            if response.is_ok() {
-                break;
-            }
-        }
-        Ok(records)
+        Ok(apps.into_values().collect())
     }
 }
 
 pub struct Worker {
-    pub flags: u32,
     _stop: SyncSender<()>,
     pub output: Receiver<Snapshot>,
 }
 impl Worker {
-    pub fn start(flags: u32) -> Option<Self> {
-        if flags & (APPS | PROCESSES | SERVICES) == 0 {
-            return None;
-        }
+    pub fn start() -> Option<Self> {
         let (signal, stop) = mpsc::sync_channel(1);
         let (tx, output) = mpsc::sync_channel(1);
         std::thread::Builder::new()
-            .name("LoadOwl inspection".into())
+            .name("LoadOwl app ranking".into())
             .spawn(move || {
-                let processes = flags & (APPS | PROCESSES) != 0;
-
                 let mut history = History::default();
-                let mut pdh = processes.then(Pdh::empty);
-                let engine = pdh
-                    .as_ref()
-                    .and_then(|q| q.add(w!("\\GPU Engine(*)\\Utilization Percentage")));
+                let mut pdh = Pdh::empty();
+                let engine = pdh.add(w!("\\GPU Engine(*)\\Utilization Percentage"));
                 let disk = [
                     w!("\\PhysicalDisk(_Total)\\Disk Read Bytes/sec"),
                     w!("\\PhysicalDisk(_Total)\\Disk Write Bytes/sec"),
                 ]
-                .map(|name| pdh.as_ref().and_then(|q| q.add(name)));
-                let mut cached = None;
+                .map(|name| pdh.add(name));
                 loop {
                     let now = Instant::now();
                     let mut result = Snapshot::default();
-                    if processes {
-                        let mut samples: HashMap<u32, HashMap<String, f64>> = HashMap::new();
-                        if let Some(q) = &mut pdh {
-                            if q.collect() {
-                                result.disk = disk.map(|c| c.and_then(|c| q.value(c)));
-                                if let Some(c) = engine {
-                                    q.each(c, |name, value| {
-                                        if let Some((pid, identity)) = name
-                                            .strip_prefix("pid_")
-                                            .and_then(|s| s.split_once("_luid_"))
-                                        {
-                                            if let Ok(pid) = pid.parse::<u32>() {
-                                                *samples
-                                                    .entry(pid)
-                                                    .or_default()
-                                                    .entry(identity.to_owned())
-                                                    .or_default() += value.max(0.);
-                                            }
-                                        }
-                                    });
+                    let mut samples: HashMap<u32, HashMap<String, f64>> = HashMap::new();
+                    if pdh.collect() {
+                        result.disk = disk.map(|c| c.and_then(|c| pdh.value(c)));
+                        if let Some(c) = engine {
+                            pdh.each(c, |name, value| {
+                                if let Some((pid, identity)) = name
+                                    .strip_prefix("pid_")
+                                    .and_then(|s| s.split_once("_luid_"))
+                                {
+                                    if let Ok(pid) = pid.parse::<u32>() {
+                                        *samples
+                                            .entry(pid)
+                                            .or_default()
+                                            .entry(identity.to_owned())
+                                            .or_default() += value.max(0.);
+                                    }
                                 }
-                            }
-                        }
-                        match history.sample(now, samples) {
-                            Ok(p) => result.processes = p,
-                            Err(_) => result.process_error = true,
+                            });
                         }
                     }
-                    if flags & SERVICES != 0 {
-                        if cached.as_ref().is_none_or(|(at, _): &(Instant, _)| {
-                            at.elapsed() >= Duration::from_secs(5)
-                        }) {
-                            let rows = services().ok().map(|mut rows| {
-                                let keys: HashMap<_, _> = result
-                                    .processes
-                                    .iter()
-                                    .filter_map(|p| Some((p.pid, p.key?)))
-                                    .collect();
-                                for service in &mut rows {
-                                    service.host = keys.get(&service.pid).copied();
-                                }
-                                rows
-                            });
-                            cached = Some((Instant::now(), rows));
-                        }
-                        if let Some((_, Some(rows))) = &cached {
-                            result.services = rows.clone();
-                        } else {
-                            result.service_error = true;
-                        }
+                    match history.sample(now, samples) {
+                        Ok(apps) => result.apps = apps,
+                        Err(_) => result.failed = true,
                     }
                     result.sampled = Some(now);
                     if tx.send(result).is_err()
-                        || stop.recv_timeout(Duration::from_secs(if processes { 1 } else { 5 }))
+                        || stop.recv_timeout(Duration::from_secs(1))
                             != Err(mpsc::RecvTimeoutError::Timeout)
                     {
                         break;
@@ -436,7 +291,6 @@ impl Worker {
             })
             .ok()?;
         Some(Self {
-            flags,
             _stop: signal,
             output,
         })

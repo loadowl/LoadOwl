@@ -13,7 +13,7 @@
 
 ## Product decision
 
-A user hears the fans spin up during a call. Twenty minutes later, the machine is quiet. They should be able to select the time, see which resources changed and identify the apps or services most likely involved. If LoadOwl has no evidence for that period, it must say so.
+A user hears the fans spin up during a call. Twenty minutes later, the machine is quiet. They should be able to select the time, see which resources changed and identify the apps most likely involved. If LoadOwl has no evidence for that period, it must say so.
 
 The primary users are Windows laptop owners, people working across several displays and developers diagnosing intermittent slowdowns. A secondary audience uses local agents to investigate the same evidence. The taskbar remains useful without the agent or a saved history.
 
@@ -64,33 +64,31 @@ Budgets are acceptance targets. The first measurements belong in the phase 0 tes
 
 **Exit test.** On a laptop plus external display at 100% and 150% scaling, swap primary displays, enter fullscreen on one, disconnect and reconnect it, then restart Explorer in a test session. Each chosen taskbar recovers once with correct settings and no duplicated sampling. Test 200% scaling and keyboard access separately.
 
-## Phase 2 · Processes and services
+## Phase 2 · App ranking
 
-**Implemented · 16 December 2026.** See the [verification record](PHASE-2.md). App ranking, process inspection and service inspection are independent choices. The live view distinguishes process I/O from system-wide physical disk rates. Disk-only attribution per process remains a measurement limitation.
+**Implemented.** See the [measurement notes](PHASE-2.md). App ranking is opt-in and runs only while the Apps tab is visible.
 
-**User story.** I can tell which app is using resources and which services share its host process.
+**User story.** I can compare active apps while investigating a spike.
 
-- Provide searchable, sortable app and process views with CPU, working set, disk read/write rates and GPU when available. Allow grouping by app and expanding into process instances.
+- Group by executable name before sending data to the UI. Allow search and sorting by CPU, working set, transfer rates and GPU when available. Mark partial access and keep system disk throughput separate from app I/O.
 - Identify a process by boot session, PID and creation time. Keep distinct instances separate when a PID is reused. Never store command lines, document titles or full paths in history.
-- Enumerate all services visible to the current account, including stopped services. Show service name, display name, status, startup type and host PID when present. Filter by state and link to the corresponding process.
-- A shared host owns its measured load. List all hosted services and avoid assigning the whole load to each service. Show partial access explicitly. All service actions in this phase are read-only.
 
-**Exit test.** Start and stop a controlled CPU workload. Verify its rise and fall and compare service listings against Windows Services under the same account. Test a shared host, stopped service, missing counters, access denial, rapid process exit and simulated PID reuse.
+**Exit test.** Start and stop a controlled CPU workload. Verify its rise and fall. Test missing counters, partial access, rapid process exit, simulated PID reuse and cleanup when leaving the tab.
 
 ## Phase 3 · Thermals, power and battery
 
-**Delivered early in Phase 2.** Native power, battery status, supported GPU temperatures and thermal zones are on by default. Phase F added separate opt-ins for [local CPU providers](HARDWARE.md). Unplugged energy integration and app impact remain planned.
+**Delivered early in Phase 2.** Native power, battery status, supported GPU temperatures and thermal zones are on by default. See [Windows sensor coverage](HARDWARE.md). Unplugged energy integration and app impact remain planned.
 
 **User story.** I can distinguish a hot component, a power-hungry app and ordinary charging.
 
 | Reading | Display contract |
 | --- | --- |
-| CPU and GPU temperature | Component and sensor source, °C or °F, age of last sample. Do not label an unrelated thermal zone as CPU temperature. |
+| GPU temperature and thermal zones | Component and sensor source, °C or °F, age of last sample. Do not label an unrelated thermal zone as CPU temperature. |
 | Power | Watts for a clearly identified component or battery discharge. Do not present a partial component sum as total wall power. |
 | Battery | Charge level, plugged-in state, charge or discharge rate and interval energy in Wh when supported. Treat desktops and missing batteries explicitly. |
 | App impact | Rank supported per-app energy estimates for the selected unplugged interval. Label resource-based proxies as relative activity and show unassigned energy separately. |
 
-Prototype built-in and optional hardware-provider paths on Intel, AMD and NVIDIA systems. Record supported hardware and privileges. Keep the app usable if a provider is absent or slow. Poll expensive sensors less frequently and stop queries on timeout. Conversion from watts to watt-hours uses actual sample duration. Do not integrate across sleep, missing samples or changes between charging and discharging.
+Test Windows sensor support on Intel, AMD and NVIDIA systems. Record supported hardware and privileges. Keep the app usable if a provider is absent or slow. Poll expensive sensors less frequently and stop queries on timeout. Conversion from watts to watt-hours uses actual sample duration. Do not integrate across sleep, missing samples or changes between charging and discharging.
 
 **Exit test.** A synthetic 10 W discharge over 30 minutes yields 5 Wh. Compare idle and controlled workload intervals on battery, then reconnect power. Check that ranking changes have supporting data. On an unsupported machine show an explanation without inventing temperatures, energy totals or app percentages. If no reliable per-app provider is validated, keep the feature labeled activity only and disclose the gap before launch.
 
@@ -98,7 +96,7 @@ Prototype built-in and optional hardware-provider paths on Intel, AMD and NVIDIA
 
 **User story.** I can revisit a slowdown after restarting, see what was running, then remove the record.
 
-- Offer a local timeline for 15 minutes, 1 hour, 24 hours, 7 days and a custom range. Zoom from machine graphs to top app contributors, service associations and battery state for the same interval.
+- Offer a local timeline for 15 minutes, 1 hour, 24 hours, 7 days and a custom range. Zoom from machine graphs to top app contributors and battery state for the same interval.
 - Propose SQLite under the current user's local app-data directory. Use a single background writer, bounded queue, batched transactions, versioned migrations and a read-only query layer. Keep the live view responsive during storage failures.
 - Store UTC timestamps with elapsed sampling duration. Render in local time. Preserve sleep gaps, reboot boundaries and clock changes. Retain per-bucket count, mean and maximum so a short spike remains visible.
 - Proposed defaults after consent are 10-second summaries for 24 hours, one-minute summaries up to 7 days and a 250 MiB total budget including database side files. Enforce the earlier limit. Keep detailed top-app rows only with separate consent and identify incomplete coverage.
@@ -116,18 +114,17 @@ Provide a separate, optional `loadowl-mcp` executable over standard input and ou
 | --- | --- | --- |
 | `get_snapshot` | Metric selection | Latest values, timestamp, source and freshness |
 | `get_history` | Metrics, start, end, bucket | Bounded series, units and missing intervals |
-| `top_processes` | Metric, interval, limit | Ranked contributors and coverage |
-| `list_services` | State, name filter, cursor | Service inventory and shared host associations |
+| `top_apps` | Metric, interval, limit | Ranked contributors and coverage |
 | `battery_impact` | Start, end, limit | Discharge, supported estimates and confidence |
 | `explain_spike` | Metric, time, window | Peak, comparison interval and correlated activity |
 
-Default to aggregate metrics. Require separate access for identities, service details and history. Limit a response to 1,000 time buckets or 100 ranked rows. Validate filters and time ranges. Redact paths, usernames, command lines and environment data. Return explicit errors for disabled access, missing history and unsupported metrics. Disabling access must stop existing sessions.
+Default to aggregate metrics. Require separate access for identities and history. Limit a response to 1,000 time buckets or 100 ranked rows. Validate filters and time ranges. Redact paths, usernames, command lines and environment data. Return explicit errors for disabled access, missing history and unsupported metrics. Disabling access must stop existing sessions.
 
 **Exit test.** With networking disabled, replay the phase 4 spike through a local client. UI and tool values agree after rounding. Verify denials for another user, revoked sessions, oversized queries, unsupported tool names and requests for unapproved identities. No write or shell tool is advertised.
 
 ## Phase 6 · Guided investigation and release candidate
 
-- Show an evidence summary with time, affected metric, comparison window, probable contributors and missing evidence. Link to Task Manager, Windows Services or Power settings after a click.
+- Show an evidence summary with time, affected metric, comparison window, probable contributors and missing evidence. Link to Task Manager or Power settings after a click.
 - Offer no automatic changes. Explain trade-offs such as performance versus battery life. Suppress suggestions when data is insufficient.
 - Complete a seven-day trial covering resume, multi-monitor docking, unsupported hardware, storage limits, startup and upgrade. Measure overhead with optional features off and on.
 - Verify the portable package, checksum, license, privacy notice, screenshots, release notes and removal instructions. Test upgrading and returning to the prior build without destroying data.

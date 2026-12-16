@@ -3,7 +3,7 @@
 
 mod sensors;
 #[cfg(test)]
-pub(crate) use sensors::{exercise_sensors, measure_sensors};
+pub(crate) use sensors::{exercise_actions, exercise_sensors, measure_sensors};
 use std::cell::Cell;
 
 use windows::core::{w, Result, PCWSTR};
@@ -194,6 +194,7 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
     if sensors::expanded() {
         return sensors::details(&mut d, m, pad);
     }
+    sensors::begin_dashboard(&d);
     // Left column
     let cpu = if snap.utility {
         tr!("CPU · Utility", "CPU · Hiệu năng")
@@ -278,9 +279,11 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
         d.divider();
         sensors::summary(&mut d, m);
     }
-    let right_h = d.y;
-
-    let h = left_h.max(right_h) + pad;
+    // Reserve one aligned action row below both columns, including network
+    // speeds and multi-GPU layouts. The sensor controls are optional.
+    d.y = (left_h + d.p(12.)).max(d.y + d.p(7.));
+    sensors::dashboard(&d, pad);
+    let h = d.y + d.p(32.) + pad;
     // Column divider
     c.fill(
         pad + col_w + px(GUTTER / 2.0, s),
@@ -489,7 +492,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_ACTIVATE if (wp.0 & 0xffff) as u32 == WA_INACTIVE => hide(hwnd),
         WM_KEYDOWN if sensors::keyboard(wp, lp) => (),
         WM_KEYDOWN if wp.0 == 27 => hide(hwnd),
+        WM_LBUTTONDOWN => sensors::press(lp),
         WM_LBUTTONUP => sensors::click(lp),
+        WM_MOUSEMOVE if sensors::interactive(lp) => {
+            if let Ok(cursor) = LoadCursorW(None, IDC_HAND) {
+                SetCursor(Some(cursor));
+            }
+        }
         WM_MOUSEWHEEL if sensors::expanded() => sensors::wheel(wp),
         _ => return DefWindowProcW(hwnd, msg, wp, lp),
     }

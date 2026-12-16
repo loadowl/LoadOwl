@@ -5,17 +5,11 @@ use windows::core::w;
 pub const POWER: u32 = 1;
 pub const TEMPERATURE: u32 = 2;
 pub const APPS: u32 = 4;
-pub const PROCESSES: u32 = 8;
-pub const SERVICES: u32 = 16;
 pub const FAHRENHEIT: u32 = 32;
 pub const UTILITY: u32 = 64;
 pub const NETWORK: u32 = 128;
-pub const LIBRE: u32 = 256;
-pub const HWINFO: u32 = 512;
-pub const EXTERNAL: u32 = LIBRE | HWINFO;
 pub const SENSORS: u32 = POWER | TEMPERATURE;
-pub const INSPECTION: u32 = APPS | PROCESSES | SERVICES;
-const KNOWN: u32 = SENSORS | INSPECTION | FAHRENHEIT | UTILITY | NETWORK | EXTERNAL;
+const KNOWN: u32 = SENSORS | APPS | FAHRENHEIT | UTILITY | NETWORK;
 
 // Existing native readers stay on across upgrades. These bits only mute
 // individual providers and never turn a disabled feature back on.
@@ -69,7 +63,9 @@ mod tests {
     use super::*;
     #[test]
     fn only_required_sensors_default_on() {
-        assert_eq!(SENSORS & (INSPECTION | NETWORK | EXTERNAL), 0);
+        assert_eq!(SENSORS & (APPS | NETWORK), 0);
         assert_eq!(SENSORS, POWER | TEMPERATURE);
+        // Retired bits must never activate a different feature on upgrade.
+        assert_eq!(KNOWN & (8 | 16 | 256 | 512), 0);
     }
 }

@@ -42,6 +42,9 @@ pub struct Font(pub(crate) HFONT);
 
 impl Font {
     pub fn new(px: i32, weight: i32) -> Self {
+        Self::with_face(px, weight, "Segoe UI")
+    }
+    pub fn with_face(px: i32, weight: i32, face: &str) -> Self {
         let mut lf = LOGFONTW {
             lfHeight: -px,
             lfWeight: weight,
@@ -49,8 +52,8 @@ impl Font {
             lfQuality: CLEARTYPE_QUALITY,
             ..Default::default()
         };
-        for (i, c) in "Segoe UI".encode_utf16().enumerate() {
-            lf.lfFaceName[i] = c;
+        for (slot, c) in lf.lfFaceName.iter_mut().zip(face.encode_utf16()) {
+            *slot = c;
         }
         Font(unsafe { CreateFontIndirectW(&lf) })
     }

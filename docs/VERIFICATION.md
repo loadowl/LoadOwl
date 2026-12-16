@@ -8,11 +8,22 @@
 
 # Preview verification
 
+## Simplified dashboard
+
+**16 December 2026 · Windows 11 x64 · Local preview**
+
+- The locked release suite passed 27 standard tests and eight additional local checks. The debug suite and Clippy passed. The connected Explorer overlay test and hosted CI remain separate from this local run.
+- The private Windows desktop exercised the Settings and Exit LoadOwl buttons, a cancelled click, focus navigation, disabled sensors and closing two overlays. The live ranking check verified the controlled workload rose and fell. The settings window receives grouped app totals.
+- A 60.1-second private desktop sample recorded 0.0097% average machine CPU and 7.44 MiB peak private memory. Across 30 popup opens through synchronous paint, median latency was 10.74 ms and p95 was 13.80 ms. The same laptop and test method were used for Phase G.
+- The unsigned 581 KiB executable passed its detached checksum. The release rehearsal and hosted traces below describe the previous build.
+
+## Phase G verification
+
 **16 December 2026 · Windows 11 x64 · 0.1.0-dev · Awaiting maintainer review**
 
 [Hardware tested](HARDWARE.md) · [Preview notes](PREVIEW.md) · [Release checklist](PLAN.md#release-checklist) · [Windows CI](https://github.com/loadowl/loadowl/actions/workflows/ci.yml)
 
-This checkpoint covers the current portable build. No version tag, GitHub release or public download exists for this preview. The application code is unchanged since [635f34c](https://github.com/loadowl/loadowl/commit/635f34c). The work here updates documentation, verification and packaging.
+This historical checkpoint covers the [Phase G build](https://github.com/loadowl/loadowl/commit/2a8c65b61de331d07cd4debd12b9a5d8a386f163). For the simplified dashboard and current feature set, see the [user guide](GUIDE.md). No version tag, GitHub release or public download exists for this preview. The application code is unchanged since [635f34c](https://github.com/loadowl/loadowl/commit/635f34c). The work here updates documentation, verification and packaging.
 
 ## What passed
 
@@ -46,7 +57,7 @@ The reference machine was the [ASUS ProArt PX13](HARDWARE.md) on AC with the Sta
 | Scenario | Average CPU | Peak private memory | Duration |
 | --- | ---: | ---: | ---: |
 | [Phase 0](PHASE-0.md#first-performance-baseline), one overlay | 0.0091% | 7.99 MiB | 900 s |
-| Current release test host, private desktop | 0.0114% | 8.11 MiB | 60.1 s |
+| Phase G release test host, private desktop | 0.0114% | 8.11 MiB | 60.1 s |
 | Running desktop session, one taskbar | 0.0696% | 13.71 MiB | 900 s |
 
 The private desktop used one stand-in taskbar, five warmup ticks and the default collectors. Across 30 opens, the popup took **8.72 ms median and 11.91 ms p95** through synchronous paint. Physical display latency is excluded. The first measured shared interval was 878 ms and the next eight ranged from 990 to 1,011 ms.
@@ -81,7 +92,6 @@ d665b002f51e443f8db3032d90c984338f3e0a0cd2444434f4917701f535d0d4
 
 - Compare a stable workload with visible Task Manager totals. The local window was minimized and its totals were inaccessible to the standard-user test. Repeat the two-minute warmup and 15-minute controlled idle test on a laptop, a separate desktop and two active displays.
 - Use a dedicated offline session for disconnected startup. This run kept the workstation connected. Repeat physical docking, primary display changes, contrast themes, sleep, resume and AC removal on a test setup. Simulations cover only part of this matrix.
-- Compare optional CPU channels against live publishers on supported hardware. Confirm the reported source and unit through provider shutdown and recovery. See [remaining hardware coverage](HARDWARE.md#optional-sources-and-simulated-cases).
 - Review the [proposed notes](PREVIEW.md), repository visibility, signing decision and version. After approval, rebuild and retest the exact version, rehearse rollback, verify the draft assets on a clean machine and follow the [publication checklist](PLAN.md#prepare-and-publish). A signed-out download check requires public availability.
 
 The [1.0 acceptance tests](PRD.md) for saved history, agent access and extended daily use belong to later milestones.

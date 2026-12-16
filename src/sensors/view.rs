@@ -38,7 +38,20 @@ impl Pin {
         } else {
             String::new()
         };
-        Self { power, id }
+        Self::native(power, id)
+    }
+    // An old pin from a retired reader must not leave the taskbar blank.
+    // Retain native pins even when the corresponding device is disconnected.
+    fn native(power: bool, id: String) -> Self {
+        let supported = if power {
+            id == "battery" || id.starts_with("meter/")
+        } else {
+            id == "gpu" || id.starts_with("zone/")
+        };
+        Self {
+            power,
+            id: if supported { id } else { String::new() },
+        }
     }
     fn save(&self) -> bool {
         if self.id.encode_utf16().count() >= 512 {
@@ -117,11 +130,6 @@ impl Row {
             chosen: false,
         }
     }
-    pub fn external(&self) -> bool {
-        cpu::SOURCES
-            .iter()
-            .any(|s| self.pin.id.starts_with(s.prefix()))
-    }
     pub fn name(&self) -> &str {
         if self.label.eq_ignore_ascii_case("Apu Power") {
             "APU Power"
@@ -162,11 +170,6 @@ impl Hub {
         let mut add = |id: &str, label: String, source, slot: &Slot, v| {
             rows.push(Row::new(power, id.into(), label, source, slot, v));
         };
-        for (slot, source) in self.external.iter().zip(cpu::SOURCES) {
-            for c in slot.data.cpu.iter().filter(|c| c.power == power) {
-                add(&c.id, c.label.clone(), source.name(), slot, Some(c.value));
-            }
-        }
         if power {
             if features::provider(features::BATTERY) {
                 add(
@@ -208,9 +211,6 @@ impl Hub {
         }
         let choice = self.choice(power);
         if !choice.id.is_empty() && !rows.iter().any(|r| &r.pin == choice) {
-            let external = cpu::SOURCES
-                .into_iter()
-                .find(|s| choice.id.starts_with(s.prefix()));
             let name = choice
                 .id
                 .split_once('/')
@@ -218,47 +218,32 @@ impl Hub {
             rows.push(Row::new(
                 power,
                 choice.id.clone(),
-                if external.is_some() {
-                    tr!("Saved CPU sensor", "Cảm biến CPU đã lưu").into()
-                } else {
-                    name.into()
+                name.into(),
+                match choice.id.as_str() {
+                    "gpu" => "WDDM",
+                    "battery" => "Windows",
+                    _ if power => "Energy Meter",
+                    _ => "ACPI",
                 },
-                external.map_or_else(
-                    || match choice.id.as_str() {
-                        "gpu" => "WDDM",
-                        "battery" => "Windows",
-                        _ if power => "Energy Meter",
-                        _ => "ACPI",
-                    },
-                    cpu::Source::name,
-                ),
                 &Slot::default(),
                 None,
             ));
         }
-        let cpu = rows.iter().position(|r| r.external() && r.value.is_some());
         let active = if choice.id.is_empty() {
             if power {
-                rows.iter()
-                    .position(|r| r.pin.id == "battery" && r.value.is_some())
-                    .or(cpu)
-                    .or_else(|| {
-                        rows.iter().position(|r| {
-                            r.value.is_some() && !r.label.to_ascii_lowercase().contains("_core")
-                        })
-                    })
+                rows.iter().position(|r| {
+                    r.value.is_some() && !r.label.to_ascii_lowercase().contains("_core")
+                })
             } else {
-                cpu.or_else(|| {
-                    rows.iter()
-                        .position(|r| r.pin.id == "gpu" && r.value.is_some())
-                })
-                .or_else(|| {
-                    rows.iter()
-                        .enumerate()
-                        .filter_map(|(i, r)| Some((i, r.value?)))
-                        .max_by(|a, b| a.1.total_cmp(&b.1))
-                        .map(|x| x.0)
-                })
+                rows.iter()
+                    .position(|r| r.pin.id == "gpu" && r.value.is_some())
+                    .or_else(|| {
+                        rows.iter()
+                            .enumerate()
+                            .filter_map(|(i, r)| Some((i, r.value?)))
+                            .max_by(|a, b| a.1.total_cmp(&b.1))
+                            .map(|x| x.0)
+                    })
             }
         } else {
             rows.iter().position(|r| &r.pin == choice)
@@ -300,24 +285,9 @@ impl Hub {
     }
     pub fn summary(&self, power: bool) -> Vec<Row> {
         let rows = self.rows(power);
-        // The summary has room for one package per category. All original
-        // readings, including additional sockets, stay in More sensors.
-        let package = rows
-            .iter()
-            .filter(|r| r.external() || (power && rapl_package(&r.label).is_some()))
-            .filter(|r| r.chosen || r.value.is_some())
-            .min_by_key(|r| (!r.chosen, !r.external()))
-            .map(|r| r.pin.clone());
         let mut summary = Vec::new();
         let mut append = |mut r: Row| {
-            if r.external() {
-                let provider = if r.source == "LibreHardwareMonitor" {
-                    "LHM"
-                } else {
-                    r.source
-                };
-                r.label = format!("{} · {provider}", r.label);
-            } else if let Some(socket) = rapl_package(&r.label) {
+            if let Some(socket) = rapl_package(&r.label) {
                 r.label = format!("CPU package #{socket} · RAPL");
             }
             if r.source == "ACPI" {
@@ -332,6 +302,11 @@ impl Hub {
             summary.push(r);
         };
         if power {
+            let package = rows
+                .iter()
+                .filter(|r| rapl_package(&r.label).is_some() && (r.chosen || r.value.is_some()))
+                .max_by_key(|r| r.chosen)
+                .map(|r| r.pin.clone());
             let merged = self.agreement.merged() && self.energy.fresh();
             let socket_pinned = rows
                 .iter()
@@ -361,15 +336,25 @@ impl Hub {
                         .unwrap_or(std::cmp::Ordering::Equal)
                 });
             for r in &rows {
-                if r.chosen
-                    || package.as_ref() == Some(&r.pin)
-                    || r.source == "WDDM"
-                    || zone.is_some_and(|z| z.pin == r.pin)
-                {
+                if r.chosen || r.source == "WDDM" || zone.is_some_and(|z| z.pin == r.pin) {
                     append(r.clone());
                 }
             }
         }
         summary
+    }
+}
+
+#[test]
+fn pins_keep_native_channels_and_retire_other_sources() {
+    for (power, id) in [
+        (true, "battery"),
+        (true, "meter/CPU Power"),
+        (false, "gpu"),
+        (false, "zone/THRM"),
+    ] {
+        assert_eq!(Pin::native(power, id.into()).id, id);
+        assert!(Pin::native(!power, id.into()).id.is_empty());
+        assert!(Pin::native(power, "old-reader/cpu/0".into()).id.is_empty());
     }
 }

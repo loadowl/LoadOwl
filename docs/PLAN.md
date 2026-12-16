@@ -23,7 +23,7 @@ Checkpoint G covers the current portable development build. The numbered product
 | --- | --- | --- | --- |
 | 0 · Foundation | Dec 16–18, 2026 | Independent source build, MIT credit, offline defaults | [Windows checks, measurements and limits](PHASE-0.md) |
 | 1 · Taskbar | Dec 21, 2026–Jan 8, 2027 | Per-display bars and skins implemented for **0.1 preview** | [Phase 1 verification and remaining hardware coverage](PHASE-1.md) |
-| 2 · Investigation | Jan 11–22 | Implemented for **0.2 alpha** with opt-in inspection and native sensors | [Phase 2 checks and limitations](PHASE-2.md) |
+| 2 · Investigation | Jan 11–22 | Implemented for **0.2 alpha** with opt-in app ranking and native sensors | [Phase 2 checks and limitations](PHASE-2.md) |
 | 3 · Sensors | Jan 25–Feb 5 | **0.3 alpha** with expanded sensors and optional battery impact | Laptop and desktop evidence, sensor source and confidence labels |
 | 4 · History | Feb 8–19 | **0.4 beta** with opt-in local timeline | Reconstruct yesterday’s spike, validate retention, deletion and recovery |
 | 5 · Agent access | Feb 22–Mar 5 | **0.5 beta** with optional read-only MCP | Offline client agrees with the UI, permissions and result limits tested |

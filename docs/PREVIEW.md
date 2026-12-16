@@ -18,8 +18,9 @@ This is the proposed first portable preview. The source still reports `0.1.0-dev
 - Watch CPU, GPU, VRAM, memory, power and temperature across selected taskbars. Click for recent graphs and the sensor list.
 - Choose a side, spacing, skin and thresholds for each display. New profiles use Midnight Navy.
 - Opt into download and upload rates for one network adapter. Follow the default route or pin a particular adapter.
-- Explore app rankings, individual processes and shared Windows service hosts in read-only views. [Try the walkthrough](GUIDE.md#investigate-a-cpu-spike).
-- Use native Windows power and temperature sources. Optionally read supported CPU channels from an existing LibreHardwareMonitor or HWiNFO session.
+- Open Settings or exit LoadOwl directly from the dashboard.
+- Enable app ranking to compare grouped resource totals. [Try the walkthrough](GUIDE.md#investigate-a-cpu-spike).
+- Choose from Windows power and temperature sources. Older pins for unsupported sources revert to Automatic.
 
 ## Files and verification
 
@@ -36,13 +37,13 @@ Use a checksum from the approved release. Compare the signature status separatel
 
 ## First run
 
-Keep the executable in a permanent folder and run it as a standard user. Right-click the numbers and open **Settings and activity**. Start at sign-in, network speeds, inspection and external CPU providers are off by default. Preferences stay in the current Windows account. [Privacy and removal](../PRIVACY.md)
+Keep the executable in a permanent folder and run it as a standard user. Right-click the numbers and open **Settings and activity**. Start at sign-in, network speeds and app ranking are off by default. Preferences stay in the current Windows account. [Privacy and removal](../PRIVACY.md)
 
 ## Known limits
 
-- Sensor availability varies by device and driver. On the tested ASUS laptop, Windows exposed CPU package watts, GPU temperature and ACPI zones. A live CPU die comparison with an external provider is pending. [Hardware coverage](HARDWARE.md)
+- Sensor availability varies by device and driver. On the tested ASUS laptop, Windows exposed CPU package watts, GPU temperature and ACPI zones. CPU die temperature is unavailable. [Hardware coverage](HARDWARE.md)
 - The overlay needs available taskbar space. A crowded or fullscreen screen can hide it. Physical hot-plug, primary-display changes and sleep still need dedicated testing.
-- Some process counters and service configurations are inaccessible under a standard account. App grouping uses the executable name. Per-process transfers can include non-disk I/O.
+- Some resource counters are inaccessible under a standard account. App grouping uses the executable name. Per-process transfers can include non-disk I/O.
 - The build has no saved timeline, agent endpoint or per-app battery attribution.
 
 [Upgrade, roll back or remove](GUIDE.md#upgrade-roll-back-or-remove) · [Report issues](https://github.com/loadowl/loadowl/issues)

@@ -1,15 +1,15 @@
-//! Native controls and a virtual report list. Sampling lives only for the activity pages.
+//! Native controls and a virtual report list. Sampling lives only for the Apps tab.
 mod preferences;
 mod table;
 use crate::i18n;
 use crate::{
+    apps::{Snapshot, Worker},
     features::*,
     gdi::Font,
-    inspect::{Snapshot, Worker},
 };
 use preferences::{DISPLAYS, METRICS, SOURCES};
 use std::cell::{Cell, RefCell};
-use table::{columns, state_filter, Filter, Id, Row, View};
+use table::{columns, Row, View};
 use windows::{
     core::{w, Result, HSTRING, PCWSTR, PWSTR},
     Win32::{
@@ -31,31 +31,19 @@ const NOTE: usize = 300;
 const TITLE: usize = 400;
 const INFO: usize = 401;
 const SEARCH: usize = 402;
-const STATE: usize = 403;
-const LIST: usize = 404;
-const STATUS: usize = 405;
-const PAGES: [u32; 7] = [0, DISPLAYS, METRICS, SOURCES, APPS, PROCESSES, SERVICES];
-fn tabs() -> [&'static str; 7] {
+const LIST: usize = 403;
+const STATUS: usize = 404;
+const PAGES: [u32; 5] = [0, DISPLAYS, METRICS, SOURCES, APPS];
+fn tabs() -> [&'static str; 5] {
     [
         tr!("&General", "&Chung"),
         tr!("&Displays", "&Màn hình"),
         tr!("&Metrics", "C&hỉ số"),
         tr!("&Sensors", "Cảm &biến"),
         tr!("&Apps", "Ứ&ng dụng"),
-        tr!("&Processes", "&Tiến trình"),
-        tr!("Ser&vices", "&Dịch vụ"),
     ]
 }
-const OPTIONS: [u32; 8] = [
-    POWER,
-    TEMPERATURE,
-    FAHRENHEIT,
-    UTILITY,
-    APPS,
-    PROCESSES,
-    SERVICES,
-    NETWORK,
-];
+const OPTIONS: [u32; 6] = [POWER, TEMPERATURE, FAHRENHEIT, UTILITY, APPS, NETWORK];
 
 #[derive(Default)]
 struct Session {
@@ -96,9 +84,6 @@ unsafe fn label(id: usize, s: &str) {
 unsafe fn show(id: usize, on: bool) {
     let _ = ShowWindow(control(id), if on { SW_SHOW } else { SW_HIDE });
 }
-fn activity(section: u32) -> bool {
-    matches!(section, APPS | PROCESSES | SERVICES)
-}
 fn page() -> u32 {
     SESSION.with_borrow(|s| s.section)
 }
@@ -106,7 +91,7 @@ fn scale(i: i32) -> i32 {
     unsafe { (i * GetDpiForWindow(WINDOW.get()).max(96) as i32 + 48) / 96 }
 }
 
-fn options() -> [(&'static str, &'static str); 8] {
+fn options() -> [(&'static str, &'static str); 6] {
     [
         (
             tr!("Power", "Công suất"),
@@ -118,8 +103,8 @@ fn options() -> [(&'static str, &'static str); 8] {
         (
             tr!("Temperature", "Nhiệt độ"),
             tr!(
-                "CPU, GPU and thermal zones when supported",
-                "CPU, GPU và vùng nhiệt được hỗ trợ"
+                "GPU temperature and Windows thermal zones when available",
+                "Nhiệt độ GPU và vùng nhiệt Windows khi được hỗ trợ"
             ),
         ),
         (
@@ -141,20 +126,6 @@ fn options() -> [(&'static str, &'static str); 8] {
             tr!(
                 "Group processes by executable name and rank by resource use",
                 "Nhóm theo tên tệp và xếp hạng theo tài nguyên"
-            ),
-        ),
-        (
-            tr!("Process inspection", "Kiểm tra tiến trình"),
-            tr!(
-                "Show individual PIDs and resource usage",
-                "Xem PID và tài nguyên của từng tiến trình"
-            ),
-        ),
-        (
-            tr!("Service inspection", "Kiểm tra dịch vụ"),
-            tr!(
-                "List Windows services and shared hosts in read-only mode",
-                "Xem các dịch vụ Windows và tiến trình dùng chung"
             ),
         ),
         (
@@ -224,12 +195,6 @@ unsafe fn init() -> Result<()> {
     )?;
     send(SEARCH, EM_SETLIMITTEXT, 255, 0);
     add(
-        STATE,
-        w!("COMBOBOX"),
-        "",
-        WS_TABSTOP | WS_VSCROLL | WINDOW_STYLE(CBS_DROPDOWNLIST as u32),
-    )?;
-    add(
         LIST,
         WC_LISTVIEWW,
         "",
@@ -251,7 +216,7 @@ unsafe fn init() -> Result<()> {
     )?;
     fonts();
     localize();
-    navigate(0, Filter::All);
+    navigate(0);
     Ok(())
 }
 
@@ -277,15 +242,6 @@ unsafe fn localize() {
         1,
         HSTRING::from(tr!("Search…", "Tìm kiếm…")).as_ptr() as isize,
     );
-    send(STATE, CB_RESETCONTENT, 0, 0);
-    for n in 0..=7 {
-        send(
-            STATE,
-            CB_ADDSTRING,
-            0,
-            HSTRING::from(state_filter(n)).as_ptr() as isize,
-        );
-    }
     preferences::localize();
 }
 unsafe fn fonts() {
@@ -348,15 +304,7 @@ unsafe fn layout() {
         );
     }
     preferences::layout(width);
-    let extra = if page() == SERVICES { scale(190) } else { 0 };
-    place(SEARCH, scale(24), scale(155), width - extra, scale(28));
-    place(
-        STATE,
-        r.right - scale(202),
-        scale(155),
-        scale(178),
-        scale(260),
-    );
+    place(SEARCH, scale(24), scale(155), width, scale(28));
     place(LIST, scale(24), scale(195), width, r.bottom - scale(257));
     place(STATUS, scale(24), r.bottom - scale(48), width, scale(46));
 }
@@ -367,13 +315,13 @@ unsafe fn setup() {
     }
     let _ = EnableWindow(control(CHECK + 2), enabled(TEMPERATURE));
     for (i, flag) in PAGES.into_iter().enumerate() {
-        let _ = EnableWindow(control(NAV + i), !activity(flag) || enabled(flag));
+        let _ = EnableWindow(control(NAV + i), flag != APPS || enabled(flag));
         send(NAV + i, BM_SETCHECK, (page() == flag) as usize, 0);
     }
 }
 unsafe fn headers() {
     while send(LIST, LVM_DELETECOLUMN, 0, 0) != 0 {}
-    if !activity(page()) {
+    if page() != APPS {
         return;
     }
     let (sort, descending) = SESSION.with_borrow(|s| {
@@ -381,7 +329,7 @@ unsafe fn headers() {
             .as_ref()
             .map_or((0, false), |v| (v.sort, v.descending))
     });
-    for (i, (name, width, right)) in columns(page()).into_iter().enumerate() {
+    for (i, (name, width, right)) in columns().into_iter().enumerate() {
         let title = if i == sort {
             format!("{name} {}", if descending { "↓" } else { "↑" })
         } else {
@@ -399,58 +347,39 @@ unsafe fn headers() {
     }
 }
 
-unsafe fn navigate(next: u32, filter: Filter) {
-    if activity(next) && !enabled(next) {
+unsafe fn navigate(next: u32) {
+    if next == APPS && !enabled(next) {
         return;
     }
-    let title = match &filter {
-        Filter::App(name) => format!("{}   ·   {name}", tr!("Processes", "Tiến trình")),
-        Filter::Host(k) => format!(
-            "{}   ·   PID {}",
-            if next == SERVICES {
-                tr!("Services", "Dịch vụ")
-            } else {
-                tr!("Process", "Tiến trình")
-            },
-            k.pid
-        ),
-        _ => match next {
-            APPS => tr!("App ranking", "Xếp hạng ứng dụng"),
-            PROCESSES => tr!("Processes", "Tiến trình"),
-            SERVICES => tr!("Windows services", "Dịch vụ Windows"),
-            DISPLAYS => tr!("Displays and appearance", "Màn hình và giao diện"),
-            METRICS => tr!("Taskbar metrics", "Chỉ số trên thanh tác vụ"),
-            SOURCES => tr!("Hardware sensors", "Cảm biến phần cứng"),
-            _ => tr!("General settings", "Cài đặt chung"),
-        }
-        .into(),
+    let title = match next {
+        APPS => tr!("App ranking", "Xếp hạng ứng dụng"),
+        DISPLAYS => tr!("Displays and appearance", "Màn hình và giao diện"),
+        METRICS => tr!("Taskbar metrics", "Chỉ số trên thanh tác vụ"),
+        SOURCES => tr!("Hardware sensors", "Cảm biến phần cứng"),
+        _ => tr!("General settings", "Cài đặt chung"),
     };
     let help=match next{
-        APPS if enabled(PROCESSES)=>tr!("Double-click an app to see its processes. Select a column to rank by that resource.","Bấm đúp vào ứng dụng để xem tiến trình. Chọn cột để xếp hạng."),
-        APPS=>tr!("Select a column to change the ranking. Enable process inspection to open individual instances.","Chọn cột để xếp hạng. Bật kiểm tra tiến trình để xem từng phiên bản."),
-        PROCESSES if enabled(SERVICES)=>tr!("Double-click a process to list its services. Select Processes again to clear filters.","Bấm đúp để xem dịch vụ. Chọn lại Tiến trình để xóa bộ lọc."),
-        PROCESSES=>tr!("Select a column to sort. Select Processes again to clear filters.","Chọn cột để sắp xếp. Chọn lại Tiến trình để xóa bộ lọc."),
-        SERVICES if enabled(PROCESSES)=>tr!("Double-click a running service to see its host. Shared resource use belongs to the host.","Bấm đúp vào dịch vụ đang chạy để xem tiến trình và tài nguyên dùng chung."),
-        SERVICES=>tr!("Read-only. Enable process inspection to open a host. In host counts all services sharing its PID.","Chỉ đọc. Bật kiểm tra tiến trình để xem tiến trình chủ. Cùng PID là số dịch vụ dùng chung."),
+        APPS=>tr!("Select a column to sort apps by resource use. Count shows how many instances share the same name.","Chọn một cột để xếp hạng. Số lượng cho biết số phiên bản có cùng tên."),
         DISPLAYS=>tr!("Choose a display to customize its taskbar. Changes apply immediately. Reset affects only this display.","Chọn màn hình để tùy chỉnh thanh tác vụ. Thay đổi và đặt lại chỉ áp dụng cho màn hình này."),
         METRICS=>tr!("Choose which readings appear. Enter warning and critical levels, then save. Leave both boxes empty to turn off alerts.","Hiển thị thay đổi ngay. Lưu ngưỡng để đổi mức cảnh báo và nguy cấp. Để trống cả hai ô để tắt."),
         SOURCES=>tr!("Select the readings used on every taskbar. A pinned source stays selected if it becomes unavailable.","Chọn chỉ số dùng trên mọi thanh tác vụ. Nguồn đã ghim vẫn được chọn khi mất dữ liệu."),
         _=>tr!("These preferences apply to all displays. Choose what appears on each taskbar under Metrics.","Các tùy chọn áp dụng cho mọi màn hình. Chọn nội dung từng thanh tác vụ trong Chỉ số."),
     };
-    let active = activity(next);
+    let active = next == APPS;
     send(LIST, LVM_SETITEMCOUNT, 0, 0);
     SESSION.with_borrow_mut(|s| {
         s.section = next;
         s.rows.clear();
-        s.view = active.then(|| View::new(next, filter));
-        let mask = if active { flags() & INSPECTION } else { 0 };
-        if mask == 0 || s.worker.as_ref().is_none_or(|w| w.flags != mask) {
+        s.view = active.then(View::new);
+        if !active {
             s.data = Snapshot::default();
-            s.worker = Worker::start(mask);
+            s.worker = None;
+        } else if s.worker.is_none() {
+            s.worker = Worker::start();
         }
     });
     setup();
-    label(TITLE, &title);
+    label(TITLE, title);
     label(INFO, help);
     for i in 0..OPTIONS.len() {
         let visible = if i == 2 { next == SOURCES } else { next == 0 };
@@ -459,57 +388,36 @@ unsafe fn navigate(next: u32, filter: Filter) {
     }
     preferences::show_page(next);
     show(SEARCH, active);
-    show(STATE, next == SERVICES);
     show(LIST, active);
     label(STATUS, "");
     preferences::sync(true);
     label(SEARCH, "");
-    send(STATE, CB_SETCURSEL, 0, 0);
     headers();
     layout();
     if active {
         render();
     } else if next == 0 {
-        label(STATUS,tr!("Activity is sampled only while an activity tab is open. Nothing is saved except your preferences.","Chỉ lấy mẫu khi mở thẻ hoạt động. Chỉ lưu tùy chọn của bạn."));
+        label(STATUS,tr!("App ranking runs only while the Apps tab is open. Only your preferences are saved.","Chỉ xếp hạng khi mở thẻ Ứng dụng. Chỉ lưu tùy chọn của bạn."));
     }
 }
 
-unsafe fn selected() -> Option<Id> {
+unsafe fn selected() -> Option<String> {
     let i = send(LIST, LVM_GETNEXTITEM, usize::MAX, LVNI_SELECTED as isize);
     SESSION.with_borrow(|s| s.rows.get(i as usize).map(|r| r.id.clone()))
 }
-unsafe fn activate() {
-    match selected() {
-        Some(Id::App(name)) => navigate(PROCESSES, Filter::App(name)),
-        Some(Id::Service(_, Some(key))) => navigate(PROCESSES, Filter::Host(key)),
-        Some(Id::Process(Some(key), _)) => navigate(SERVICES, Filter::Host(key)),
-        _ => label(
-            STATUS,
-            tr!(
-                "No accessible host for this item.",
-                "Không thể truy cập tiến trình chủ."
-            ),
-        ),
-    }
-}
-
 unsafe fn render() {
     let old = selected();
     let (count,selection,status)=SESSION.with_borrow_mut(|s|{
         let Some(v)=&s.view else{return (0,None,String::new());};
-        let failed=if v.page==SERVICES{s.data.service_error}else{s.data.process_error};
         s.rows=v.rows(&s.data);
         let selection=old.and_then(|id|s.rows.iter().position(|r|r.id==id));
-        let text=if failed||s.worker.is_none(){tr!("Windows data unavailable","Không có dữ liệu Windows")}
+        let text=if s.data.failed||s.worker.is_none(){tr!("Windows data unavailable","Không có dữ liệu Windows")}
         else if s.data.sampled.is_none(){tr!("Sampling…","Đang lấy mẫu…")}
-        else if v.page==SERVICES{tr!("Services refresh every 5 s. Unavailable means Windows could not return the startup type.","Làm mới mỗi 5 giây. Windows có thể không trả về kiểu khởi động.")}
         else{tr!("I/O includes non-disk transfers. — means pending or unavailable. Partial totals omit missing counters.","I/O gồm cả dữ liệu ngoài đĩa. — là chờ hoặc không có dữ liệu. Tổng một phần bỏ số liệu thiếu.")};
         let mut status=format!("{}   ·   {text}",s.rows.len());
-        if v.page!=SERVICES{
             if let [Some(read),Some(write)]=s.data.disk{
                 status+=&format!("\n{}   ↓ {:.2} MiB/s     ↑ {:.2} MiB/s",tr!("Physical disk · system","Đĩa vật lý · hệ thống"),read/1048576.,write/1048576.);
             }
-        }
         (s.rows.len(),selection,status)
     });
     let mut item = LVITEMW {
@@ -538,7 +446,7 @@ pub fn preferences_changed() {
     unsafe {
         if SESSION.with_borrow(|s| s.language != Some(i18n::lang())) {
             localize();
-            navigate(page(), Filter::All);
+            navigate(page());
         } else {
             setup();
             preferences::sync(false);
@@ -549,7 +457,7 @@ pub fn refresh() {
     if WINDOW.get().is_invalid() {
         return;
     }
-    if !activity(page()) {
+    if page() != APPS {
         unsafe {
             preferences::refresh();
         }
@@ -566,8 +474,7 @@ pub fn refresh() {
         }
         if s.data.sampled.is_some_and(|t| t.elapsed().as_secs() > 10) {
             s.data = Snapshot {
-                process_error: true,
-                service_error: true,
+                failed: true,
                 ..Default::default()
             };
             return true;
@@ -585,7 +492,7 @@ unsafe fn command(h: HWND, id: usize, code: u32) {
         return;
     }
     if (NAV..NAV + PAGES.len()).contains(&id) && code == BN_CLICKED {
-        navigate(PAGES[id - NAV], Filter::All);
+        navigate(PAGES[id - NAV]);
     } else if (CHECK..CHECK + OPTIONS.len()).contains(&id) && code == BN_CLICKED {
         let ok = toggle(OPTIONS[id - CHECK]);
         apply_features();
@@ -600,16 +507,12 @@ unsafe fn command(h: HWND, id: usize, code: u32) {
         }
     } else if preferences::controls().contains(&id) {
         preferences::command(id, code);
-    } else if activity(page())
-        && ((id == SEARCH && code == EN_CHANGE) || (id == STATE && code == CBN_SELCHANGE))
-    {
+    } else if page() == APPS && id == SEARCH && code == EN_CHANGE {
         let mut buf = [0u16; 256];
         let n = GetWindowTextW(control(SEARCH), &mut buf) as usize;
-        let state = send(STATE, CB_GETCURSEL, 0, 0).max(0) as u32;
         SESSION.with_borrow_mut(|s| {
             if let Some(v) = &mut s.view {
                 v.search = String::from_utf16_lossy(&buf[..n]).trim().to_lowercase();
-                v.state = state;
             }
         });
         render();
@@ -656,7 +559,7 @@ unsafe fn notify(l: LPARAM) {
             let i = (*(l.0 as *const NMLISTVIEW)).iSubItem as usize;
             SESSION.with_borrow_mut(|s| {
                 if let Some(v) = &mut s.view {
-                    if let Some(col) = columns(v.page).get(i) {
+                    if let Some(col) = columns().get(i) {
                         v.descending = if v.sort == i { !v.descending } else { col.2 };
                         v.sort = i;
                     }
@@ -665,7 +568,6 @@ unsafe fn notify(l: LPARAM) {
             headers();
             render();
         }
-        NM_DBLCLK | NM_RETURN => activate(),
         _ => (),
     }
 }
@@ -806,7 +708,7 @@ pub unsafe fn exercise(menu_change: impl Fn()) {
             assert_eq!(crate::with_monitor(|m| m.snap.utility), Some(true));
             assert_eq!(crate::with_monitor(|m| m.cpu_hist.len()), Some(0));
         }
-        if !activity(flag) {
+        if flag != APPS {
             click(CHECK + i);
         }
         if flag == FAHRENHEIT {
@@ -830,47 +732,27 @@ pub unsafe fn exercise(menu_change: impl Fn()) {
         std::thread::sleep(std::time::Duration::from_millis(50));
         refresh();
     }
-    assert!(SESSION.with_borrow(|s| s.data.processes.iter().any(|p| p.usage.cpu.is_some())));
+    assert!(SESSION.with_borrow(|s| s.data.apps.iter().any(|p| p.usage.cpu.is_some())));
     let item = LVITEMW {
         state: LVIS_SELECTED,
         stateMask: LVIS_SELECTED,
         ..Default::default()
     };
     send(LIST, LVM_SETITEMSTATE, 0, &item as *const _ as isize);
-    let Some(Id::App(name)) = selected() else {
-        panic!("missing first app");
-    };
-    activate();
-    assert_eq!(page(), PROCESSES);
-    assert!(SESSION.with_borrow(
-        |s| !s.rows.is_empty() && s.rows.iter().all(|r| r.cells[0].to_lowercase() == name)
-    ));
-    click(NAV + 5);
-    assert_eq!(page(), PROCESSES);
+    assert!(selected().is_some());
+    assert!(control(NAV + 5).is_invalid());
     label(SEARCH, "no_such_image_loadowl_test");
     assert_eq!(send(LIST, LVM_GETITEMCOUNT, 0, 0), 0);
-    click(NAV + 6);
-    assert_eq!(page(), SERVICES);
+    label(SEARCH, "");
     assert!(send(LIST, LVM_GETITEMCOUNT, 0, 0) > 0);
     click(NAV);
-    assert!(SESSION.with_borrow(|s| s.worker.is_none()
-        && s.data.processes.is_empty()
-        && s.data.services.is_empty()
-        && s.rows.is_empty()));
-    for i in 4..7 {
-        click(CHECK + i);
-    }
-    assert_eq!(load(), SENSORS);
-    click(CHECK + 6);
-    click(NAV + 6);
-    assert!(SESSION.with_borrow(|s| s.worker.as_ref().unwrap().flags == SERVICES));
+    assert!(
+        SESSION.with_borrow(|s| s.worker.is_none() && s.data.apps.is_empty() && s.rows.is_empty())
+    );
     DestroyWindow(WINDOW.get()).unwrap();
-    assert!(SESSION.with_borrow(|s| s.worker.is_none()));
     open();
-    assert_eq!(load(), SENSORS | SERVICES);
-    assert_eq!(send(CHECK + 6, BM_GETCHECK, 0, 0), 1);
-    click(CHECK + 6);
-    click(CHECK + 4);
+    assert_eq!(load(), SENSORS | APPS);
+    assert_eq!(send(CHECK + 4, BM_GETCHECK, 0, 0), 1);
     click(NAV + 4);
     let sample = SESSION
         .with_borrow(|s| {
@@ -881,7 +763,7 @@ pub unsafe fn exercise(menu_change: impl Fn()) {
                 .recv_timeout(std::time::Duration::from_secs(10))
         })
         .unwrap();
-    assert!(!sample.processes.is_empty() && sample.services.is_empty());
+    assert!(!sample.apps.is_empty());
     click(NAV);
     click(CHECK + 4);
     assert_eq!(load(), SENSORS);

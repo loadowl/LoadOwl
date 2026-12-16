@@ -1,5 +1,5 @@
 # Run only on a disposable runner. Never capture the developer's desktop activity.
-param([switch] $NetworkSpeeds, [switch] $HardwareProviders)
+param([switch] $NetworkSpeeds)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:LOADOWL_RUNNER -ne 'github-hosted' -or !$IsWindows) {
     throw 'Privacy trace requires an ephemeral GitHub-hosted Windows runner.'
@@ -31,10 +31,8 @@ try {
         $client.Dispose()
         $listener.Stop()
     }
-    if ($NetworkSpeeds -or $HardwareProviders) {
-        $features = 3
-        if ($NetworkSpeeds) { $features = $features -bor 128 }
-        if ($HardwareProviders) { $features = $features -bor 768 }
+    if ($NetworkSpeeds) {
+        $features = 3 -bor 128
         # Only the disposable runner's profile, after the default trace.
         $profileKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\LoadOwl')
         $previous = $profileKey.GetValue('Features', $null)

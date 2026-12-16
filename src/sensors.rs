@@ -3,9 +3,6 @@ use crate::{
     features::{self, FAHRENHEIT, POWER, TEMPERATURE},
     metrics::Pdh,
 };
-mod cpu;
-mod hwinfo;
-mod libre;
 mod view;
 pub use view::{Pin, Row};
 
@@ -25,7 +22,6 @@ struct Readings {
     pub watts: Vec<(String, f64)>,
     pub temperatures: Vec<(String, f64)>,
     pub battery: String,
-    cpu: Vec<cpu::Channel>,
     raw: [Option<(i64, i64)>; 2],
 }
 
@@ -192,7 +188,6 @@ enum Provider {
     Battery,
     Zones,
     Gpu(LUID),
-    Cpu(cpu::Source, u32),
 }
 
 impl Provider {
@@ -219,9 +214,6 @@ impl Provider {
             let at = Instant::now();
             let mut r = Readings::default();
             match self {
-                Self::Cpu(source, mask) => {
-                    r.cpu = source.read(mask).unwrap_or_default();
-                }
                 Self::Battery => battery(&mut r),
                 Self::Gpu(id) => {
                     if let Some(v) = gpu_temperature(id) {
@@ -349,7 +341,6 @@ pub struct Hub {
     battery: Slot,
     gpu: Slot,
     zones: Slot,
-    external: [Slot; 2],
     agreement: Agreement,
     pins: view::Pins,
 }
@@ -363,21 +354,11 @@ impl Hub {
         ] {
             slot.stop();
         }
-        for slot in &mut self.external {
-            slot.stop();
-        }
         self.agreement = Agreement::default();
     }
     pub fn tick(&mut self, id: Option<LUID>) {
         let power = features::enabled(POWER);
         let temp = features::enabled(TEMPERATURE);
-        let mask = features::flags() & features::SENSORS;
-        for (slot, source) in self.external.iter_mut().zip(cpu::SOURCES) {
-            slot.tick(
-                (mask != 0 && features::enabled(source.bit()))
-                    .then_some(Provider::Cpu(source, mask)),
-            );
-        }
         if self.energy.timed_out() {
             self.agreement = Agreement::default();
         }
@@ -402,7 +383,6 @@ impl Hub {
     pub fn age(&self) -> Option<u64> {
         [&self.energy, &self.battery, &self.gpu, &self.zones]
             .into_iter()
-            .chain(self.external.iter().filter(|s| !s.data.cpu.is_empty()))
             .filter(|s| s.fresh())
             .filter_map(Slot::age)
             .max()
@@ -411,35 +391,6 @@ impl Hub {
 
 #[cfg(test)]
 impl Hub {
-    pub(crate) fn cpu_fixture(&mut self) {
-        let slot = &mut self.external[0];
-        slot.at = Some(Instant::now());
-        slot.data.cpu = vec![
-            cpu::Channel::parse(
-                TEMPERATURE,
-                TEMPERATURE,
-                0,
-                "lhm/amdcpu/0/temperature/0".into(),
-                "Core (Tctl/Tdie)",
-                62.,
-            )
-            .unwrap(),
-            cpu::Channel::parse(
-                POWER,
-                POWER,
-                0,
-                "lhm/amdcpu/0/power/0".into(),
-                "Package",
-                42.7,
-            )
-            .unwrap(),
-        ];
-    }
-    pub(crate) fn cpu_inactive(&self) -> bool {
-        self.external
-            .iter()
-            .all(|slot| slot.worker.is_none() && slot.data.cpu.is_empty())
-    }
     pub(crate) fn fixture(&mut self) {
         self.reset();
         let now = Some(Instant::now());
@@ -508,22 +459,13 @@ mod tests {
         assert_eq!(rapl_package("RAPL_Package13_PKG"), Some(13));
         assert_eq!(rapl_package("RAPL_Package0_Core1_CORE"), None);
         assert!(meter_rank("RAPL_Package0_PKG") < meter_rank("GPU Power"));
-        h.cpu_fixture();
-        assert_eq!(selected(&h, false).value, Some(62.));
-        assert_eq!(selected(&h, true).value, Some(42.7));
-        assert!(h.summary(true).iter().all(|r| !r.label.contains("RAPL")));
         assert!(h.rows(true).iter().any(|r| r.label == "RAPL_Package0_PKG"));
         h.battery.data.watts.push(("Battery draw".into(), 31.));
         assert_eq!(selected(&h, true).pin.id, "battery");
-        h.external[0].at = Some(Instant::now() - STALE);
-        assert_eq!(selected(&h, false).pin.id, "gpu");
-        assert!(h
-            .rows(false)
-            .iter()
-            .filter(|r| r.external())
-            .all(|r| r.value.is_none()));
-        h.reset();
-        assert!(h.cpu_inactive());
+        h.battery.at = Some(Instant::now() - STALE);
+        assert_eq!(selected(&h, true).pin.id, "meter/Apu Power");
+        h.gpu.at = Some(Instant::now() - STALE);
+        assert_eq!(selected(&h, false).source, "ACPI");
     }
 
     fn sample(value: f64) -> Readings {

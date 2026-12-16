@@ -136,46 +136,6 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     assert_eq!(page(), SOURCES);
     assert_eq!(index(SOURCE), 0);
     assert!(send(SOURCE, CB_GETCOUNT, 0, 0) > 15);
-    assert_eq!(load() & EXTERNAL, 0);
-    let inactive = || crate::with_monitor(|m| m.sensors.cpu_inactive()) == Some(true);
-    assert!(inactive());
-    for i in 0..2 {
-        assert_eq!(send(CPU_PROVIDER + i, BM_GETCHECK, 0, 0), 0);
-        assert_eq!(text(CPU_STATUS + i), "Off");
-    }
-    click(CPU_PROVIDER);
-    assert_eq!(load() & EXTERNAL, LIBRE);
-    crate::MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().sensors.cpu_fixture());
-    refresh();
-    assert!(text(CPU_STATUS).contains("42.7 W"));
-    assert!(text(READING + 1).contains("Tctl/Tdie"));
-    pick(SOURCE + 1, 1);
-    assert!(!crate::sensors::Hub::default().automatic(false));
-    click(CPU_PROVIDER);
-    assert!(inactive());
-    assert!(
-        text(READING + 1).contains("LibreHardwareMonitor")
-            && text(READING + 1).contains("Unavailable")
-    );
-    pick(SOURCE + 1, 0);
-    click(CPU_PROVIDER + 1);
-    assert_eq!(load() & EXTERNAL, HWINFO);
-    click(CPU_PROVIDER);
-    assert_eq!(load() & EXTERNAL, EXTERNAL);
-    click(NAV);
-    click(CHECK);
-    click(CHECK + 1);
-    assert!(inactive());
-    click(NAV + 3);
-    assert!(text(CPU_STATUS).contains("Disabled"));
-    click(CPU_PROVIDER);
-    click(CPU_PROVIDER + 1);
-    assert_eq!(load() & EXTERNAL, 0);
-    click(NAV);
-    click(CHECK);
-    click(CHECK + 1);
-    crate::MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().sensors.fixture());
-    click(NAV + 3);
     pick(SOURCE, 3);
     pick(SOURCE + 1, 1);
     let pins = crate::sensors::Hub::default();
@@ -272,18 +232,18 @@ unsafe fn exercise_network() {
     assert!(!enabled(NETWORK));
     assert!(!IsWindowEnabled(control(ADAPTER)).as_bool());
     assert!(Network::saved().is_none());
-    click(CHECK + 7);
+    click(CHECK + 5);
     assert_eq!(load(), SENSORS | NETWORK);
     assert!(IsWindowEnabled(control(ADAPTER)).as_bool());
     fixture();
     refresh();
     assert_eq!(index(ADAPTER), 0);
     assert_eq!(send(ADAPTER, CB_GETCOUNT, 0, 0), 4);
-    assert!(text(NOTE + 7).contains("2.4 MB/s"));
-    assert!(text(NOTE + 7).contains("386 KB/s"));
+    assert!(text(NOTE + 5).contains("2.4 MB/s"));
+    assert!(text(NOTE + 5).contains("386 KB/s"));
     pick(ADAPTER, 2);
     assert_eq!(Network::saved(), Some(12));
-    assert!(text(NOTE + 7).contains("Ethernet"));
+    assert!(text(NOTE + 5).contains("Ethernet"));
     assert_eq!(
         crate::with_monitor(|m| m.network.rate(true)),
         Some("–".to_string())
@@ -295,23 +255,23 @@ unsafe fn exercise_network() {
     assert_eq!(Profile::load(1).directions, 1);
     assert_eq!(Profile::load(2).directions, 3);
     click(NAV);
-    click(CHECK + 7);
+    click(CHECK + 5);
     assert!(inactive());
     assert_eq!(Network::saved(), Some(12));
     click(NAV + 2);
     assert!(!IsWindowVisible(control(UPLOAD)).as_bool());
     assert_eq!(Profile::load(1).effective(), Profile::default().metrics);
     click(NAV);
-    click(CHECK + 7);
+    click(CHECK + 5);
     crate::MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().network.reset());
     refresh();
     assert!(index(ADAPTER) > 0);
-    assert!(text(NOTE + 7).contains("unavailable"));
+    assert!(text(NOTE + 5).contains("unavailable"));
     fixture();
     refresh();
     assert_eq!(index(ADAPTER), 2);
     pick(ADAPTER, 3);
-    assert!(text(NOTE + 7).contains("Disconnected"));
+    assert!(text(NOTE + 5).contains("Disconnected"));
     pick(ADAPTER, 0);
     assert!(Network::saved().is_none());
     click(NAV + 2);
@@ -319,7 +279,7 @@ unsafe fn exercise_network() {
     click(UPLOAD);
     assert_eq!(Profile::load(1), Profile::default());
     click(NAV);
-    click(CHECK + 7);
+    click(CHECK + 5);
     assert_eq!(load(), SENSORS);
     assert!(inactive());
 }

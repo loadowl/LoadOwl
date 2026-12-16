@@ -239,7 +239,7 @@ unsafe fn exercise_session() {
     assert_eq!(GetMenuItemCount(Some(menu)), 14);
     assert_eq!(GetMenuItemID(menu, 13), ID_EXIT as u32);
     DestroyMenu(menu).unwrap();
-    handle_command(bar, ID_SETTINGS);
+    popup::exercise_actions(bar, false);
     crate::settings::exercise(|| {
         let second = bars::current().into_iter().find(|b| b.id == 2).unwrap();
         assert!(second.profile.compact);
@@ -514,7 +514,7 @@ unsafe fn exercise_session() {
     assert_eq!(restored.len(), 1);
     handle_command(restored[0].hwnd, ID_ALL);
     assert_eq!(bars::current().len(), 2);
-    handle_command(restored[0].hwnd, ID_EXIT);
+    popup::exercise_actions(restored[0].hwnd, true);
     assert!(bars::current().is_empty());
     DestroyWindow(primary).unwrap();
     DestroyWindow(secondary).unwrap();
@@ -830,7 +830,6 @@ fn connected_layouts() {
             let mut monitor = Monitor::new();
             monitor.tick();
             monitor.sensors.fixture();
-            monitor.sensors.cpu_fixture();
             monitor.network.fixture();
             let (width, summary, expanded) = popup::measure_sensors(&monitor, scale);
             let default = Profile::default();

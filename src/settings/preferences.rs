@@ -47,14 +47,11 @@ const ADAPTER: usize = 555;
 const ADAPTER_LABEL: usize = 556;
 const DOWNLOAD: usize = 557;
 const UPLOAD: usize = 558;
-const CPU_PROVIDER: usize = 559;
-const CPU_STATUS: usize = 561;
-const CPU_READERS: [u32; 2] = [LIBRE, HWINFO];
 const PROVIDERS: [u32; 4] = [BATTERY, ENERGY, GPU_TEMP, ZONES];
 const FIELDS: [usize; 7] = [MODE, POSITION, INSET, SKIN, SPACING, ACCENT, COLORS];
 
 pub(super) fn controls() -> std::ops::Range<usize> {
-    LANGUAGE..CPU_STATUS + 2
+    LANGUAGE..UPLOAD + 1
 }
 
 #[derive(Default)]
@@ -162,10 +159,6 @@ pub(super) unsafe fn create() -> Result<()> {
         check(PROVIDER + i * 2)?;
         check(PROVIDER + i * 2 + 1)?;
     }
-    for i in 0..2 {
-        check(CPU_PROVIDER + i)?;
-        text(CPU_STATUS + i)?;
-    }
     Ok(())
 }
 
@@ -226,11 +219,6 @@ pub(super) unsafe fn localize() {
     label(COLUMN + 2, tr!("Critical", "Nguy cấp"));
     label(SAVE, tr!("Save thresholds", "Lưu ngưỡng"));
     label(DEFAULTS, tr!("Restore thresholds", "Đặt lại ngưỡng"));
-    label(CPU_PROVIDER, "LibreHardwareMonitor · WMI");
-    label(
-        CPU_PROVIDER + 1,
-        tr!("HWiNFO · shared memory", "HWiNFO · bộ nhớ chung"),
-    );
     label(GROUP, tr!("Power source", "Nguồn công suất"));
     label(GROUP + 1, tr!("Temperature source", "Nguồn nhiệt độ"));
     for (i, name) in [
@@ -272,9 +260,9 @@ pub(super) unsafe fn layout(width: i32) {
         place(name, x, y + 3, caption - scale(4), 25);
         place(id, x + caption, y, w - caption, 240);
     };
-    field(ADAPTER_LABEL, ADAPTER, left, 391, width);
-    field(LANG_LABEL, LANGUAGE, left, 432, half);
-    place(START, right, 429, half, 30);
+    field(ADAPTER_LABEL, ADAPTER, left, 338, width);
+    field(LANG_LABEL, LANGUAGE, left, 383, half);
+    place(START, right, 380, half, 30);
     field(SCREEN_LABEL, SCREEN, left, 151, width);
     for (i, id) in FIELDS.into_iter().enumerate() {
         let x = if i == 0 || i % 2 == 1 { left } else { right };
@@ -311,12 +299,8 @@ pub(super) unsafe fn layout(width: i32) {
         place(PROVIDER + 2 * i, left, y + 60, half, 28);
         place(PROVIDER + 2 * i + 1, right, y + 60, half, 28);
     }
-    for (i, x) in [left, right].into_iter().enumerate() {
-        place(CPU_PROVIDER + i, x, 359, half, 28);
-        place(CPU_STATUS + i, x + scale(18), 388, half - scale(18), 25);
-    }
-    place(CHECK + 2, left, 420, scale(207), 29);
-    place(NOTE + 2, scale(246), 425, width - scale(222), 36);
+    place(CHECK + 2, left, 371, scale(207), 29);
+    place(NOTE + 2, scale(246), 376, width - scale(222), 36);
 }
 
 pub(super) unsafe fn draw(item: &DRAWITEMSTRUCT) {
@@ -447,11 +431,6 @@ unsafe fn display_page(reload_limits: bool) {
 }
 
 unsafe fn sources() {
-    for i in 0..2 {
-        if let Some(status) = crate::with_monitor(|m| m.sensors.external_status(i)) {
-            label(CPU_STATUS + i, &status);
-        }
-    }
     for (i, power) in [true, false].into_iter().enumerate() {
         let on = enabled(if power { POWER } else { TEMPERATURE });
         let Some((auto, rows)) =
@@ -509,7 +488,7 @@ unsafe fn network() {
         STATE.with_borrow_mut(|s| s.adapters.clear());
         items(ADAPTER, [tr!("Off", "Tắt")]);
         choose(ADAPTER, 0);
-        label(NOTE + 7, options()[7].1);
+        label(NOTE + 5, options()[5].1);
         return;
     }
     let Some(((names, index), status)) = crate::with_monitor(|m| {
@@ -521,7 +500,7 @@ unsafe fn network() {
     }) else {
         return;
     };
-    label(NOTE + 7, &status);
+    label(NOTE + 5, &status);
     if send(ADAPTER, CB_GETDROPPEDSTATE, 0, 0) != 0 {
         return;
     }
@@ -550,12 +529,8 @@ pub(super) unsafe fn sync(reload_limits: bool) {
                     enabled(if i < 2 { POWER } else { TEMPERATURE }),
                 );
             }
-            for (i, bit) in CPU_READERS.into_iter().enumerate() {
-                checked(CPU_PROVIDER + i, enabled(bit));
-                enable(CPU_PROVIDER + i, enabled(SENSORS) || enabled(bit));
-            }
             sources();
-            label(STATUS,tr!("Optional CPU readings require a running local provider. LoadOwl never starts it or installs drivers.","Cần mở ứng dụng cục bộ để đọc CPU. LoadOwl không tự mở ứng dụng hay cài trình điều khiển."));
+            label(STATUS,tr!("Windows reports thermal zones for parts of the system. A zone can cover several devices.","Windows báo vùng nhiệt của hệ thống. Một vùng có thể bao gồm nhiều thiết bị."));
         }
         _ => {}
     }
@@ -820,13 +795,6 @@ pub(super) unsafe fn command(id: usize, code: u32) {
                 }
                 overlay::redraw();
                 crate::popup::refresh();
-            }
-        }
-        _ if (CPU_PROVIDER..CPU_PROVIDER + 2).contains(&id) => {
-            let ok = toggle(CPU_READERS[id - CPU_PROVIDER]);
-            apply_features();
-            if !ok {
-                failed();
             }
         }
         _ if (PROVIDER..PROVIDER + 4).contains(&id) => {

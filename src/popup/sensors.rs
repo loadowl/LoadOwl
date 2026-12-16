@@ -16,9 +16,13 @@ struct Panel {
     choices: Vec<Pin>,
     targets: Vec<(RECT, Action)>,
     failed: bool,
+    focus: Option<Action>,
+    pressed: Option<Action>,
 }
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Action {
+    Settings,
+    Exit,
     Toggle,
     Choose(usize),
     Prev,
@@ -79,9 +83,6 @@ fn heading(d: &mut Doc, power: bool) {
 }
 pub(super) fn summary(d: &mut Doc, m: &Monitor) {
     let hub = &m.sensors;
-    if d.c.h > 1 {
-        PANEL.with_borrow_mut(|p| p.targets.clear());
-    }
     let age = hub.age().map_or("—".into(), |v| format!("{v} s"));
     d.header(tr!("Hardware sensors", "Cảm biến"), &age, d.colors.accent);
     if enabled(POWER) && crate::features::provider(crate::features::BATTERY) {
@@ -93,8 +94,8 @@ pub(super) fn summary(d: &mut Doc, m: &Monitor) {
         }
         heading(d, power);
         let rows = hub.summary(power);
-        if !power && !rows.iter().any(Row::external) {
-            d.line(tr!("CPU package", "Gói CPU"), "—");
+        if !power && rows.is_empty() {
+            d.line(tr!("Temperature", "Nhiệt độ"), "—");
         }
         if power && rows.is_empty() {
             d.line(tr!("Power meter", "Đồng hồ điện"), "—");
@@ -117,17 +118,93 @@ pub(super) fn summary(d: &mut Doc, m: &Monitor) {
             d.x -= indent;
         }
     }
-    d.y += d.p(7.);
-    button(
-        d,
-        d.x,
-        d.w,
-        tr!("More sensors   ›", "Thêm cảm biến   ›"),
-        Action::Toggle,
-    );
-    d.c.font(&d.body);
-    d.c.text_right(d.x + d.w - d.p(10.), d.y + d.p(6.), "Enter", d.colors.dim);
-    d.y += d.p(28.);
+}
+
+pub(super) fn begin_dashboard(d: &Doc) {
+    if d.c.h > 1 {
+        PANEL.with_borrow_mut(|p| p.targets.clear());
+    }
+}
+
+pub(super) fn dashboard(d: &Doc, left: i32) {
+    let h = d.p(32.);
+    let gap = d.p(8.);
+    let half = (d.w - gap) / 2;
+    let focus = PANEL.with_borrow(|p| p.focus);
+    if d.c.h == 1 {
+        return;
+    }
+    let icons = Font::with_face(d.p(14.), 400, "Segoe MDL2 Assets");
+    for (action, x, w, glyph, label) in [
+        (
+            Action::Settings,
+            left,
+            half,
+            "\u{e713}",
+            tr!("Settings", "Cài đặt"),
+        ),
+        (
+            Action::Exit,
+            left + half + gap,
+            d.w - half - gap,
+            "\u{e7e8}",
+            tr!("Exit LoadOwl", "Thoát LoadOwl"),
+        ),
+        (
+            Action::Toggle,
+            d.x,
+            d.w,
+            "",
+            tr!("More sensors   ›", "Thêm cảm biến   ›"),
+        ),
+    ] {
+        if action == Action::Toggle && !enabled(SENSORS) {
+            continue;
+        }
+        let border = if focus == Some(action) {
+            d.p(2.).max(1)
+        } else if d.colors.contrast {
+            1
+        } else {
+            0
+        };
+        if border > 0 {
+            d.c.fill(x, d.y, w, h, d.colors.accent);
+        }
+        d.c.fill(
+            x + border,
+            d.y + border,
+            w - 2 * border,
+            h - 2 * border,
+            d.colors.panel,
+        );
+        d.c.font(&d.title);
+        let (tw, th) = d.c.measure(label);
+        let y = d.y + (h - th) / 2;
+        if action == Action::Toggle {
+            d.c.text(x + d.p(9.), y, label, d.colors.accent);
+            d.c.font(&d.body);
+            d.c.text_right(
+                x + w - d.p(10.),
+                d.y + (h - d.c.measure("Enter").1) / 2,
+                "Enter",
+                d.colors.dim,
+            );
+        } else {
+            let color = if action == Action::Settings {
+                d.colors.accent
+            } else {
+                d.colors.text
+            };
+            d.c.font(&icons);
+            let (iw, ih) = d.c.measure(glyph);
+            let tx = x + (w - tw - iw - gap) / 2;
+            d.c.text(tx, d.y + (h - ih) / 2, glyph, color);
+            d.c.font(&d.title);
+            d.c.text(tx + iw + gap, y, label, color);
+        }
+        target(d, x, d.y, w, h, action);
+    }
 }
 
 pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
@@ -236,12 +313,7 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
             d.c.text(x + d.p(8.), y, "✓", d.colors.accent);
         }
         d.c.text_fit(x + d.p(28.), y, d.p(264.), row_h, &row.label, d.colors.text);
-        let provider = if row.source == "LibreHardwareMonitor" {
-            "LHM · WMI"
-        } else {
-            row.source
-        };
-        d.c.text_fit(source, y, d.p(145.), row_h, provider, d.colors.dim);
+        d.c.text_fit(source, y, d.p(145.), row_h, row.source, d.colors.dim);
         let elapsed = row.age.map_or("—".into(), |s| format!("{s} s"));
         d.c.text_fit(age, y, d.p(57.), row_h, &elapsed, d.colors.dim);
         if row.value.is_some() {
@@ -291,6 +363,16 @@ fn move_by(n: isize) {
 }
 fn act(action: Action) {
     match action {
+        Action::Settings => {
+            close();
+            unsafe { overlay::dashboard_settings(ANCHOR.get()) };
+            return;
+        }
+        Action::Exit => {
+            close();
+            unsafe { overlay::quit() };
+            return;
+        }
         Action::Toggle => {
             let open = !expanded();
             reset();
@@ -314,41 +396,66 @@ fn act(action: Action) {
     }
     refresh();
 }
-pub(super) fn click(lp: LPARAM) {
-    if !enabled(SENSORS) {
-        return;
-    }
+fn hit(lp: LPARAM) -> Option<Action> {
     let x = lp.0 as i16 as i32;
     let y = (lp.0 >> 16) as i16 as i32;
-    let a = PANEL.with_borrow(|p| {
+    PANEL.with_borrow(|p| {
         p.targets
             .iter()
             .find(|(r, _)| x >= r.left && x < r.right && y >= r.top && y < r.bottom)
             .map(|t| t.1)
-    });
-    if let Some(a) = a {
-        act(a);
+    })
+}
+pub(super) fn interactive(lp: LPARAM) -> bool {
+    hit(lp).is_some()
+}
+pub(super) fn press(lp: LPARAM) {
+    let action = hit(lp);
+    PANEL.with_borrow_mut(|p| p.pressed = action);
+}
+pub(super) fn click(lp: LPARAM) {
+    let down = PANEL.with_borrow_mut(|p| p.pressed.take());
+    if let Some(action) = down.filter(|a| Some(*a) == hit(lp)) {
+        act(action);
     }
 }
 pub(super) fn wheel(wp: WPARAM) {
     move_by(if (wp.0 >> 16) as i16 > 0 { -3 } else { 3 });
 }
 pub(super) fn keyboard(wp: WPARAM, lp: LPARAM) -> bool {
-    if !enabled(SENSORS) {
-        return false;
-    }
     let key = VIRTUAL_KEY(wp.0 as u16);
-    match key {
-        VK_RETURN | VK_SPACE => {
-            if lp.0 & (1 << 30) == 0 {
-                if expanded() {
-                    act(Action::Choose(PANEL.with_borrow(|p| p.selected)));
-                } else {
-                    act(Action::Toggle);
+    let first = lp.0 & (1 << 30) == 0;
+    if !expanded() {
+        let focus = PANEL.with_borrow(|p| p.focus);
+        match key {
+            VK_TAB => {
+                let backwards = unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0;
+                PANEL.with_borrow_mut(|p| {
+                    let len = p.targets.len();
+                    if len == 0 {
+                        return;
+                    }
+                    let index = p.targets.iter().position(|t| Some(t.1) == focus);
+                    let next = if backwards {
+                        (index.unwrap_or(0) + len - 1) % len
+                    } else {
+                        index.map_or(0, |i| (i + 1) % len)
+                    };
+                    p.focus = Some(p.targets[next].1);
+                });
+                refresh();
+            }
+            VK_RETURN | VK_SPACE if first => {
+                if let Some(action) = focus.or_else(|| enabled(SENSORS).then_some(Action::Toggle)) {
+                    act(action);
                 }
             }
+            _ => return false,
         }
-        _ if !expanded() => return false,
+        return true;
+    }
+    match key {
+        VK_RETURN | VK_SPACE if first => act(Action::Choose(PANEL.with_borrow(|p| p.selected))),
         VK_ESCAPE | VK_BACK => act(Action::Toggle),
         VK_UP => move_by(-1),
         VK_DOWN => move_by(1),
@@ -367,6 +474,39 @@ pub(super) fn keyboard(wp: WPARAM, lp: LPARAM) -> bool {
 }
 
 #[cfg(test)]
+pub(crate) unsafe fn exercise_actions(bar: HWND, exit: bool) {
+    let panel = POPUP.get();
+    if exit {
+        for bit in [POWER, TEMPERATURE] {
+            assert!(crate::features::toggle(bit));
+        }
+        assert!(!enabled(SENSORS));
+    }
+    detach(bar);
+    toggle(bar);
+    let _ = UpdateWindow(panel);
+    let (settings, quit) = PANEL.with_borrow(|p| {
+        assert_eq!(p.targets.len(), if exit { 2 } else { 3 });
+        assert_eq!(p.targets[0].1, Action::Settings);
+        assert_eq!(p.targets[1].1, Action::Exit);
+        let center = |r: RECT| {
+            LPARAM((((r.left + r.right) / 2) | (((r.top + r.bottom) / 2) << 16)) as isize)
+        };
+        (center(p.targets[0].0), center(p.targets[1].0))
+    });
+    // A press outside Exit that ends over Exit must not quit.
+    SendMessageW(panel, WM_LBUTTONDOWN, None, Some(settings));
+    SendMessageW(panel, WM_LBUTTONUP, None, Some(quit));
+    assert!(IsWindowVisible(panel).as_bool());
+    SendMessageW(panel, WM_KEYDOWN, Some(WPARAM(VK_TAB.0 as usize)), None);
+    assert_eq!(PANEL.with_borrow(|p| p.focus), Some(Action::Settings));
+    let pt = if exit { quit } else { settings };
+    SendMessageW(panel, WM_LBUTTONDOWN, None, Some(pt));
+    SendMessageW(panel, WM_LBUTTONUP, None, Some(pt));
+    assert!(!IsWindowVisible(panel).as_bool());
+}
+
+#[cfg(test)]
 pub(crate) unsafe fn exercise_sensors(bar: HWND) {
     use crate::MONITOR;
     let panel = POPUP.get();
@@ -380,6 +520,7 @@ pub(crate) unsafe fn exercise_sensors(bar: HWND) {
     let click = |i: usize| {
         let r = PANEL.with_borrow(|p| p.targets[i].0);
         let pt = ((r.left + r.right) / 2) | (((r.top + r.bottom) / 2) << 16);
+        SendMessageW(panel, WM_LBUTTONDOWN, None, Some(LPARAM(pt as isize)));
         SendMessageW(panel, WM_LBUTTONUP, None, Some(LPARAM(pt as isize)));
         paint();
     };
@@ -387,7 +528,7 @@ pub(crate) unsafe fn exercise_sensors(bar: HWND) {
     detach(bar);
     toggle(bar);
     paint();
-    assert_eq!(PANEL.with_borrow(|p| p.targets.len()), 1);
+    assert_eq!(PANEL.with_borrow(|p| p.targets.len()), 3);
     let verify_size = || {
         with_monitor(|m| {
             for scale in [1., 1.25, 1.5, 2., 2.25] {
@@ -406,12 +547,10 @@ pub(crate) unsafe fn exercise_sensors(bar: HWND) {
         .unwrap()
     };
     verify_size();
-    MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().sensors.cpu_fixture());
-    verify_size();
     MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().sensors.fixture());
     refresh();
     paint();
-    click(0);
+    click(2);
     assert!(expanded());
     assert!(PANEL.with_borrow(|p| p.choices.len() > 20));
     verify_size();
