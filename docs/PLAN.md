@@ -9,7 +9,7 @@ Ship a useful portable Windows 11 x64 monitor early. Launch 1.0 when a user can 
 | Phase | Target | Deliverable | Evidence needed to advance |
 | --- | --- | --- | --- |
 | 0 · Foundation | Dec 16–18, 2026 | Independent source build, MIT credit, offline defaults | [Windows checks, measurements and limits](PHASE-0.md) |
-| 1 · Taskbar | Dec 21, 2026–Jan 8, 2027 | **0.1 preview** with per-display bars and skins | Two mixed-DPI displays, docking, fullscreen and Explorer recovery pass |
+| 1 · Taskbar | Dec 21, 2026–Jan 8, 2027 | Per-display bars and skins implemented for **0.1 preview** | [Phase 1 verification and remaining hardware coverage](PHASE-1.md) |
 | 2 · Investigation | Jan 11–22 | **0.2 alpha** with app and service inspection | Controlled load and shared-service scenarios reproduce correctly |
 | 3 · Sensors | Jan 25–Feb 5 | **0.3 alpha** with thermals, power and battery impact | Laptop and desktop evidence, sensor source and confidence labels |
 | 4 · History | Feb 8–19 | **0.4 beta** with opt-in local timeline | Reconstruct yesterday’s spike, validate retention, deletion and recovery |
@@ -27,8 +27,8 @@ Dates after January are in 2027. Each release needs a maintainer decision. No mi
 | 1 | Extend the [initial laptop baseline](PHASE-0.md#first-performance-baseline) | Complete the Task Manager visual check and repeat under controlled idle on laptop and desktop before release. Keep results local until sanitized. |
 | 2 | Maintain [Windows CI](../.github/workflows/ci.yml) | Require locked tests, clean Clippy, a release build and fresh-profile and privacy checks on pull requests. |
 | 3 | Shared sampling and primary or all taskbars · implemented | [Three-display check](DEVELOPMENT.md#multiple-taskbars) and automated tests confirm one sample per tick. |
-| 4 | Add individual display selection and settings | Preserve per-display choices through docking and primary-display changes. Check placement against shell controls. |
-| 5 | Ship the skin and placement settings together | Validate the first preview against the phase 1 matrix. |
+| 4 | Individual selection, placement and skins · implemented | [Phase 1 results](PHASE-1.md) include placement, keyboard navigation, preview, reset and profile recovery. |
+| 5 | Prepare the first preview | Repeat disruptive scenarios on dedicated hardware and complete the release checklist. |
 | 6 | Prototype power and thermal sources in parallel with display work | Record available sensors, units, access requirements and missing values before committing to supported hardware. |
 
 The maintainer owns code, review and release decisions. Testers supply opt-in compatibility reports. The sensor prototype may run early, but application energy estimates depend on process identity from phase 2. History and MCP consume the same validated samples as the UI.

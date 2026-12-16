@@ -18,7 +18,7 @@ use crate::{with_monitor, POPUP};
 
 const CLASS: PCWSTR = w!("LoadOwl.Popup");
 
-use crate::overlay::{self,skin::Palette};
+use crate::overlay::{self, skin::Palette};
 
 const COL_W: f32 = 300.0;
 const GUTTER: f32 = 32.0;
@@ -28,6 +28,7 @@ const PAD: f32 = 16.0;
 pub(crate) const TIMER_TICK: usize = 1;
 
 thread_local! {
+    static DRAW_SCALE: Cell<f32> = const { Cell::new(1.0) };
     static ANCHOR: Cell<HWND> = Cell::new(HWND::default());
     static HIDDEN_AT: Cell<u64> = const { Cell::new(0) };
 }
@@ -129,18 +130,28 @@ fn width(s: f32) -> i32 {
 
 /// Place the popup just above the bar, aligned with its outer edge, kept inside the work area.
 unsafe fn place(p: HWND) {
-    let s = scale();
-    let w = width(s);
-    let h = {
-        let c = Canvas::new(w, 1);
-        with_monitor(|m| draw(&c, s, m)).unwrap_or(px(200.0, s))
-    };
     let mut a = RECT::default();
     let _ = GetWindowRect(ANCHOR.get(), &mut a);
     let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     let _ = GetMonitorInfoW(MonitorFromRect(&a, MONITOR_DEFAULTTONEAREST), &mut mi);
     let work = mi.rcWork;
+    let mut s = scale();
     let gap = px(8.0, s);
+    let available_w = (work.right - work.left - 2 * gap).max(1);
+    let available_h = (a.top.min(work.bottom) - work.top - 2 * gap).max(1);
+    let measure = |s| {
+        let c = Canvas::new(width(s), 1);
+        with_monitor(|m| draw(&c, s, m)).unwrap_or(px(200.0, s))
+    };
+    let mut h = measure(s);
+    if available_h > 1 && (h > available_h || width(s) > available_w) {
+        // Fit the details to short laptop screens and tall multi-GPU panels.
+        let fit = (available_h as f32 / h as f32).min(available_w as f32 / width(s) as f32);
+        s = (s * fit * 0.97).max(0.5);
+        h = measure(s);
+    }
+    DRAW_SCALE.set(s);
+    let w = width(s);
     let mon = mi.rcMonitor;
     let x = if a.left - mon.left < mon.right - a.right { a.left } else { a.right - w };
     let x = x.min(work.right - w - gap).max(work.left + gap);
@@ -154,14 +165,14 @@ unsafe fn paint(hwnd: HWND) {
     let mut rc = RECT::default();
     let _ = GetClientRect(hwnd, &mut rc);
     let c = Canvas::new(rc.right, rc.bottom);
-    with_monitor(|m| draw(&c, scale(), m));
+    with_monitor(|m| draw(&c, DRAW_SCALE.get(), m));
     c.blit(hdc);
     let _ = EndPaint(hwnd, &ps);
 }
 
 /// Draw all content and return the height needed. Call with a 1px-tall canvas to measure.
 fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
-    let colors=overlay::palette(ANCHOR.get());
+    let colors = overlay::palette(ANCHOR.get());
     let snap = &m.snap;
     c.fill(0, 0, c.w, c.h, colors.bg);
     let pad = px(PAD, s);
@@ -169,7 +180,7 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
     let mut d = Doc::new(c, s, pad, col_w, colors);
 
     // Left column
-    d.header("CPU", &pct(snap.cpu), colors.accent);
+    d.header("CPU", &status(snap.cpu), colors.accent);
     d.line(&m.cpu_name, "");
     let ghz = if snap.cpu_mhz > 0.0 { format!("{:.2} GHz", snap.cpu_mhz / 1000.0) } else { String::new() };
     let n = snap.cores.len();
@@ -177,10 +188,13 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
     d.spark(&m.cpu_hist, colors.accent, None);
     d.cores(&snap.cores);
     d.divider();
-    d.header("RAM", &pct(snap.ram_pct()), colors.ram);
+    d.header("RAM", &status(snap.ram_pct()), colors.ram);
     d.line(tr!("In use", "Đang dùng"), &format!("{} / {} GB", gb(snap.ram_used), gb(snap.ram_total)));
     d.line(tr!("Available", "Còn trống"), &format!("{} GB", gb(snap.ram_total.saturating_sub(snap.ram_used))));
-    d.line(tr!("Committed", "Bộ nhớ cam kết"), &format!("{} / {} GB", gb(snap.commit_used), gb(snap.commit_limit)));
+    d.line(
+        tr!("Committed", "Bộ nhớ cam kết"),
+        &format!("{} / {} GB", gb(snap.commit_used), gb(snap.commit_limit)),
+    );
     d.spark(&m.ram_hist, colors.ram, None);
     d.divider();
     d.header(tr!("System", "Hệ thống"), "", colors.text);
@@ -202,7 +216,7 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
             d.divider();
         }
         let title = if snap.gpus.len() > 1 { format!("GPU {i}") } else { "GPU".into() };
-        d.header(&title, &pct(g.util), colors.gpu);
+        d.header(&title, &status(g.util), colors.gpu);
         d.line(&g.name, "");
         for &(k, v) in &g.engines {
             d.meter(ENGINE_LABELS[k], v, colors.gpu);
@@ -332,6 +346,17 @@ impl Drop for Doc<'_> {
     }
 }
 
+fn status(v: f32) -> String {
+    let label = if v >= 85.0 {
+        tr!("High", "Cao")
+    } else if v >= 60.0 {
+        tr!("Elevated", "Tăng")
+    } else {
+        return pct(v);
+    };
+    format!("{label} · {}", pct(v))
+}
+
 fn pct(v: f32) -> String {
     format!("{v:.0}%")
 }
@@ -370,7 +395,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_CLOSE => hide(hwnd),
         WM_DISPLAYCHANGE | WM_DEVICECHANGE | WM_POWERBROADCAST => {
             overlay::reload_displays();
-            return DefWindowProcW(hwnd,msg,wp,lp);
+            return DefWindowProcW(hwnd, msg, wp, lp);
         }
         WM_MENUSELECT => overlay::preview(wp),
         WM_HOTKEY => overlay::keyboard_menu(),

@@ -36,7 +36,8 @@ Review fixes on a topic branch and preserve attribution. Keep `main` tracking `o
 | --- | --- |
 | `src/main.rs` | Single instance, message loop and shared sampler |
 | `src/metrics.rs` | PDH counters, DXGI adapters, memory and bounded graphs |
-| `src/overlay.rs`, `src/overlay/bars.rs` | Taskbar discovery, overlay lifetime, position, visibility, menus and settings |
+| `src/overlay.rs`, `src/overlay/bars.rs`, `src/overlay/fullscreen.rs` | Taskbar windows, position and per-monitor fullscreen handling |
+| `src/overlay/displays.rs`, `src/overlay/menu.rs`, `src/overlay/skin.rs` | Display identity, settings, preview and Windows colors |
 | `src/popup.rs`, `src/gdi.rs` | Detail panel, DPI scaling and double-buffered drawing |
 | `src/i18n.rs` | English and Vietnamese strings via `tr!` |
 | `src/autostart.rs`, `src/package.rs` | Startup preference and package detection |
@@ -45,7 +46,9 @@ Keep window calls on the UI thread. Start and Quick Settings can lift the taskba
 
 ## Multiple taskbars
 
-The detail window owns the one-second timer even while hidden. On each tick, LoadOwl samples once, finds the selected Explorer taskbars and updates their overlays. Losing a single taskbar closes its anchored popup. The next tick can restore missing bars without resetting the history. The only new preference is `AllTaskbars` under the existing LoadOwl registry key. Zero or missing means primary only.
+The detail window owns the one-second timer even while hidden. On each tick, LoadOwl samples once, finds the selected Explorer taskbars and updates their overlays. Losing a single taskbar closes its anchored popup. The next tick can restore missing bars without resetting the history.
+
+Under `HKCU\Software\LoadOwl`, `AllTaskbars` accepts 0 or missing for primary, 1 for all and 2 for individual selection. Each subkey under `Displays` uses a hash of the monitor interface, with the GDI name as a fallback. Global metric and position values from earlier versions seed new profiles. Highlighting a menu item temporarily changes the active bar. Only a confirmed choice writes settings.
 
 The standard test suite uses stand-in taskbar windows on a private desktop and covers removal, recovery, popup switching, timer ownership and negative coordinates. To check real monitors, exit LoadOwl and run the following test alone. It briefly shows the overlays on the current desktop using a temporary preferences key.
 
@@ -53,7 +56,7 @@ The standard test suite uses stand-in taskbar windows on a private desktop and c
 cargo test --locked -- --exact overlay::tests::connected_taskbars --ignored --nocapture
 ```
 
-On 16 December 2026 the live check found three taskbars at 120, 120 and 216 DPI. All three overlays were visible on their respective monitors. Three ticks produced three new samples. Physical docking, changes to the primary display and an actual Explorer restart remain in the [Phase 1 exit test](PRD.md#phase-1--multiple-displays-and-windows-skins).
+See the [Phase 1 verification record](PHASE-1.md) for live, hosted and simulated checks. Never run the hosted Explorer restart script on a personal machine.
 
 ## Before merging
 

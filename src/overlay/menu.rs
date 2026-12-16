@@ -64,11 +64,7 @@ pub(super) unsafe fn build_menu(bar: bars::Bar, screens: &[Display]) -> Result<H
     if let Ok(sub) = CreatePopupMenu() {
         let centered = taskbar_centered();
         let left = profile.left && centered;
-        let left_ok = if taskbar_centered() {
-            MF_ENABLED
-        } else {
-            MF_GRAYED
-        };
+        let left_ok = if centered { MF_ENABLED } else { MF_GRAYED };
         item(
             sub,
             MF_STRING | check(!left),
@@ -91,8 +87,8 @@ pub(super) unsafe fn build_menu(bar: bars::Bar, screens: &[Display]) -> Result<H
                 MF_STRING | check(profile.inset == i as u32),
                 ID_INSET + i,
                 &tr!(
-                    format!("Move inward · {offset} dp"),
-                    format!("Dịch vào trong · {offset} dp")
+                    format!("Move inward · {offset} px"),
+                    format!("Dịch vào trong · {offset} px")
                 ),
             );
         }
@@ -306,7 +302,7 @@ pub(super) unsafe fn context_menu(hwnd: HWND, keyboard: bool) {
     let _ = DestroyMenu(menu);
     preview(WPARAM(0));
     PREVIEW.set(None);
-    if !bars::find(hwnd).is_some_and(|b| b.id == bar.id) {
+    if bars::find(hwnd).is_none_or(|b| b.id != bar.id) {
         return;
     }
     let id = cmd.0 as usize;
@@ -373,7 +369,7 @@ pub(crate) unsafe fn preview(wp: WPARAM) {
 pub(super) unsafe fn handle_command(hwnd: HWND, command: usize) {
     let Some(bar) = bars::find(hwnd) else { return };
     if let Some(next) = changed(bar.profile, command) {
-        if !fits(bar, next) && command != ID_RESET {
+        if !fits(bar, next) {
             message(
                 tr!(
                     "There is not enough taskbar space. Try Compact spacing or fewer metrics.",

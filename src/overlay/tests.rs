@@ -178,6 +178,37 @@ unsafe fn exercise_session() {
     let bar = bars[0].hwnd;
     assert!(!IsWindowVisible(panel).as_bool());
 
+    let mut mi = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    assert!(GetMonitorInfoW(
+        MonitorFromWindow(primary, MONITOR_DEFAULTTONEAREST),
+        &mut mi
+    )
+    .as_bool());
+    let r = mi.rcMonitor;
+    let full = CreateWindowExW(
+        WS_EX_TOPMOST,
+        w!("STATIC"),
+        PCWSTR::null(),
+        WS_VISIBLE | WS_POPUP,
+        r.left,
+        r.top,
+        r.right - r.left,
+        r.bottom - r.top,
+        None,
+        None,
+        Some(instance),
+        None,
+    )
+    .unwrap();
+    fullscreen::refresh();
+    assert!(fullscreen::active(primary));
+    DestroyWindow(full).unwrap();
+    fullscreen::refresh();
+    assert!(!fullscreen::active(primary));
+
     let menu = build_menu(bars[0], &displays::inventory()).unwrap();
     assert_eq!(GetMenuItemCount(Some(menu)), 13);
     assert_eq!(GetMenuItemID(menu, 12), ID_EXIT as u32);
@@ -292,15 +323,25 @@ unsafe fn exercise_session() {
     let mut unplugged = screens.clone();
     unplugged[1].tray = None;
     assert_eq!(displays::selected(&unplugged)[0].id, 1);
+    bars::reconcile(&displays::selected(&unplugged)).unwrap();
+    assert_eq!(bars::current()[0].id, 1);
     assert_eq!(displays::selected(&screens)[0].id, 2);
+    bars::reconcile(&displays::selected(&screens)).unwrap();
+    assert_eq!(bars::current()[0].profile, custom);
     let mut swapped = screens.clone();
     swapped[0].primary = false;
     swapped[1].primary = true;
+    swapped[0].tray = Some(secondary);
+    swapped[1].tray = Some(primary);
+    swapped[0].number = 2;
+    swapped[1].number = 1;
     swapped.swap(0, 1);
     assert_eq!(displays::selected(&swapped)[0].id, 2);
     displays::mode(displays::PRIMARY);
     bars::reconcile(&displays::selected(&swapped)).unwrap();
     assert_eq!(bars::current()[0].id, 2);
+    assert_eq!(bars::current()[0].tray, primary);
+    assert_eq!(bars::current()[0].profile, custom);
     sync().unwrap();
     assert_eq!(bars::current()[0].id, 1);
     let bar = bars::current()[0].hwnd;
@@ -381,6 +422,24 @@ unsafe fn exercise_session() {
     assert!(IsWindowVisible(panel).as_bool());
     SendMessageW(panel, WM_KEYDOWN, Some(WPARAM(27)), None);
     assert!(!IsWindowVisible(panel).as_bool());
+    // Exercise the native popup menu's mnemonic on this test desktop only.
+    i18n::set_choice(Choice::En);
+    popup::detach(bar);
+    unsafe extern "system" fn cancel_stuck_menu(_: HWND, _: u32, _: usize, _: u32) {
+        let _ = EndMenu();
+    }
+    let timer = SetTimer(Some(panel), 77, 2000, Some(cancel_stuck_menu));
+    assert_ne!(timer, 0);
+    PostMessageW(Some(panel), WM_CHAR, WPARAM(b'v' as usize), LPARAM(1)).unwrap();
+    SendMessageW(panel, WM_HOTKEY, Some(WPARAM(1)), None);
+    KillTimer(Some(panel), timer).unwrap();
+    assert!(
+        IsWindowVisible(panel).as_bool(),
+        "keyboard menu did not open details"
+    );
+    SendMessageW(panel, WM_KEYDOWN, Some(WPARAM(27)), None);
+    assert!(!IsWindowVisible(panel).as_bool());
+
     // Simulate a shell restart. Sampling continues with zero bars and
     // the shared popup survives a close request.
     SendMessageW(panel, WM_CLOSE, None, None);
@@ -507,6 +566,14 @@ fn connected_taskbars() {
             };
             p.save(s.id);
         }
+        SendMessageW(
+            panel,
+            WM_POWERBROADCAST,
+            Some(WPARAM(PBT_APMRESUMEAUTOMATIC as usize)),
+            None,
+        );
+        assert!(displays::SCREENS.with(|list| list.borrow().is_empty()));
+        assert_eq!(displays::inventory().len(), screens.len());
         SendMessageW(panel, WM_DISPLAYCHANGE, None, None);
         let after = displays::inventory();
         assert_eq!(ids, after.iter().map(|s| s.id).collect::<Vec<_>>());
@@ -546,7 +613,11 @@ fn connected_taskbars() {
                 "{} DPI, visible={visible}, bounds={rect:?}",
                 GetDpiForWindow(tray)
             );
-            assert_eq!(visible, target_rect(tray, bar.profile).is_some());
+            if fullscreen::active(tray) {
+                assert!(!visible);
+            } else if target_rect(tray, bar.profile).is_some() {
+                assert!(visible);
+            }
             if visible {
                 assert_eq!(
                     MonitorFromWindow(bar.hwnd, MONITOR_DEFAULTTONULL),
@@ -569,5 +640,60 @@ fn connected_taskbars() {
         }
         quit();
         DestroyWindow(panel).unwrap();
+    }
+}
+
+#[test]
+fn placement_and_fullscreen_follow_the_selected_screen() {
+    for scale in [1.0, 1.5, 2.0] {
+        let w = px(1600.0, scale);
+        let h = px(900.0, scale);
+        let primary = RECT {
+            left: 0,
+            top: 0,
+            right: w,
+            bottom: h,
+        };
+        let external = RECT {
+            left: -w,
+            right: 0,
+            ..primary
+        };
+        assert!(fullscreen::covers(external, external));
+        assert!(!fullscreen::covers(external, primary));
+        assert!(!fullscreen::covers(
+            RECT {
+                bottom: h - 1,
+                ..external
+            },
+            external
+        ));
+        let tray = RECT {
+            top: h - px(48., scale),
+            ..external
+        };
+        let right = -px(160., scale);
+        let width = px(250., scale);
+        let x = placement(tray, external, scale, width, false, false, right).unwrap();
+        let mut slot = Slot {
+            tray,
+            scale,
+            centered: true,
+            right,
+            buttons: None,
+        };
+        let shifted = slot.inset(x, false, 2).unwrap();
+        assert_eq!(shifted.0, x.0 - px(32., scale));
+        slot.buttons = Some(RECT {
+            left: -w / 2,
+            right: x.0 - 1,
+            ..tray
+        });
+        assert!(slot.inset(x, false, 0).is_some());
+        assert!(slot.inset(x, false, 2).is_none());
+        slot.centered = false;
+        let left = placement(tray, external, scale, width, true, false, right).unwrap();
+        assert!(slot.inset(left, true, 0).is_none());
+        assert!(slot.inset(x, false, 0).is_some());
     }
 }

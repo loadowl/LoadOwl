@@ -29,16 +29,19 @@ use crate::{autostart, popup, with_monitor};
 
 mod bars;
 mod displays;
+mod fullscreen;
 mod menu;
 pub(crate) mod skin;
 use displays::Profile;
-use skin::Palette;
-pub(crate) use menu::{preview,keyboard_menu};
+use menu::context_menu;
+#[cfg(test)]
 use menu::*;
+pub(crate) use menu::{keyboard_menu, preview};
+use skin::Palette;
 
 pub(crate) unsafe fn redraw() {
     for b in bars::current() {
-        let _=InvalidateRect(Some(b.hwnd),None,false);
+        let _ = InvalidateRect(Some(b.hwnd), None, false);
     }
 }
 
@@ -60,8 +63,7 @@ const ID_SHOW: usize = 120; // + index into LABELS
 const ID_POS_RIGHT: usize = 130;
 const ID_POS_LEFT: usize = 131;
 
-/// Which metrics are on the bar, one bit per entry of LABELS. Stored in
-/// HKCU\Software\LoadOwl\Metrics; defaults to CPU, GPU and RAM.
+/// One bit per entry of LABELS. Existing global choices seed new display profiles.
 const DEFAULT_SHOWN: u32 = 0b1011;
 const SETTINGS_KEY: PCWSTR = w!("Software\\LoadOwl");
 const SHOWN_VALUE: PCWSTR = w!("Metrics");
@@ -109,7 +111,10 @@ fn taskbar_centered() -> bool {
 }
 
 pub fn sync() -> Result<()> {
-    unsafe { bars::reconcile(&displays::selected(&displays::inventory())) }
+    unsafe {
+        fullscreen::refresh();
+        bars::reconcile(&displays::selected(&displays::inventory()))
+    }
 }
 
 pub fn reload_displays() {
@@ -117,10 +122,10 @@ pub fn reload_displays() {
 }
 
 pub(crate) fn palette(anchor: HWND) -> Palette {
-    Palette::resolve(bars::find(anchor).map(|bar|bar.profile).unwrap_or_default())
+    Palette::resolve(bars::find(anchor).map(|bar| bar.profile).unwrap_or_default())
 }
 
-unsafe fn create(tray: HWND,id:u64) -> Result<bars::Bar> {
+unsafe fn create(tray: HWND, id: u64) -> Result<bars::Bar> {
     let hinst = GetModuleHandleW(None)?.into();
     let wc = WNDCLASSEXW {
         cbSize: size_of::<WNDCLASSEXW>() as u32,
@@ -131,20 +136,22 @@ unsafe fn create(tray: HWND,id:u64) -> Result<bars::Bar> {
         ..Default::default()
     };
     RegisterClassExW(&wc);
-    let make_window = |owner| CreateWindowExW(
-        WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
-        CLASS,
-        w!("LoadOwl"),
-        WS_POPUP,
-        0,
-        0,
-        0,
-        0,
-        owner,
-        None,
-        Some(hinst),
-        None,
-    );
+    let make_window = |owner| {
+        CreateWindowExW(
+            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
+            CLASS,
+            w!("LoadOwl"),
+            WS_POPUP,
+            0,
+            0,
+            0,
+            0,
+            owner,
+            None,
+            Some(hinst),
+            None,
+        )
+    };
     // Explorer in another logon context may reject ownership.
     let (hwnd, detached) = match make_window(Some(tray)) {
         Err(e) if e.code() == E_ACCESSDENIED => (make_window(None)?, true),
@@ -157,7 +164,8 @@ unsafe fn create(tray: HWND,id:u64) -> Result<bars::Bar> {
     round_corners(hwnd, DWMWCP_ROUNDSMALL);
     TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
     appbar(hwnd, ABM_NEW);
-    Ok(bars::Bar { hwnd, tray, detached,id,profile:Profile::load(id) })
+    let profile = Profile::load(id);
+    Ok(bars::Bar { hwnd, tray, detached, id, profile, paint_compact: profile.compact })
 }
 
 /// Registered as an appbar (without reserving any screen space) only to get ABN_FULLSCREENAPP the
@@ -204,7 +212,7 @@ fn font(scale: f32) -> Font {
     Font::new(px(14.0, scale), 700)
 }
 
-fn layout(scale: f32, profile:Profile) -> Layout {
+fn layout(scale: f32, profile: Profile) -> Layout {
     let f = font(scale);
     let c = Canvas::new(1, 1);
     c.font(&f);
@@ -212,7 +220,8 @@ fn layout(scale: f32, profile:Profile) -> Layout {
     let label_w = LABELS.map(|l| c.measure(l).0);
     // Value slots are sized for "100%" so the bar doesn't change width as numbers change
     let value_w = c.measure("100%").0;
-    let (pad, gap_label, gap_item) = if profile.compact {(p(7.0),p(3.0),p(8.0))} else {(p(12.0), p(6.0), p(16.0))};
+    let (pad, gap_label, gap_item) =
+        if profile.compact { (p(7.0), p(3.0), p(8.0)) } else { (p(12.0), p(6.0), p(16.0)) };
     let n = (0..LABELS.len()).filter(|&i| profile.shown(i)).count() as i32;
     let width = 2 * pad
         + (0..LABELS.len()).filter(|&i| profile.shown(i)).map(|i| label_w[i]).sum::<i32>()
@@ -230,7 +239,22 @@ pub fn update_position(hwnd: HWND) {
         let visible = IsWindowVisible(hwnd).as_bool();
         let Some(bar) = bars::find(hwnd) else { return };
         let tray = bar.tray;
-        let Some((x, y, w, h)) = target_rect(tray,bar.profile) else {
+        let mut profile = bar.profile;
+        let mut rect = target_rect(tray, profile);
+        // Windows may shrink the available slot on resume or after docking.
+        // Try the edge without an inset, then a compact bar. Never overwrite the preference.
+        if rect.is_none() && IsWindowVisible(tray).as_bool() && !fullscreen::active(tray) {
+            if profile.inset != 0 {
+                profile.inset = 0;
+                rect = target_rect(tray, profile);
+            }
+            if rect.is_none() && !profile.compact {
+                profile.compact = true;
+                rect = target_rect(tray, profile);
+            }
+        }
+        bars::set_compact(hwnd, profile.compact);
+        let Some((x, y, w, h)) = rect else {
             if visible {
                 popup::detach(hwnd);
                 let _ = ShowWindow(hwnd, SW_HIDE);
@@ -272,7 +296,9 @@ pub fn reposition(reorder_only: bool) {
 // If Explorer dropped ownership without lifting this bar, recreate it once
 // both windows are back in the ordinary desktop band.
 unsafe fn needs_owner(bar: bars::Bar) -> bool {
-    !bar.detached && band(bar.hwnd) == Some(1) && band(bar.tray) == Some(1)
+    !bar.detached
+        && band(bar.hwnd) == Some(1)
+        && band(bar.tray) == Some(1)
         && GetWindow(bar.hwnd, GW_OWNER).is_err()
 }
 
@@ -300,8 +326,8 @@ unsafe fn is_above(a: HWND, b: HWND) -> bool {
     false
 }
 
-unsafe fn target_rect(tray: HWND,profile:Profile) -> Option<(i32, i32, i32, i32)> {
-    if !IsWindowVisible(tray).as_bool() || fullscreen_app_active(tray) {
+unsafe fn target_rect(tray: HWND, profile: Profile) -> Option<(i32, i32, i32, i32)> {
+    if !IsWindowVisible(tray).as_bool() || fullscreen::active(tray) {
         return None;
     }
     let mut tr = RECT::default();
@@ -312,47 +338,82 @@ unsafe fn target_rect(tray: HWND,profile:Profile) -> Option<(i32, i32, i32, i32)
         return None;
     }
     let scale = GetDpiForWindow(tray).max(96) as f32 / 96.0;
-    let width = layout(scale,profile).width;
+    let width = layout(scale, profile).width;
     // Secondary taskbars often expose only a clock, with no TrayNotifyWnd.
-    let centered=taskbar_centered();
+    let centered = taskbar_centered();
     let left = profile.left && centered;
     let widgets = left && read_dword(EXPLORER_KEY, w!("TaskbarDa")) != Some(0);
-    let right = [w!("TrayNotifyWnd"), w!("ClockButton")].into_iter().find_map(|class| {
-        let child = FindWindowExW(Some(tray), None, class, PCWSTR::null()).ok()?;
-        let mut r = RECT::default();
-        GetWindowRect(child, &mut r).ok()?;
-        (IsWindowVisible(child).as_bool() && r.left > tr.left && r.left < tr.right).then_some(r.left)
-    }).unwrap_or_else(|| {
-        let primary = mi.dwFlags & MONITORINFOF_PRIMARY != 0;
-        tr.right - px(if primary { 300.0 } else { 120.0 }, scale)
-    });
-    let mut target=placement(tr, mi.rcMonitor, scale, width, left, widgets, right)?;
-    let shift=px([0.,16.,32.,64.][profile.inset as usize],scale);
-    target.0+=if left {shift}else{-shift};
-    let center=tr.left+(tr.right-tr.left)/2;
-    // Reserve the Start area and the notification boundary. Some builds expose
-    // a narrower button strip, while others report the whole taskbar.
-    let mut start=if centered {center-px(64.,scale)} else {tr.left};
-    let mut end=if centered {center+px(64.,scale)} else {tr.left+px(180.,scale)};
-    if let Some(buttons)=button_strip(tray,tr) {
-        start=start.min(buttons.left);
-        end=end.max(buttons.right);
-    }
-    if (left && target.0+width>start) || (!left && target.0<end) {return None;}
-    Some(target)
+    let right = [w!("TrayNotifyWnd"), w!("ClockButton")]
+        .into_iter()
+        .find_map(|class| {
+            let child = FindWindowExW(Some(tray), None, class, PCWSTR::null()).ok()?;
+            let mut r = RECT::default();
+            GetWindowRect(child, &mut r).ok()?;
+            (IsWindowVisible(child).as_bool() && r.left > tr.left && r.left < tr.right).then_some(r.left)
+        })
+        .unwrap_or_else(|| {
+            let primary = mi.dwFlags & MONITORINFOF_PRIMARY != 0;
+            tr.right - px(if primary { 300.0 } else { 120.0 }, scale)
+        });
+    let rect = placement(tr, mi.rcMonitor, scale, width, left, widgets, right)?;
+    let buttons = button_strip(tray, tr);
+    let position = Slot { tray: tr, centered, right, buttons, scale };
+    position.inset(rect, left, profile.inset)
 }
 
-unsafe fn button_strip(tray: HWND, bounds:RECT)->Option<RECT> {
-    let rebar=FindWindowExW(Some(tray),None,w!("ReBarWindow32"),PCWSTR::null()).unwrap_or(tray);
-    let host=FindWindowExW(Some(rebar),None,w!("MSTaskSwWClass"),PCWSTR::null()).unwrap_or(rebar);
-    let list=FindWindowExW(Some(host),None,w!("MSTaskListWClass"),PCWSTR::null()).ok()?;
-    let mut r=RECT::default();
-    GetWindowRect(list,&mut r).ok()?;
-    (IsWindowVisible(list).as_bool() && r.right>r.left && r.right-r.left < (bounds.right-bounds.left)*3/4).then_some(r)
+struct Slot {
+    tray: RECT,
+    centered: bool,
+    right: i32,
+    buttons: Option<RECT>,
+    scale: f32,
+}
+
+impl Slot {
+    fn inset(&self, mut target: (i32, i32, i32, i32), left: bool, inset: u32) -> Option<(i32, i32, i32, i32)> {
+        let Self { tray: tr, centered, right, buttons, scale } = *self;
+        let width = target.2;
+        let shift = px([0., 16., 32., 64.][inset as usize], scale);
+        target.0 += if left { shift } else { -shift };
+        let center = tr.left + (tr.right - tr.left) / 2;
+        // Reserve the Start area and the notification boundary. Some builds expose
+        // a narrower button strip, while others report the whole taskbar.
+        let mut start = if centered { center - px(64., scale) } else { tr.left };
+        let mut end = if centered { center + px(64., scale) } else { tr.left + px(180., scale) };
+        if let Some(buttons) = buttons {
+            start = start.min(buttons.left);
+            end = end.max(buttons.right);
+        }
+        if (left && target.0 + width > start) || (!left && target.0 < end) {
+            return None;
+        }
+        if target.0 < tr.left || target.0 + width > right {
+            return None;
+        }
+        Some(target)
+    }
+}
+
+unsafe fn button_strip(tray: HWND, bounds: RECT) -> Option<RECT> {
+    let rebar = FindWindowExW(Some(tray), None, w!("ReBarWindow32"), PCWSTR::null()).unwrap_or(tray);
+    let host = FindWindowExW(Some(rebar), None, w!("MSTaskSwWClass"), PCWSTR::null()).unwrap_or(rebar);
+    let list = FindWindowExW(Some(host), None, w!("MSTaskListWClass"), PCWSTR::null()).ok()?;
+    let mut r = RECT::default();
+    GetWindowRect(list, &mut r).ok()?;
+    (IsWindowVisible(list).as_bool()
+        && r.right > r.left
+        && r.right - r.left < (bounds.right - bounds.left) * 3 / 4)
+        .then_some(r)
 }
 
 fn placement(
-    tray: RECT, screen: RECT, scale: f32, width: i32, left: bool, widgets: bool, right: i32,
+    tray: RECT,
+    screen: RECT,
+    scale: f32,
+    width: i32,
+    left: bool,
+    widgets: bool,
+    right: i32,
 ) -> Option<(i32, i32, i32, i32)> {
     let height = tray.bottom - tray.top;
     // Ignore auto-hidden, off-monitor or transient zero-sized taskbars.
@@ -367,50 +428,23 @@ fn placement(
     (x >= start && x + width <= end).then_some((x, y, width, h))
 }
 
-/// Whether a fullscreen app (game, video) is active on the taskbar's monitor.
-unsafe fn fullscreen_app_active(tray: HWND) -> bool {
-    let fg = GetForegroundWindow();
-    if fg.is_invalid() {
-        return false;
-    }
-    let mut cls = [0u16; 64];
-    let n = GetClassNameW(fg, &mut cls) as usize;
-    let cls = String::from_utf16_lossy(&cls[..n]);
-    if matches!(cls.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd")
-        || cls.starts_with("LoadOwl")
-    {
-        return false;
-    }
-    let mon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
-    if mon != MonitorFromWindow(tray, MONITOR_DEFAULTTONEAREST) {
-        return false;
-    }
-    let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-    let mut r = RECT::default();
-    if !GetMonitorInfoW(mon, &mut mi).as_bool() || GetWindowRect(fg, &mut r).is_err() {
-        return false;
-    }
-    let m = mi.rcMonitor;
-    r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
-}
-
 unsafe fn paint(hwnd: HWND) {
     let mut ps = PAINTSTRUCT::default();
     let hdc = BeginPaint(hwnd, &mut ps);
     let mut rc = RECT::default();
     let _ = GetClientRect(hwnd, &mut rc);
     let scale = GetDpiForWindow(hwnd) as f32 / 96.0;
-    let profile=bars::find(hwnd).map(|b|b.profile).unwrap_or_default();
-    let l = layout(scale,profile);
-    let colors=Palette::resolve(profile);
+    let profile = bars::find(hwnd).map(|b| Profile { compact: b.paint_compact, ..b.profile }).unwrap_or_default();
+    let l = layout(scale, profile);
+    let colors = Palette::resolve(profile);
 
     let f = font(scale);
     let c = Canvas::new(rc.right, rc.bottom);
     c.fill(0, 0, c.w, c.h, colors.bg);
     if colors.contrast {
-        let line=px(1.0,scale).max(1);
-        c.fill(0,0,c.w,line,colors.text);
-        c.fill(0,c.h-line,c.w,line,colors.text);
+        let line = px(1.0, scale).max(1);
+        c.fill(0, 0, c.w, line, colors.text);
+        c.fill(0, c.h - line, c.w, line, colors.text);
     }
     c.font(&f);
 
@@ -423,17 +457,17 @@ unsafe fn paint(hwnd: HWND) {
     let y = (c.h - c.measure("0").1) / 2;
     let mut x = l.pad;
     for (i, label) in LABELS.iter().enumerate().filter(|&(i, _)| profile.shown(i)) {
-        c.text(x, y, label, if profile.accent==4 {colors.dim} else {colors.accent});
+        c.text(x, y, label, if profile.accent == 4 { colors.dim } else { colors.accent });
         x += l.label_w[i] + l.gap_label + l.value_w;
         match vals[i] {
             Some(v) => {
-                let ink=colors.load_color(v);
+                let ink = colors.load_color(v);
                 c.text_right(x, y, &format!("{v:.0}%"), ink);
-                if v>=60.0 {
-                    let line=px(if v>=85.0 {3.0} else {1.0},scale).max(1);
-                    c.fill(x-l.value_w,y+c.measure("0").1,l.value_w,line,ink);
+                if v >= 60.0 {
+                    let line = px(if v >= 85.0 { 3.0 } else { 1.0 }, scale).max(1);
+                    c.fill(x - l.value_w, y + c.measure("0").1, l.value_w, line, ink);
                 }
-            },
+            }
             None => c.text_right(x, y, "–", colors.dim),
         }
         x += l.gap_item;

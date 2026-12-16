@@ -12,10 +12,10 @@ LoadOwl puts CPU, GPU, video memory and RAM usage on the taskbar. Click the numb
 
 ## What works today
 
-- A one-second refresh shared across the primary taskbar or all Windows taskbars. Show any combination of CPU, GPU, VRAM and RAM.
+- Show CPU, GPU, VRAM and RAM on the primary taskbar, every taskbar or a selection of displays. All bars share one sample per second.
 - A detail panel with per-thread CPU load, clock speed, memory, process counts, uptime and per-adapter GPU graphs.
-- In-memory graphs for the last 60 samples. Yellow starts at 60% usage and red at 85%.
-- A choice of positions near the notification area or at the left edge when taskbar icons are centered.
+- In-memory graphs for the last 60 samples. Elevated usage starts at 60% and high usage at 85%.
+- Per-display metrics, position, spacing and colors. Follow the Windows taskbar theme or choose light, dark or high contrast.
 - Fullscreen hiding, optional start at sign-in and English or Vietnamese menus.
 
 ![Detail panel with CPU, memory and GPU charts](docs/popup.png)
@@ -41,7 +41,6 @@ The goal is to answer questions like *“What made the fans spin up during my ca
 
 | Planned milestone | What you'll be able to do |
 | --- | --- |
-| Displays and skins | Pick individual monitors, set different metrics and positions per display, match Windows light or dark mode, and adjust colors and spacing. |
 | Apps and services | Sort running apps by resource use and inspect running, stopped and shared-host Windows services. |
 | Power and temperature | See supported sensor readings and battery discharge. Compare apps by estimated energy impact when evidence is available. |
 | Local history | Revisit a slowdown, inspect the processes active at that time, and pause or delete saved history. |
@@ -66,7 +65,18 @@ Click the bar to open the panel. Press **Esc** or click elsewhere to close it. R
 
 ### Show LoadOwl on multiple monitors
 
-Right-click the bar and choose **Displays → All taskbars**. Click any bar to open the details on that screen. The current build shares metric and position settings across displays. Choose **Displays → Primary only** to return to the default.
+Right-click a bar and open **Displays**. Pick **Primary only** (the default), **All taskbars**, or toggle individual displays. Keep at least one selected. If all selected monitors disconnect, LoadOwl temporarily uses the first available taskbar.
+
+Right-click the bar on the screen you want to customize. For example, keep CPU and RAM on your laptop and GPU and VRAM on an external display.
+
+| Menu | What you can change |
+| --- | --- |
+| Show on taskbar | Toggle individual metrics for this display. |
+| Position | Choose the notification area or the left edge, then move inward by 0, 16, 32 or 64 pixels at 100% scale. The left edge requires centered taskbar icons. |
+| Appearance | Choose a skin, compact or comfortable spacing, accent and threshold colors. Windows contrast themes take priority. |
+| Reset this display | Restore the default layout and appearance without changing other monitors or which displays are selected. |
+
+Highlight an option to preview the bar. Choose it to save, or press **Esc** to cancel. Click a bar to open details in the same skin. **Ctrl+Alt+Shift+L** opens the native menu on the display under the pointer when the shortcut is available. Use the arrow keys and **Enter** to make a selection.
 
 If a monitor has no Windows taskbar, enable **Show my taskbar on all displays** under **Settings → Personalization → Taskbar → Taskbar behaviors**.
 

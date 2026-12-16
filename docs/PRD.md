@@ -45,7 +45,7 @@ Budgets are acceptance targets. The first measurements belong in the phase 0 tes
 
 ## Phase 1 · Multiple displays and Windows skins
 
-**In progress.** The first build supports primary or all taskbars, one shared sampler and a popup that follows the selected bar. See the [three-display check](DEVELOPMENT.md#multiple-taskbars). Individual display settings, skins and the full exit test remain open.
+**Implemented · 16 December 2026.** The [Phase 1 verification record](PHASE-1.md) covers the three-monitor run, hosted Explorer restart and simulated docking, scaling and primary-display changes. Repeat the physical hardware matrix before publishing the preview.
 
 **User story.** I dock my laptop and want a compact CPU and RAM view on the laptop, with GPU and VRAM on the external display.
 

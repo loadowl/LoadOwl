@@ -6,6 +6,8 @@ LoadOwl reads performance counters and hardware information locally. It holds up
 
 The portable app saves display preferences and language under `HKEY_CURRENT_USER\Software\LoadOwl`. Enabling **Start with Windows** adds a value named `LoadOwl` under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`. That value contains the executable path. Turn the option off before moving or removing the executable.
 
+Per-display settings live under `Software\LoadOwl\Displays` in the same user profile. The subkey name is a local hash of the Windows monitor interface or, when unavailable, its display name. The app saves visibility, metric choices, placement and appearance. It checks window geometry and visibility to avoid drawing over fullscreen apps. It does not save window titles, app identities or raw monitor paths.
+
 To remove LoadOwl, turn off startup, select **Exit** and delete the executable. To reset preferences, remove only the `LoadOwl` preferences key above while the app is closed. The original Taskbar Monitor uses separate settings.
 
 Downloading source and dependencies uses the network. The monitoring application has no built-in updater or network service.
