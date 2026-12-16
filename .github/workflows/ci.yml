@@ -40,3 +40,10 @@ jobs:
         env:
           LOADOWL_RUNNER: ${{ runner.environment }}
         run: ./.github/scripts/Test-FreshAccount.ps1
+
+      - name: Check portable build file and network activity
+        if: ${{ !cancelled() && hashFiles('target/release/loadowl.exe') != '' }}
+        shell: pwsh
+        env:
+          LOADOWL_RUNNER: ${{ runner.environment }}
+        run: ./.github/scripts/Test-Privacy.ps1
