@@ -110,7 +110,7 @@ impl Hub {
             for power in [false, true] {
                 if let Some(c) = slot.data.cpu.iter().find(|c| c.power == power) {
                     values.push(if power {
-                        format!("{:.1} W", c.value)
+                        watts(c.value, false)
                     } else {
                         temperature(c.value)
                     });

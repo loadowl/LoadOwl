@@ -866,6 +866,9 @@ fn network_slots_fit_variable_units_at_all_scales() {
             let f = font(scale);
             let c = Canvas::new(1, 1);
             c.font(&f);
+            for power in ["<0.1W", "0.5W", "9.9W", "9999W"] {
+                assert!(slots.value_w[4] >= c.measure(power).0);
+            }
             for rate in [
                 "–",
                 "0 B/s",

@@ -84,7 +84,7 @@ Open **Settings and activity → Sensors**. Both checkboxes below are off on fre
 
 The status below each switch shows available values or explains when data is missing. With both enabled, Automatic tries LibreHardwareMonitor first for each reading. Select a specific sensor to override it. A missing automatic source falls back to the next available reading. Turning off Power or Temperature in General also applies to these readers.
 
-Windows energy meters can provide CPU package watts without either add-on. Look for **CPU package #0 · RAPL** in the popup and the original meter such as `RAPL_Package0_PKG` under **More sensors**. CPU Power, package power and battery draw measure different scopes. Keep them separate.
+Windows energy meters can provide CPU package watts without either add-on. Look for **CPU package #0 · RAPL** in the popup and the original meter such as `RAPL_Package0_PKG` under **More sensors**. The taskbar shows tenths of a watt below 10 W and displays `<0.1W` for smaller positive readings. CPU Power, package power and battery draw measure different scopes. Keep them separate.
 
 Activity is live and local. Leaving the activity tabs or closing the window discards the inspection data. Windows can restrict access to some counters. A dash means a value is pending or unavailable. Process read and write rates include non-disk I/O. Physical disk totals appear separately when available. See the [inspection checks](docs/PHASE-2.md) and [sensor verification](docs/BESZEL-REVIEW.md#local-verification-of-checkpoint-b).
 

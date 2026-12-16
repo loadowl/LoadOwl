@@ -132,7 +132,7 @@ impl Row {
 
     pub fn display(&self) -> String {
         match self.value {
-            Some(v) if self.pin.power => format!("{v:.1} W"),
+            Some(v) if self.pin.power => watts(v, false),
             Some(v) => temperature(v),
             None => "—".into(),
         }
@@ -281,7 +281,7 @@ impl Hub {
             None
         };
         let text = match value {
-            Some(v) if power => format!("{v:.0}W"),
+            Some(v) if power => watts(v, true),
             Some(v) => temperature(v),
             None => "–".into(),
         };

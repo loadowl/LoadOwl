@@ -29,6 +29,17 @@ struct Readings {
     raw: [Option<(i64, i64)>; 2],
 }
 
+fn watts(value: f64, compact: bool) -> String {
+    let unit = if compact { "W" } else { " W" };
+    if value > 0. && value < 0.1 {
+        format!("<0.1{unit}")
+    } else if compact && value >= 9.95 {
+        format!("{value:.0}{unit}")
+    } else {
+        format!("{value:.1}{unit}")
+    }
+}
+
 fn battery_rate(rate: u32) -> Option<f64> {
     let signed = rate as i32;
     (signed != 0 && signed != i32::MIN && signed != -1).then_some(signed as f64 / 1000.)
@@ -75,7 +86,7 @@ fn battery(r: &mut Readings) {
     if let Some(rate) =
         battery_rate(b.Rate).filter(|v| (*v < 0. && b.Discharging) || (*v > 0. && b.Charging))
     {
-        r.battery += &format!(" · {:.1} W", rate.abs());
+        r.battery += &format!(" · {}", watts(rate.abs(), false));
         if rate < 0. {
             r.watts
                 .insert(0, (tr!("Battery draw", "Xả pin").into(), -rate));
@@ -469,6 +480,12 @@ mod tests {
         assert_eq!(battery_rate(4500), Some(4.5));
         assert_eq!(battery_rate(i32::MIN as u32), None);
         assert_eq!(battery_rate(0), None);
+        assert_eq!(watts(0.002, true), "<0.1W");
+        assert_eq!(watts(0.04, false), "<0.1 W");
+        assert_eq!(watts(0.47, true), "0.5W");
+        assert_eq!(watts(9.88, true), "9.9W");
+        assert_eq!(watts(14.7, true), "15W");
+        assert_eq!(watts(14.7, false), "14.7 W");
         assert_eq!(Hub::default().short(true), "–");
     }
 
