@@ -4,6 +4,8 @@
 
 [Requirements](PRD.md#phase-0--independent-foundation) · [Windows CI](https://github.com/loadowl/LoadOwl/actions/workflows/ci.yml) · [Reproduction steps](#reproduce)
 
+This record describes the original build. The [current preview](VERIFICATION.md#december-preview) includes a manual update check and enables sign-in startup by default. See [startup and removal](GUIDE.md#choose-what-runs) before running a new copy.
+
 ## Portable build
 
 A fresh export of `8e248a3` built offline from the lockfile with cached dependencies, stable Rust 1.99.1 and the MSVC toolchain. The executable was 241,152 bytes. A second launch returned 0 and left one running instance. That instance stayed up through a 25-second check with zero process write operations or TCP/UDP endpoints observed. The test left no LoadOwl preferences behind.

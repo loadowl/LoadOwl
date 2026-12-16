@@ -5,19 +5,17 @@
 
 **Your PC's vitals, right on the taskbar.**
 
-# LoadOwl · Beszel agent review and proposed delivery plan
+# LoadOwl · Beszel agent review
 
-**16 December 2026 · Checkpoint E implemented · Review before checkpoint F**
+**Reviewed 16 December 2026 · Updated 17 December 2026**
 
-**Your PC's vitals, right on the taskbar.**
-
-LoadOwl should use Beszel’s approach to sampling, validation and sensor selection in the native Rust app. Keep the widget independent of any server, account, companion process, network connection or driver installation by default.
+The A–G checkpoints below record the sampling and UI decisions that led to the portable preview. LoadOwl implements the selected approaches in Rust using Windows APIs. It runs independently of the Beszel agent. See the [roadmap](PLAN.md) for current work.
 
 ## Findings from the Windows code
 
 Reviewed [Beszel 530ce5c](https://github.com/henrygd/beszel/tree/530ce5c0c5817527c887d6a8d20f2a1d290c6f82/agent) against [LoadOwl fb5d18f](https://github.com/loadowl/LoadOwl/tree/fb5d18f/src). This was a source review with local Windows counter checks. No Beszel agent or third-party driver was installed.
 
-| Area | Beszel implementation | LoadOwl decision proposed for review |
+| Area | Beszel implementation | LoadOwl decision |
 | --- | --- | --- |
 | CPU | [Host and per-core samples](https://github.com/henrygd/beszel/blob/530ce5c0c5817527c887d6a8d20f2a1d290c6f82/agent/cpu.go#L57-L156) use successive CPU times. [gopsutil on Windows](https://github.com/shirou/gopsutil/blob/v4.26.11/cpu/cpu_windows.go#L106-L177) accounts for idle time inside kernel time. | Offer busy time as the default on fresh installs for consistency with app CPU shares. Retain the current processor utility option. Handle missing samples and resets without inventing a 0% reading. |
 | Apps and services | The agent reports [host statistics](https://github.com/henrygd/beszel/blob/530ce5c0c5817527c887d6a8d20f2a1d290c6f82/internal/entities/system/system.go) and [container CPU](https://github.com/henrygd/beszel/blob/530ce5c0c5817527c887d6a8d20f2a1d290c6f82/agent/docker.go#L609-L645). I found no comparable Windows desktop process ranking or service-to-process view in this revision. | Keep [LoadOwl’s Windows implementation](../src/apps.rs) with creation-time checks, PID reuse protection and partial access. Keep app ranking opt-in. |
@@ -41,7 +39,7 @@ Twenty one-second sample pairs on an ASUS ProArt PX13 HN7306EAC with Ryzen AI MA
 
 ## Delivery checkpoints
 
-Stop after each checkpoint for review. These checkpoints fit alongside the [existing roadmap](PLAN.md). Battery energy attribution and history remain separate work.
+Checkpoints A through G are complete. The [current build](GUIDE.md) also includes responsive taskbar layouts, a simplified dashboard and manual update checks. Battery energy attribution and history remain separate work.
 
 ### A · Source review and decisions
 
@@ -49,29 +47,9 @@ Approved. Busy time is the default and processor utility remains selectable.
 
 ### B · Native readings and the compact popup
 
-- Apply the sampling rules above to [metrics](../src/metrics.rs) and [sensors](../src/sensors.rs). Keep a single shared sampler across displays. Power and temperature stay enabled. Preserve advanced source data in memory.
-- Consolidation rule for the APU/Socket pair only — require five consecutive matching raw samples with at least one change in power. Compare aligned samples before display rounding. Ignore missing or invalid data as evidence. Show both again on the first valid difference. Reset on provider change, resume or missing data. Never sum overlapping readings.
-- Replace the four-row cutoff with a compact summary and **More sensors**. Keep separate original meter names, values, sources, age and availability in the expanded view. Make the expansion keyboard accessible. A pinned source stays identifiable when unavailable.
-- Default temperature order is GPU first, then a labeled thermal zone. Keep discharge first for automatic power on battery and show the chosen source. Keep field widths stable.
-- Verify equality, near-equality, divergence, missing samples, provider stalls, stale data, toggles, mixed DPI and light/dark contrast. Compare CPU modes side by side. Recheck popup latency, memory, CPU and Windows CI.
+The [sampler](../src/metrics.rs) serves all displays. The [sensor hub](../src/sensors.rs) keeps Windows power and temperature readings in memory. Automatic power prefers battery discharge. Automatic temperature prefers the GPU, then a labeled thermal zone.
 
-Illustrative Windows readings
-
-```text
-Hardware sensors                       2 s
-Battery                          80% · AC
-
-POWER
-APU Power                           47.3 W
-  CPU                               29.9 W
-  GPU                                4.2 W
-
-TEMPERATURE
-GPU · WDDM                           55 °C
-Thermal zone · THRM                  70 °C
-
-More sensors                             ›
-```
+The APU and socket readings must agree for five consecutive raw samples with at least one power change. Missing data, a provider change, resume or a valid difference resets consolidation. The [sensor list](GUIDE.md#read-the-sensor-panel) keeps both original names, sources and values. Freshness checks run internally. Keyboard selection, pinning and automatic selection share the same channels.
 
 #### Local verification of checkpoint B
 
@@ -100,7 +78,7 @@ The [verification steps](DEVELOPMENT.md#phase-d-checks) cover upgrades, independ
 
 ### F · Package power
 
-On 2026-12-16 the ASUS ProArt PX13 with Ryzen AI MAX+ 395 exposed a Windows RAPL package meter. The standard user could not obtain a usable CPU temperature from manufacturer interfaces. ACPI zones remain separate. During two roughly nine-second windows the three LoadOwl readings averaged 12.62 W at baseline and 14.51 W under a two-thread workload. Windows Get-Counter readings ending in those windows averaged 12.47 W and 14.42 W respectively. Both clients used the same package meter with different sample intervals.
+On 2026-12-16 the ASUS ProArt PX13 with Ryzen AI MAX+ 395 exposed a Windows RAPL package meter. The standard user could not obtain a usable CPU temperature from manufacturer interfaces. The subsequent [firmware check](HARDWARE.md#dashboard-temperatures) identified a CPU-linked THRM zone on this specific model and BIOS. Other zones retain their own labels. During two roughly nine-second windows the three LoadOwl readings averaged 12.62 W at baseline and 14.51 W under a two-thread workload. Windows Get-Counter readings ending in those windows averaged 12.47 W and 14.42 W respectively. Both clients used the same package meter with different sample intervals.
 
 ### G · Branded documentation and final checks
 

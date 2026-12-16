@@ -27,6 +27,8 @@ The portable app saves feature switches (`Features`), disabled sensor readers (`
 
 Per-display settings live under `Software\LoadOwl\Displays` in the same user profile. The subkey name is a local hash of the Windows monitor interface or, when unavailable, its display name. The app saves visibility, metric choices, widget layout, network direction visibility, warning and critical limits, placement and appearance. It checks window geometry and visibility to avoid drawing over fullscreen apps. It does not save window titles, app identities or raw monitor paths.
 
+On vertical taskbars, LoadOwl uses Windows UI Automation to find free space. It requests control types, visibility and bounding rectangles from the taskbar. It keeps button positions in memory and does not request button names or inspect window contents.
+
 To remove LoadOwl, turn off startup, select **Exit** and delete the executable. To reset preferences, remove only the `LoadOwl` preferences key above while the app is closed. Resetting preferences also resets the startup default. The original Taskbar Monitor uses separate settings.
 
 ## Optional GitHub actions

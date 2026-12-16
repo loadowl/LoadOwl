@@ -24,9 +24,7 @@ See the [Phase 0 verification record](PHASE-0.md) for offline tests, popup timin
 
 ## Upstream
 
-LoadOwl starts at [Lâm Kiều’s Taskbar Monitor](https://github.com/kieusonlam/taskbar-monitor/tree/e540ca1503c6f8cf6d845a14ad8360880537eb18). The original 12 commits and [MIT notice](../LICENSE) are preserved. See Git history for the inherited screenshots. The [user guide](GUIDE.md) illustrates the current build. These implementation notes draw on the original contributor guide.
-
-On a fresh clone, add the additional remote once. Skip the first command when the remote already exists.
+See the [upstream credit](PLAN.md#credit) and [MIT notice](../LICENSE). To compare changes with the original project, add its read-only remote once in a new checkout.
 
 ```powershell
 git remote add upstream https://github.com/kieusonlam/taskbar-monitor.git
@@ -45,6 +43,7 @@ Review fixes on a topic branch and preserve attribution. Keep `main` tracking `o
 | `src/metrics.rs` | PDH counters, DXGI adapters, memory and bounded graphs |
 | `src/overlay.rs`, `src/overlay/bars.rs`, `src/overlay/fullscreen.rs` | Taskbar windows, position and per-monitor fullscreen handling |
 | `src/overlay/displays.rs`, `src/overlay/menu.rs`, `src/overlay/skin.rs` | Display identity, settings, preview and Windows colors |
+| `src/overlay/vertical.rs`, `src/overlay/widget.rs` | Side taskbar button bounds, available gaps and horizontal or stacked readings |
 | `src/popup.rs`, `src/gdi.rs` | Detail panel, DPI scaling and double-buffered drawing |
 | `src/features.rs`, `src/settings.rs`, `src/settings/` | Opt-in switches, display and sensor preferences, native activity tables |
 | `src/sensors.rs`, `src/sensors/` | Windows sensors, freshness, pinning and consolidation |
@@ -56,7 +55,7 @@ Keep window calls on the UI thread. Start and Quick Settings can lift the taskba
 
 ## Manual update checks
 
-Only **Settings → About → Check for updates** starts the WinHTTP worker. It reads up to 30 public releases from the fixed LoadOwl GitHub API endpoint and compares semantic versions locally. Use tags of the form `v1.2.3` or `v1.2.3-beta.1`. A `-dev` build can see the first beta of its version. A stable build ignores prereleases. The browser always opens the project’s configured Releases page, including when GitHub returns an error.
+Only **Settings → About → Check for updates** starts the WinHTTP worker. It reads up to 30 public releases from the fixed LoadOwl GitHub API endpoint and compares semantic versions locally. Use tags of the form `v1.2.3` or `v1.2.3-beta.1`. A `-dev` build can see the first beta of its version. A stable build ignores prereleases. The Releases button opens the configured GitHub page only when clicked. A failed check leaves that button available.
 
 Run `cargo test --locked settings::about` for offline version comparisons. The isolated Settings test injects a result into the worker channel to check the UI without contacting GitHub. For a live check, open About in the portable build, confirm it shows the installed version, press **Check for updates** once and compare the result with the public Releases page. A private repository can return 404 to anonymous requests.
 
@@ -73,6 +72,12 @@ cargo test --locked -- --exact overlay::tests::connected_taskbars --ignored --no
 ```
 
 See the [Phase 1 verification record](PHASE-1.md) for live, hosted and simulated checks. Never run the hosted Explorer restart script on a personal machine.
+
+### Side taskbar checks
+
+A location hook on the Explorer taskbar thread tracks tray and notification changes. When an edge changes, the widget waits for 250 ms of stable geometry before showing again. A vertical tray starts a background UI Automation query for button bounds. Keep queries off the UI thread and cache only geometry. The renderer uses a 32-bit DIB and per-pixel alpha. Applying a single opacity to the window would also fade the text and usage bars.
+
+Run `cargo test --locked overlay::vertical` for gap selection and sizing and `cargo test --locked only_background_pixels_are_translucent` for blending. On a test desktop, move the taskbar to each edge, resize it and add or close apps. Verify clear gutters, upright text, room between values and bars, menu access and a dashboard inside the work area. Check 32, 48, 64 and 80 logical pixels using the [reference renders](GUIDE.md#vertical-taskbars). Switch back to a horizontal edge and confirm the selected layout returns.
 
 ## Activity and sensors
 

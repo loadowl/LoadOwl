@@ -7,7 +7,7 @@
 
 **Your PC's vitals, right on the taskbar.**
 
-The Pixel Owl has two raised ears, square eyes and stepped wings. Use the full name **LoadOwl** in prose. The wordmark has outlined lettering and needs no font files. The Windows interface uses Segoe UI.
+The Pixel Owl has two raised ears, square eyes and stepped wings. Use the full name **LoadOwl** in prose. The wordmark has outlined lettering and needs no font files. Settings uses Segoe UI. The taskbar widget uses Segoe UI Variable Text.
 
 | Asset | On light surfaces | On dark surfaces |
 | --- | --- | --- |
@@ -29,10 +29,12 @@ The [ICO](loadowl.ico) contains all eight [PNG sizes](icons/). The [editable app
 
 | Color | Hex | Role |
 | --- | --- | --- |
-| Midnight Navy | `#080F27` | Widget and detail backgrounds |
-| Owl Amber | `#FFAA00` | Eyes, metric labels and selected readings |
+| Midnight Navy | `#080F27` | Midnight Navy skin and app icon |
+| Owl Amber | `#FFAA00` | Eyes, accent bars and selected readings |
 | Warm Ivory | `#FFF6E2` | Main text and reversed artwork |
 | Slate | `#64748B` | Dividers |
+
+New displays follow Windows with a neutral accent. Choose **Midnight Navy** and **Skin default** for the brand colors. Only the widget background blends with the taskbar. High contrast keeps a solid background.
 
 Use [palette.json](palette.json) for the exact values. Keep Slate for graphical separators. Secondary text uses a lighter tint for legibility. Windows contrast themes take priority over the whole palette.
 

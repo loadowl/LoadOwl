@@ -7,13 +7,15 @@
 
 # LoadOwl product requirements
 
-**Draft 1 · 16 December 2026 · Windows 11 x64 · MIT**
+**Revision 2 · 17 December 2026 · Windows 11 x64 · MIT**
 
-[Schedule and launch checklist](PLAN.md) · [Development notes](DEVELOPMENT.md) · [Privacy](../PRIVACY.md)
+[Roadmap and launch checklist](PLAN.md) · [Development notes](DEVELOPMENT.md) · [Privacy](../PRIVACY.md)
 
 ## Product decision
 
-A user hears the fans spin up during a call. Twenty minutes later, the machine is quiet. They should be able to select the time, see which resources changed and identify the apps most likely involved. If LoadOwl has no evidence for that period, it must say so.
+The first portable beta focuses on live readings in the Windows taskbar. A user can check CPU, GPU and memory load, inspect recent graphs, compare supported sensors and optionally rank active apps. The widget must work without saved history, a server or an account. See the [beta scope and open checks](PLAN.md#current-preview).
+
+The following scenario guides longer-term work. A user hears the fans spin up during a call. Twenty minutes later, the machine is quiet. They should be able to select the time, see which resources changed and identify the apps most likely involved. If LoadOwl has no evidence for that period, it must say so.
 
 The primary users are Windows laptop owners, people working across several displays and developers diagnosing intermittent slowdowns. A secondary audience uses local agents to investigate the same evidence. The taskbar remains useful without the agent or a saved history.
 
@@ -28,39 +30,40 @@ The primary users are Windows laptop owners, people working across several displ
 ## Release rules
 
 - **Local processing.** No accounts, telemetry, remote inference, automatic downloads or network listener. Monitoring works offline as an ordinary Windows user. No mandatory driver or background Windows service.
-- **Feature defaults.** Retain existing settings. Enable power and temperature by default. Expose every other new feature as a separate opt-in in Settings. A fresh profile or upgrade must never start optional collection silently.
+- **Feature defaults.** Retain existing settings. Enable power, temperature and portable sign-in startup by default. Make network speeds, C: capacity, app ranking, CPU core bars and processor utility opt-in in Settings. A fresh profile or upgrade must never start optional collection silently.
 - **Opt-in persistence.** Default to a 60-sample memory buffer. Saving history, recording app identities and allowing agent queries are separate choices. Portable startup at sign-in defaults to on, with a persistent opt-out in General.
 - **Evidence quality.** Each reading carries a timestamp, unit, source and status. Distinguish measured, estimated, unavailable, stale and access denied. Do not turn missing data into zero. Show coverage when ranking apps and avoid claims of proven causality.
 - **Low overhead.** Proposed budgets on a documented reference laptop and desktop are average CPU below 1% of total machine capacity and private memory under 40 MiB for the default collapsed view. After a two-minute warmup, sample for 15 minutes at idle, then repeat with two displays and separately with history enabled. Record median and 95th-percentile UI latency. Aim for panel opening under 200 ms at the 95th percentile over 30 opens. Report hardware, Windows build, power mode and feature settings.
 - **Usability.** Preserve English and Vietnamese. Support Windows scaling, keyboard navigation, high contrast and text labels for warnings. Do not cover shell controls or take focus during periodic refreshes.
 - **Open distribution.** Keep the project MIT licensed, include upstream attribution, review dependency licenses and document build steps. Ship no third-party driver or redistributable without reviewing its license and maintenance requirements.
 
-Budgets are acceptance targets. The first measurements belong in the phase 0 test record. No analytics are needed to collect them.
+Budgets are acceptance targets. Compare the [first measurements](PHASE-0.md#first-performance-baseline) with [current results](VERIFICATION.md). No analytics are needed to collect them.
 
 ## Phase 0 · Independent foundation
 
-**Baseline in source.** One primary-taskbar overlay, details popup, CPU, RAM, GPU and VRAM samples, 60-sample graphs, display choices, language selection and optional sign-in startup. LoadOwl has a separate executable, mutex, window classes, settings and startup entry. The imported updater is removed.
+**Original baseline.** One primary-taskbar overlay, details popup, CPU, RAM, GPU and VRAM samples, 60-sample graphs, display choices, language selection and optional sign-in startup. LoadOwl has a separate executable, mutex, window classes, settings and startup entry. The imported updater is removed.
 
 **Verification status · 16 December 2026.** The portable exit test passed. See [Phase 0 verification](PHASE-0.md) for the tested builds, methods, measurements and coverage limits.
 
 - [x] Add Windows pull-request checks for locked tests and builds, with Clippy warnings treated as errors.
 - [x] Record the first performance baseline, compare matched Windows counters and document counter definitions.
 - [ ] Compare stable-load samples directly with the visible Task Manager totals over matching intervals.
-- [x] Test launch twice, exit, startup opt-in and removal on a clean standard-user account. Verify the original application's settings remain unchanged.
+- [x] Test double launch, exit, startup registration, opt-out and removal on a clean standard-user account. Verify the original application's settings remain unchanged.
 - [x] Observe network activity through startup, a sustained session and menu use. Check for monitoring data written to disk.
 
 **Exit test.** A clean checkout produces a working portable build. Only one LoadOwl instance remains after a second launch. The installer-free app is usable offline and the original copyright is present.
 
 ## Phase 1 · Multiple displays and Windows skins
 
-**Implemented · 16 December 2026.** The [Phase 1 verification record](PHASE-1.md) covers the three-monitor run, hosted Explorer restart and simulated docking, scaling and primary-display changes. Repeat the physical hardware matrix before publishing the preview.
+**Implemented · updated 17 December 2026.** The [Phase 1 verification record](PHASE-1.md) covers the three-monitor run, hosted Explorer restart and simulated docking, scaling and primary-display changes. Repeat the physical hardware matrix before publishing the preview.
 
 **User story.** I dock my laptop and want a compact CPU and RAM view on the laptop, with GPU and VRAM on the external display.
 
 - Enumerate active displays and taskbars. Let users choose primary, all eligible displays or specific displays. Explain when Windows has no taskbar on a secondary display.
 - Create one overlay per selected taskbar. Share a single sampler and route clicks to a popup anchored to the initiating display. Store per-display metric selections, position and visibility against stable identifiers.
 - Handle negative coordinates, left-aligned and centered taskbar icons, auto-hide, the notification area, Widgets, docking, primary-display changes, sleep and Explorer restart. Suppress the overlay only on the display with fullscreen content.
-- Ship system, light, dark and high-contrast styles. Add compact and comfortable spacing, accent and threshold colors, preview and reset. Keep the last usable layout when a selection would collide with a shell control.
+- Offer Follow Windows, Light, Dark, High contrast and Midnight Navy. Add compact and comfortable spacing, accent and threshold colors, preview and reset. Keep the last usable layout when a selection would collide with a shell control.
+- Offer Balanced by default alongside System size, Compact and Inline. Keep readings upright on left and right taskbars. Leave clear margins, adapt to button positions and taskbar resizing, and open the dashboard toward the desktop. Keep foreground text and bars opaque, with a half-opacity background outside high contrast.
 
 **Exit test.** On a laptop plus external display at 100% and 150% scaling, swap primary displays, enter fullscreen on one, disconnect and reconnect it, then restart Explorer in a test session. Each chosen taskbar recovers once with correct settings and no duplicated sampling. Test 200% scaling and keyboard access separately.
 
@@ -77,13 +80,13 @@ Budgets are acceptance targets. The first measurements belong in the phase 0 tes
 
 ## Phase 3 · Thermals, power and battery
 
-**Delivered early in Phase 2.** Native power, battery status, supported GPU temperatures and thermal zones are on by default. See [Windows sensor coverage](HARDWARE.md). Unplugged energy integration and app impact remain planned.
+**Partially implemented.** Native power, battery status, supported GPU temperatures and thermal zones are on by default. See [Windows sensor coverage](HARDWARE.md). Unplugged energy integration and app impact remain planned.
 
 **User story.** I can distinguish a hot component, a power-hungry app and ordinary charging.
 
 | Reading | Display contract |
 | --- | --- |
-| GPU temperature and thermal zones | Component and sensor source, °C or °F, age of last sample. Do not label an unrelated thermal zone as CPU temperature. |
+| GPU temperature and thermal zones | Show current and peak readings in °C or °F, plus a verified rated maximum when available. Keep freshness checks internal. Identify a CPU-linked zone only on verified hardware. |
 | Power | Watts for a clearly identified component or battery discharge. Do not present a partial component sum as total wall power. |
 | Battery | Charge level, plugged-in state, charge or discharge rate and interval energy in Wh when supported. Treat desktops and missing batteries explicitly. |
 | App impact | Rank supported per-app energy estimates for the selected unplugged interval. Label resource-based proxies as relative activity and show unassigned energy separately. |
@@ -93,6 +96,8 @@ Test Windows sensor support on Intel, AMD and NVIDIA systems. Record supported h
 **Exit test.** A synthetic 10 W discharge over 30 minutes yields 5 Wh. Compare idle and controlled workload intervals on battery, then reconnect power. Check that ranking changes have supporting data. On an unsupported machine show an explanation without inventing temperatures, energy totals or app percentages. If no reliable per-app provider is validated, keep the feature labeled activity only and disclose the gap before launch.
 
 ## Phase 4 · Saved history and diagnosis
+
+**Planned.** The beta keeps up to 60 graph samples in memory. The following storage design is a proposal.
 
 **User story.** I can revisit a slowdown after restarting, see what was running, then remove the record.
 
@@ -105,6 +110,8 @@ Test Windows sensor support on Intel, AMD and NVIDIA systems. Record supported h
 **Exit test.** Reproduce a known spike, restart and find its app at the right time. Simulate disk full, interrupted writes, daylight-saving changes, migration failure and retention expiry. Pausing stops persistence. Clearing leaves no old sample visible through the UI or agent. With app history off, no app names or per-process identifiers persist.
 
 ## Phase 5 · Local read-only MCP
+
+**Planned.** The current build has no agent interface.
 
 **User story.** I can ask a trusted agent what changed without giving it authority to modify my machine.
 

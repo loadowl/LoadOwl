@@ -8,6 +8,26 @@
 
 # Preview verification
 
+## Responsive taskbars
+
+**17 December 2026 · Windows 11 x64 · Development build**
+
+- On the physical left taskbar at 96 DPI, Explorer reported a 48 × 1080 px tray. The last app button ended at y = 715 and notifications began at y = 830. The inset widget measured 40 × 108 px at x = 4, y = 719. The dashboard opened at x = 56. The earlier window occupied the entire taskbar width.
+- A private desktop with simulated button bounds exercised the left and right edges, then bottom, top and bottom again in one process. The right-side panel stopped 8 px before the taskbar. The horizontal widget returned to 40 px high. This simulation covers repositioning. Physical right-side switching and Explorer animation timing still need a live check.
+- Tests cover offsets and margins at 100%, 125%, 150%, 200% and 225% scaling. The [reference renders](GUIDE.md#vertical-taskbars) compare four widths. In the 2× image of the 32 px case, eight blank pixel rows separated the CPU and GPU percentages from their bars. The light and dark foreground pixels were unchanged after rounding the surface.
+- The final local build passed Clippy with warnings denied, 43 tests in each of debug and release, and the connected layout and taskbar checks. On the physical bottom taskbar the 209 × 40 widget ended at x = 1595 and the notification area began at x = 1603. The unsigned 683 KiB portable executable matched its staged checksum.
+- Before the final corner and transition changes, the live vertical build averaged 0.0594% of machine CPU over 60.8 seconds. Peak sampled private memory was 10.51 MiB across 30 polls. This is a short interactive check. The longer idle and desktop comparisons below remain open.
+
+## December preview
+
+**17 December 2026 · [b909110](https://github.com/loadowl/LoadOwl/commit/b90911077f55031d77c7f343b266fdf877d8a509) · Before vertical taskbar support**
+
+The [Windows CI run](https://github.com/loadowl/LoadOwl/actions/runs/49900764074) passed Clippy, 37 standard tests, portable packaging, Explorer placement, fresh-account startup and opt-out persistence, and recovery after an Explorer restart. With network speeds disabled and enabled, both hosted traces recorded zero new files, file writes and network events for LoadOwl. The trace controls fired. These observations exclude registry settings and an explicit update check.
+
+Local debug and release suites each passed 37 tests. Eight additional checks covered live counters, workload ranking, the network reader, layout and sensors. Across 59 paired observations, mean differences from Windows were +0.13 percentage points for CPU busy time, +0.07 for processor utility and 0.00 for RAM at two-decimal precision.
+
+On a private desktop the default collectors averaged 0.0179% machine CPU and peaked at 8.04 MiB private memory in 60.1 seconds. Thirty popup opens through synchronous paint measured 8.08 ms median and 10.54 ms p95. The local unsigned executable was 635 KiB. The running portable app measured 0.0268% machine CPU and 9.4 MiB peak sampled private memory over a separate minute.
+
 ## Four widget layouts
 
 **17 December 2026 · Windows 11 x64 · Local development build**
@@ -23,7 +43,7 @@
 - The live widget at 96 DPI went from 471 × 36 to 278 × 40 pixels with the same five metric selections. Both device temperatures matched the dashboard in the observed sample. The compact dark example with power hidden and network speeds visible measures 253 × 40 pixels. Network speeds remain optional.
 - The live Settings window showed Start with Windows checked under Network speeds. The per-user startup entry matched the quoted path of the running portable build. On a private desktop, the startup test covered removal, repeat initialization and re-enabling. No sign-out or restart was performed.
 - Reviewed the General, Taskbar, Sensors, Apps and About pages, including keyboard focus, preview sizing, sensor sources and the expanded General layout at 760 × 560 in English and Vietnamese. Checked the dashboard, source picker and menu labels against the widget. The live preview and the widget use the same renderer.
-- Clippy passed with warnings denied. All 37 standard tests passed in debug and release, including text sizing at eight scale factors from 100% to 300%. The two additional connected taskbar and layout tests passed. The 648,704-byte portable build matched its checksum. The revised fresh-account check requires a disposable Windows CI runner.
+- Clippy passed with warnings denied. All 37 standard tests passed in debug and release, including text sizing at eight scale factors from 100% to 300%. The two additional connected taskbar and layout tests passed. The 648,704-byte portable build matched its checksum. The revised fresh-account check subsequently passed in the [December preview](#december-preview).
 
 ## About and GitHub links
 
@@ -76,11 +96,11 @@
 
 ## Phase G verification
 
-**16 December 2026 · Windows 11 x64 · 0.1.0-dev · Awaiting maintainer review**
+**16 December 2026 · Windows 11 x64 · 0.1.0-dev · Historical checkpoint**
 
 [Hardware tested](HARDWARE.md) · [Preview notes](PREVIEW.md) · [Release checklist](PLAN.md#release-checklist) · [Windows CI](https://github.com/loadowl/LoadOwl/actions/workflows/ci.yml)
 
-This historical checkpoint covers the [Phase G build](https://github.com/loadowl/LoadOwl/commit/2a8c65b61de331d07cd4debd12b9a5d8a386f163). For the simplified dashboard and current feature set, see the [user guide](GUIDE.md). No version tag, GitHub release or public download exists for this preview. The application code is unchanged since [635f34c](https://github.com/loadowl/LoadOwl/commit/635f34c). The work here updates documentation, verification and packaging.
+The remaining Phase G measurements describe [2a8c65b](https://github.com/loadowl/LoadOwl/commit/2a8c65b61de331d07cd4debd12b9a5d8a386f163). That build included process and service inspection and optional third-party sensor readers, which were later removed. See the [guide](GUIDE.md) for current features and the [roadmap](PLAN.md) for release status.
 
 ## What passed
 

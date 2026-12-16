@@ -9,13 +9,14 @@
 
 **Draft for review · Windows 11 x64 · Unsigned · No public download yet**
 
-This is the proposed first portable preview. The source still reports `0.1.0-dev`. A release version and tag have not been selected.
+The first portable beta is awaiting review. The development version is `0.1.0-dev`. The [roadmap](PLAN.md) tracks outstanding checks and the release decision.
 
 <img src="speeds.png" width="426" alt="LoadOwl with the optional network rates visible">
 
 ## What you can try
 
 - Watch CPU, GPU, VRAM, memory, power and temperature across selected taskbars. Click for recent graphs and the sensor list.
+- Choose [Balanced, System size, Compact or Inline](GUIDE.md#widget-layouts). On [vertical taskbars](GUIDE.md#vertical-taskbars), the readings stack automatically. Text and bars remain opaque over a translucent background. High contrast stays solid.
 - Enable **General → Disk space (C:)** to see capacity below RAM. Process count and uptime move next to the hardware readings.
 - Choose position, spacing, skin and readings in **Taskbar**. Expand **Advanced thresholds** to change warning colors per reading. New profiles use [Balanced](GUIDE.md#widget-layouts) on all taskbars and follow the Windows theme.
 - Opt into download and upload rates for one network adapter. Follow the default route or pin a particular adapter.
@@ -45,10 +46,8 @@ See [Settings → About](GUIDE.md#updates-and-feedback) for the installed versio
 ## Known limits
 
 - Sensor availability varies by device and driver. On the tested ASUS laptop, Windows exposed CPU package watts, GPU temperature and ACPI zones. The CPU-linked THRM zone on verified firmware can differ from the die temperature. [Hardware coverage](HARDWARE.md)
-- The overlay needs available taskbar space. A crowded or fullscreen screen can hide it. Physical hot-plug, primary-display changes and sleep still need dedicated testing.
+- The overlay needs available taskbar space. A crowded or fullscreen screen can hide it. Physical hot-plug, primary display changes, right-side docking, sleep and battery discharge still need dedicated testing. [Verification record](VERIFICATION.md)
 - Some resource counters are inaccessible under a standard account. App grouping uses the executable name. Per-process transfers can include non-disk I/O.
 - The build has no saved timeline, agent endpoint or per-app battery attribution.
 
 [Upgrade, roll back or remove](GUIDE.md#upgrade-roll-back-or-remove) · [Report issues](https://github.com/loadowl/LoadOwl/issues)
-
-Based on [Taskbar Monitor by Lâm Kiều](https://github.com/kieusonlam/taskbar-monitor). Distributed under the [MIT license](../LICENSE).

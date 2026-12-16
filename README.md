@@ -21,7 +21,7 @@ It runs as a standard Windows user. Monitoring works offline, without an account
 
 [Build from source](#build-from-source) · [Widget layouts](#widget-layouts) · [Settings](#settings) · [Sensors](#cpu-and-gpu-temperature) · [Network speeds](#show-network-speeds) · [App ranking](#app-ranking) · [Performance](#performance-baseline)
 
-[User guide](docs/GUIDE.md) · [Hardware compatibility](docs/HARDWARE.md) · [Privacy](PRIVACY.md) · [Updates and feedback](#updates-and-feedback)
+[User guide](docs/GUIDE.md) · [Hardware compatibility](docs/HARDWARE.md) · [Privacy](PRIVACY.md) · [Roadmap](docs/PLAN.md)
 
 ## What works today
 
@@ -94,10 +94,23 @@ The default **CPU · Busy** reading measures the share of time the processors sp
 New profiles show CPU, GPU, RAM and available temperatures on **All taskbars**. They use **A · Balanced**, **Follow Windows**, **Neutral** and **Comfortable** spacing. A single sampler supplies all displays.
 
 1. Choose **Primary only**, **All taskbars** or **Custom selection**. For a custom setup, pick a display and toggle **Show on this display**. Windows needs to show a taskbar there.
-2. Pick the **Right edge** near the notification area or the **Left edge** with centered taskbar icons. Move the widget inward by 0, 16, 32 or 64 pixels at 100% scale.
+2. On a horizontal taskbar, choose **Right edge** or, with centered icons, **Left edge**. On a vertical taskbar the same choices become **Bottom edge** and **Top edge**. Move the widget inward by 0, 16, 32 or 64 pixels at 100% scale.
 3. Choose the readings for each display. For example, keep CPU and RAM on a laptop screen and put GPU, VRAM and temperatures on an external monitor. The preview shows the result at taskbar size.
 
 LoadOwl hides the widget on a screen running a fullscreen app. If all selected monitors disconnect, it temporarily uses an available taskbar. **Reset this display** restores one display’s layout and appearance while keeping the other profiles intact.
+
+### Vertical taskbars on the left or right
+
+LoadOwl stacks readings upright on either side of the screen. The widget leaves space along both borders and adjusts to the width of the taskbar and the gap between buttons. On narrow taskbars, the temperature can move below its label. Click to open the dashboard beside the taskbar.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/side-sizes-dark.png">
+    <img src="docs/side-sizes.png" width="566" alt="Vertical LoadOwl widget on simulated 32, 48, 64 and 80 pixel Windows taskbars">
+  </picture>
+</p>
+
+The rounded widget background is 50% opaque. Text and bars stay fully opaque. High contrast keeps a solid background. [How LoadOwl handles limited space](docs/GUIDE.md#vertical-taskbars)
 
 ### Windows skins, colors and warning levels
 
@@ -183,28 +196,20 @@ Here, three instances of **PaperMill.exe** together use 25.6% CPU. LoadOwl group
 
 LoadOwl keeps graphs and temperature peaks in memory. Closing the app clears them. It saves preferences in your Windows account, including display choices and pinned sensors. It writes no monitoring history and sends no analytics or crash reports.
 
-Opening Settings works offline. **Check for updates** contacts GitHub only when you click it. It sends no readings, device details or app list. Other GitHub buttons open your browser. [Read the privacy policy and reset instructions](PRIVACY.md)
+Monitoring works offline. [Read about optional GitHub requests, saved preferences and reset instructions](PRIVACY.md).
 
 ## Performance baseline
 
-These are historical measurements on one laptop. Phase 0 ran for 15 minutes. The Phase G and About previews used default collectors for 60 seconds each on a private desktop. Each popup result covers 30 opens through synchronous paint. Hardware, drivers and enabled features can change the results.
+The original baseline ran for 15 minutes. The [17 December preview](docs/VERIFICATION.md#december-preview) ran for 60 seconds with default collectors on a private Windows desktop. Each popup result covers 30 opens through synchronous paint. These measurements predate the vertical layout.
 
-| Metric | Phase 0 | Phase G | About preview | Target |
-| --- | ---: | ---: | ---: | ---: |
-| Average machine CPU | 0.0091% | 0.0114% | 0.0179% | <1% |
-| Peak private memory | 7.99 MiB | 8.11 MiB | 7.28 MiB | <40 MiB |
-| Popup opening p95 | 8.37 ms | 11.91 ms | 11.39 ms | <200 ms |
-| Executable size | 235.5 KiB | 642 KiB | 629 KiB | — |
+| Metric | Phase 0 | 17 December preview | Target |
+| --- | ---: | ---: | ---: |
+| Average machine CPU | 0.0091% | 0.0179% | <1% |
+| Peak private memory | 7.99 MiB | 8.04 MiB | <40 MiB |
+| Popup opening p95 | 8.37 ms | 10.54 ms | <200 ms |
+| Local executable size | 235.5 KiB | 635 KiB | — |
 
 [Phase 0 measurements](docs/PHASE-0.md#first-performance-baseline) · [Preview checks and limits](docs/VERIFICATION.md) · [Windows CI](https://github.com/loadowl/LoadOwl/actions/workflows/ci.yml)
-
-## Updates and feedback
-
-Open **Settings → About** to see your version and choose **Check for updates**. Preview builds include prereleases. Stable builds skip them. If a newer version is available, open [GitHub Releases](https://github.com/loadowl/LoadOwl/releases) to read the notes and download it. Downloads and installation are manual.
-
-![About page with version, manual update check, release notes, feedback, issue reporting and Star on GitHub](docs/settings-about.png)
-
-[Browse issues](https://github.com/loadowl/LoadOwl/issues) or use **Share feedback** and **Report an issue** in About to start an editable draft. Include your Windows build, display scale and steps to reproduce. Remove identifying details before posting. If the widget helps you, [star LoadOwl on GitHub](https://github.com/loadowl/LoadOwl) to help others find it.
 
 ## Build from source
 
@@ -224,10 +229,6 @@ The [user guide](docs/GUIDE.md#upgrade-roll-back-or-remove) covers upgrades, rem
 
 ## What's coming
 
-The [roadmap](docs/PLAN.md) and [product requirements](docs/PRD.md) cover estimated battery impact, opt-in local history, a read-only local MCP interface and guided troubleshooting. These features are planned. The current build cannot recover yesterday’s activity or tell you how much battery a specific app used.
+The next milestone is a portable Windows beta, pending review. See the [roadmap and release checklist](docs/PLAN.md) for hardware tests and packaging. Estimated battery impact, saved history, read-only local MCP access and guided troubleshooting are [longer-term plans](docs/PRD.md).
 
-## Credit and license
-
-LoadOwl is based on **[Taskbar Monitor by Lâm Kiều (@kieusonlam)](https://github.com/kieusonlam/taskbar-monitor)**. The upstream project provided the Win32 overlay, performance counters, GDI charts, popup and localization. LoadOwl retains its [Git history](https://github.com/kieusonlam/taskbar-monitor/commit/e540ca1503c6f8cf6d845a14ad8360880537eb18) and original copyright notice.
-
-[MIT license](LICENSE) · [Pixel Owl artwork](assets/brand/README.md) · [Report a problem](https://github.com/loadowl/LoadOwl/issues)
+[MIT license](LICENSE) · [Pixel Owl artwork](assets/brand/README.md)

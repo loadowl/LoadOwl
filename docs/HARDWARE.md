@@ -26,6 +26,12 @@ Tested on **16 December 2026** on an **ASUS ProArt PX13 HN7306EAC**, Windows 11 
 | MediaTek Wi-Fi 7 MT7925 | Windows IP Helper tables and a second per-interface counter read | Automatic route and receive/transmit counters | The rate covers traffic on one adapter. It does not measure the speed of the internet connection. |
 | Explorer taskbar | Windows display and taskbar APIs | Current session exposed one 1920 × 1080 work surface at 100% scaling. Both bar densities fit. [Earlier physical checks](PHASE-1.md) found three taskbars at 125%, 125% and 225%. | A crowded or fullscreen display can hide the widget. The current run did not reproduce physical docking. |
 
+## Taskbar orientation
+
+On 17 December 2026 the live Windows taskbar was checked at the left and bottom of a 1920 × 1080 screen at 100% scaling. Windows UI Automation exposed the actual button positions on the left. The older task-list window reported a shorter span than the visible icons. The side widget uses the button positions to find room and leaves both borders clear.
+
+The [layout checks](VERIFICATION.md#responsive-taskbars) use simulated right and left taskbars and synthetic size changes. Widths in the [comparison](GUIDE.md#vertical-taskbars) are logical pixels. Windows controls which taskbar positions and sizes are available. A hidden, crowded or inaccessible taskbar may have no usable gap.
+
 ## Simulated cases
 
 These checks used the same account on 16 December 2026.

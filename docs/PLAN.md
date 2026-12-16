@@ -5,58 +5,55 @@
 
 **Your PC's vitals, right on the taskbar.**
 
-# LoadOwl delivery plan
+# LoadOwl roadmap
 
-**Proposed on 16 December 2026** · [Phased requirements](PRD.md) · [Development notes](DEVELOPMENT.md) · [Privacy](../PRIVACY.md)
+**17 December 2026 · Windows 11 x64 · Portable development build `0.1.0-dev`**
 
-Ship a useful portable Windows 11 x64 monitor early. Launch 1.0 when a user can investigate a past slowdown, identify a likely cause and keep the evidence on their machine. The dates below are planning targets for one maintainer with access to a second display and a test laptop. Move the dates if a release check fails.
+[Requirements](PRD.md) · [Verification](VERIFICATION.md) · [Hardware coverage](HARDWARE.md) · [Beta notes](PREVIEW.md) · [User guide](GUIDE.md)
 
-## Preview review
+## Current preview
 
-[Current verification](VERIFICATION.md) · [Proposed release notes](PREVIEW.md) · [Tested hardware](HARDWARE.md) · [User guide](GUIDE.md)
+The first beta focuses on a lightweight taskbar monitor. The widget should fit alongside Windows controls, stay readable on each display and open a useful dashboard in one click. Monitoring works locally under a standard account. The maintainer will review the build before selecting a version or publishing it.
 
-Checkpoint G covers the current portable development build. The numbered product phases below extend through 1.0. Dates are planning targets. The project still needs a version decision and maintainer approval before a release.
+| Area | Available in the development build |
+| --- | --- |
+| Taskbar | All displays, primary only or custom selection. Four layouts, per-display metrics, positioning, spacing, skins and thresholds. Side taskbars use a responsive vertical stack. |
+| Dashboard | CPU, GPU, VRAM and RAM graphs, process count, uptime, battery, power and temperatures. Optional C: capacity, CPU core bars and network rates. |
+| Sensors | Windows battery and energy meters, GPU temperature and identified thermal zones. Current, peak and rated limits where available. |
+| Settings | English and Vietnamese, sign-in startup with opt-out, per-display previews, shared sensor sources, manual update checks and GitHub links. |
+| Optional monitoring | App ranking while Apps is open, network speeds on one automatic or selected adapter and speed-adjusted CPU utility. |
+
+New profiles use Balanced, Follow Windows, Neutral and Comfortable on all available taskbars. CPU, GPU, RAM and available temperatures appear on the widget. Power is available in the dashboard. New collectors beyond the defaults require a separate opt-in. [Privacy and storage](../PRIVACY.md)
 
 ## Milestones
 
-| Phase | Target | Deliverable | Evidence needed to advance |
-| --- | --- | --- | --- |
-| 0 · Foundation | Dec 16–18, 2026 | Independent source build, MIT credit, offline defaults | [Windows checks, measurements and limits](PHASE-0.md) |
-| 1 · Taskbar | Dec 21, 2026–Jan 8, 2027 | Per-display bars and skins implemented for **0.1 preview** | [Phase 1 verification and remaining hardware coverage](PHASE-1.md) |
-| 2 · Investigation | Jan 11–22 | Implemented for **0.2 alpha** with opt-in app ranking and native sensors | [Phase 2 checks and limitations](PHASE-2.md) |
-| 3 · Sensors | Jan 25–Feb 5 | **0.3 alpha** with expanded sensors and optional battery impact | Laptop and desktop evidence, sensor source and confidence labels |
-| 4 · History | Feb 8–19 | **0.4 beta** with opt-in local timeline | Reconstruct yesterday’s spike, validate retention, deletion and recovery |
-| 5 · Agent access | Feb 22–Mar 5 | **0.5 beta** with optional read-only MCP | Offline client agrees with the UI, permissions and result limits tested |
-| 6 · Release candidate | Mar 8–19 | **1.0 RC** with guided troubleshooting and final packaging | Seven consecutive days of dogfooding, clean install and rollback |
-| 7 · Public launch | Mar 22, 2027 | **1.0** on GitHub Releases | Verify the public download and checksums on a fresh machine |
-| 8 · Follow-up | Mar 23–Apr 5 | Stabilization and **1.1** proposal | Triage user reports, decide which reversible controls merit development |
+The original estimates predated the compact widget and first beta review. The table tracks evidence and remaining work. A phase number describes product scope and does not assign a release version.
 
-Dates after January are in 2027. Each release needs a maintainer decision. No milestone implies an automatic publication.
-
-## First work queue
-
-| Order | Task | Finish condition |
+| Phase | Status | Next evidence or decision |
 | --- | --- | --- |
-| 1 | Extend the [initial laptop baseline](PHASE-0.md#first-performance-baseline) | Complete the Task Manager visual check and repeat under controlled idle on laptop and desktop before release. Keep results local until sanitized. |
-| 2 | Maintain [Windows CI](../.github/workflows/ci.yml) | Require locked tests, clean Clippy, a release build and fresh-profile and privacy checks on pull requests. |
-| 3 | Shared sampling and primary or all taskbars · implemented | [Three-display check](DEVELOPMENT.md#multiple-taskbars) and automated tests confirm one sample per tick. |
-| 4 | Individual selection, placement and skins · implemented | [Phase 1 results](PHASE-1.md) include placement, keyboard navigation, preview, reset and profile recovery. |
-| 5 | Prepare the first preview | Repeat disruptive scenarios on dedicated hardware and complete the release checklist. |
-| 6 | Expand the [native sensor checks](PHASE-2.md) | Verify additional laptop and desktop providers and test unplugged energy intervals. |
+| 0 · Foundation | Implemented | [Build and baseline](PHASE-0.md). Repeat controlled measurements on a separate desktop. |
+| 1 · Taskbar | Implemented, hardware checks open | [Multiple displays](PHASE-1.md) and [vertical layouts](GUIDE.md#vertical-taskbars). Check physical docking and both side positions across Windows configurations. |
+| 2 · App ranking | Implemented | [Grouped app totals and limitations](PHASE-2.md). Keep collection limited to the open Apps tab. |
+| First portable beta | Awaiting review | Complete the checks below and agree on release scope, visibility, version and signing. |
+| 3 · Power and battery | Native readings available | Validate discharge across unplugged sessions before calculating watt-hours or estimating app impact. |
+| 4 · Local history | Planned, opt-in | Reconstruct a known spike after restart and verify retention, pause, deletion and recovery. |
+| 5 · Read-only local MCP | Planned, opt-in | Compare bounded results with the UI and test access denial and revocation. |
+| 6 · Guided investigation | Planned | Test evidence-based suggestions, seven days of use, upgrades and rollback for a release candidate. |
+| 7 · Stable launch | Planned | Review 1.0 acceptance tests and verify the published assets on a clean machine. |
+| 8 · Follow-up | Proposed | Use reported problems to prioritize fixes and evaluate reversible controls. |
 
-The maintainer owns code, review and release decisions. Testers supply opt-in compatibility reports. Power and temperature ship enabled alongside existing taskbar features. All other additions require opt-in from Settings. Application energy estimates depend on process identity from Phase 2. History and MCP consume the same validated samples as the UI.
+The [A–G engineering checkpoints](BESZEL-REVIEW.md#delivery-checkpoints) record how the monitor evolved. Saved history, app energy attribution and agent access remain outside the first beta.
 
 ## Release checklist
 
 ### Before tagging
 
-- [ ] Clear every phase acceptance test in the [PRD](PRD.md). Attach reproducible steps, environment, expected and observed results to the milestone.
-- [ ] Build from a clean checkout on Windows x64. Test fresh start, restart, startup opt-in, upgrade, exit and removal without admin rights.
-- [ ] Test an offline session. Check outgoing connections, saved files and registry changes with history and MCP off, then on when available.
-- [ ] Compare idle CPU, memory, disk writes and refresh timing with the baseline. Resolve regressions or document an approved budget change.
-- [ ] Fix all blockers involving data exposure, data loss, misleading readings, startup crashes or inaccessible controls. List lesser limitations in release notes.
-- [x] Review dependency licenses, upstream attribution, privacy text, screenshots and English and Vietnamese controls. Recheck the release build after version changes.
-- [ ] Set the intended Cargo version and lockfile together. Test the exact commit and choose a matching version tag. Reserve stable tags for stable builds.
+- [x] Build and test the development preview on Windows x64. Check fresh launch, duplicate launch, startup registration, opt-out, upgrade, removal and Explorer recovery on a disposable runner.
+- [x] Check the default and network-enabled builds for file writes and outgoing traffic during monitoring. Record the scope of the [privacy checks](VERIFICATION.md#december-preview).
+- [x] Review the MIT notice, dependency licenses, screenshots, English and Vietnamese settings and portable packaging.
+- [ ] Repeat the [outstanding physical checks](VERIFICATION.md#before-a-public-preview) on dedicated hardware. Check visible Task Manager totals, controlled idle overhead, disconnected startup, docking, sleep, battery discharge and contrast themes.
+- [ ] Resolve launch blockers and document any accepted hardware limits in the [preview notes](PREVIEW.md). Review the portable build with the maintainer.
+- [ ] Confirm repository visibility, signing and the beta version. Update Cargo.toml and Cargo.lock together, then repeat Windows CI and verify the exact build before tagging.
 
 ### Prepare and publish
 
@@ -76,3 +73,7 @@ The maintainer owns code, review and release decisions. Testers supply opt-in co
 ## Deferred decisions
 
 The initial distribution is a portable executable. Store packaging needs a separate LoadOwl identity. Decide on signing, WinGet and additional architectures after validating the portable release. A driver, cloud dashboard, remote agent endpoint and unattended system changes are outside 1.0.
+
+## Credit
+
+LoadOwl builds on [Taskbar Monitor by Lâm Kiều](https://github.com/kieusonlam/taskbar-monitor) under the [MIT license](../LICENSE).

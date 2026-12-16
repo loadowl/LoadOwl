@@ -62,6 +62,21 @@ For example, choose **All taskbars**, set the first screen to Light and the seco
 
 If a selected screen disappears, LoadOwl keeps the saved choice. Connecting through another port or driver can change the Windows display identity. Reselect the screen if it appears as a new display.
 
+## Vertical taskbars
+
+When Windows puts the taskbar on the left or right, LoadOwl stacks the readings in the gap between app buttons and the notification area. The dashboard and shortcut menu open toward the desktop. Switching back to the top or bottom restores the horizontal strip. During a move, the widget can briefly hide while Windows repositions the notification icons. It returns automatically when the new position settles.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="side-sizes-dark.png">
+  <img src="side-sizes.png" alt="Side taskbar layouts at 32, 48, 64 and 80 logical pixels with the same sample readings">
+</picture>
+
+The examples use simulated taskbar backgrounds. A 48 px taskbar leaves 4 px clear on either side at 100% scaling. At 32 px, CPU and GPU temperatures can occupy their own lines. Wider bars give the numbers and usage bars more room. The rounded background blends with the taskbar at 50% opacity while labels, readings and bars stay opaque. High contrast uses solid colors.
+
+**Position** changes to **Bottom edge** or **Top edge**. The top option requires centered icons. **Move inward** adjusts the vertical offset. Settings shows the readings in a row for comparison.
+
+If more icons appear, LoadOwl can temporarily reduce the inset, tighten spacing or show fewer readings. When no safe gap is available, it hides the widget. Saved selections return when space allows. Use **Ctrl+Alt+Shift+L** to reach Settings if the widget is hidden and the shortcut is available.
+
 ## Widget layouts
 
 Choose **Settings → Taskbar → Widget layout** or right-click a widget and choose **Appearance → Widget layout**. Each display remembers its layout. The preview updates immediately. The widget has a flat background with no window border or shadow.

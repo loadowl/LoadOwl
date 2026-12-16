@@ -4,6 +4,8 @@
 
 The [Phase 1 features](PRD.md#phase-1--multiple-displays-and-windows-skins) are implemented. The acceptance run combines physical displays, a disposable Windows runner and simulated topology changes. The maintainer accepted simulations for the disruptive display changes in this phase. No preview has been published.
 
+The results below cover the original horizontal layout. See [responsive taskbars](VERIFICATION.md#responsive-taskbars) for later left and right placement checks and the [four layout choices](GUIDE.md#widget-layouts) for current defaults.
+
 ## What passed
 
 | Scenario | Evidence |
