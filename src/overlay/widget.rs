@@ -11,7 +11,7 @@ pub(super) struct Layout {
     pub width: i32,
     pad: i32,
     gap: i32,
-    widths: [i32; 7], // CPU, GPU, VRAM, RAM, watts, standalone temperature, network
+    pub(super) widths: [i32; 7], // CPU, GPU, VRAM, RAM, watts, standalone temperature, network
 }
 
 fn separate_temperature(profile: Profile, source: &str) -> bool {
@@ -75,6 +75,12 @@ fn slots(scale: f32, profile: Profile, source: &str) -> Layout {
     }
 }
 
+impl Layout {
+    pub(super) fn rows(&self) -> i32 {
+        self.widths.iter().filter(|&&width| width > 0).count() as i32
+    }
+}
+
 // The dashboard carries the full per-second units. Keep the same decimal
 // rounding and prefixes in the widget, including the upper bound.
 fn short_rate(rate: &str) -> String {
@@ -93,11 +99,31 @@ fn center(c: &Canvas, x: i32, y: i32, w: i32, s: &str, color: COLORREF) {
 }
 
 pub(crate) fn draw_bar(hdc: HDC, rc: RECT, scale: f32, profile: Profile) {
+    let canvas = Canvas::new(rc.right, rc.bottom);
+    let colors = Palette::resolve(profile);
+    draw(&canvas, scale, profile, false, colors);
+    canvas.blit(hdc);
+}
+
+pub(super) fn present(
+    hwnd: HWND,
+    rc: RECT,
+    scale: f32,
+    profile: Profile,
+    stack: bool,
+) -> Result<()> {
     if rc.right <= 0 || rc.bottom <= 0 {
-        return;
+        return Ok(());
     }
+    let layer = crate::gdi::Layer::new(rc.right, rc.bottom)?;
+    let colors = Palette::resolve(profile);
+    draw(layer.canvas(), scale, profile, stack, colors);
+    layer.present(hwnd, colors.bg, colors.contrast, scale)
+}
+
+fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) {
     let mut l = layout(scale, profile);
-    if !profile.compact_spacing() && l.width > rc.right {
+    if !stack && !profile.compact_spacing() && l.width > c.w {
         l = layout(
             scale,
             Profile {
@@ -106,8 +132,8 @@ pub(crate) fn draw_bar(hdc: HDC, rc: RECT, scale: f32, profile: Profile) {
             },
         );
     }
-    let colors = Palette::resolve(profile);
-    let size = scale.min(rc.bottom as f32 / 40.);
+    let row_height = if stack { c.h / l.rows().max(1) } else { c.h };
+    let size = scale.min(row_height as f32 / 40.);
     let p = |n| px(n, size);
     let (label_px, value_px, value_y, thickness) = match profile.layout {
         WidgetLayout::Balanced => (12., 14., 15., 3.),
@@ -117,7 +143,6 @@ pub(crate) fn draw_bar(hdc: HDC, rc: RECT, scale: f32, profile: Profile) {
     };
     let small = widget_font(p(label_px));
     let large = widget_font(p(value_px));
-    let c = Canvas::new(rc.right, rc.bottom);
     c.fill(0, 0, c.w, c.h, colors.bg);
     let (vals, temps, rated) = with_monitor(|m| {
         let g = m.snap.main_gpu();
@@ -142,30 +167,47 @@ pub(crate) fn draw_bar(hdc: HDC, rc: RECT, scale: f32, profile: Profile) {
     })
     .unwrap_or(([None; 4], [None; 2], [None; 2]));
     let mut x = (c.w - l.width) / 2 + l.pad;
+    let mut offset = 0;
+    let pad = px(if c.w < px(40., scale) { 1. } else { 2. }, scale);
+    let narrow = widget_font(px(9., scale));
+    let tiny = widget_font(px(8., scale));
     let bar_y = p(34.);
     let h = p(thickness).max(1);
     for (i, w) in l.widths.into_iter().enumerate() {
         if w == 0 {
             continue;
         }
+        let w = if stack {
+            x = pad;
+            c.w - 2 * pad
+        } else {
+            w
+        };
         if i == 6 {
-            c.font(&large);
             let both = profile.shown(6) && profile.shown(7);
-            let height = c.measure("0").1;
+
             for j in [6, 7] {
                 if !profile.shown(j) {
                     continue;
                 }
                 let rate = with_monitor(|m| short_rate(&m.network.rate(j == 7)))
                     .unwrap_or_else(|| "–".into());
+                c.font(&large);
+                if stack && c.measure(LABELS[j]).0 + c.measure(&rate).0 > w {
+                    c.font(&narrow);
+                }
+                if stack && c.measure(LABELS[j]).0 + c.measure(&rate).0 > w {
+                    c.font(&tiny);
+                }
+                let height = c.measure("0").1;
                 let cy = if !both {
-                    c.h / 2
+                    row_height / 2
                 } else if j == 6 {
-                    c.h / 4
+                    row_height / 4
                 } else {
-                    c.h * 3 / 4
+                    row_height * 3 / 4
                 };
-                let y = cy - height / 2;
+                let y = offset + cy - height / 2;
                 c.text(x, y, LABELS[j], colors.accent);
                 c.text_right(x + w, y, &rate, colors.text);
             }
@@ -194,54 +236,103 @@ pub(crate) fn draw_bar(hdc: HDC, rc: RECT, scale: f32, profile: Profile) {
             colors.dim
         };
         c.font(&small);
-        let y = p(2.);
+        let y = offset + p(2.);
         if let Some(t) = temps.get(i).copied().flatten() {
             let digits = degrees(t);
             let heat = sensors::heat_level(t, rated[i], profile.limits[5]);
             let color = colors.load_color(heat);
-            let span = c.measure(label).0 + p(4.) + c.measure(&digits).0;
+            let gap = if stack { p(2.) } else { p(4.) };
+            if stack && c.measure(label).0 + gap + c.measure(&digits).0 > w {
+                c.font(&narrow);
+            }
+            let span = c.measure(label).0 + gap + c.measure(&digits).0;
+            // Very narrow strips cannot fit the label and temperature on one line.
+            // Split rather than cutting off the unit or painting over the shell.
+            if stack && span > w && row_height >= px(33., scale) {
+                // Reserve the bar and its clear space before laying out text.
+                let bar_top = offset + row_height - h - px(1., scale);
+                let bottom = bar_top - px(1., scale);
+                c.font(&small);
+                if c.measure(&text).0 > w || row_height < px(39., scale) {
+                    c.font(&narrow);
+                }
+                let value_top = bottom - c.measure(&text).1;
+                center(c, x, value_top, w, &text, ink);
+                c.font(&narrow);
+                if c.measure(&digits).0 > w || 2 * c.measure(label).1 > value_top - offset {
+                    c.font(&tiny);
+                }
+                center(c, x, offset, w, label, colors.text);
+                center(c, x, offset + (value_top - offset) / 2, w, &digits, color);
+                if let Some(v) = value {
+                    c.bar(
+                        (x, bar_top, w, h),
+                        v as f32,
+                        if level > 0 { ink } else { colors.accent },
+                        colors.track,
+                    );
+                }
+                offset += row_height;
+                continue;
+            }
+            if stack && span > w {
+                c.font(&tiny);
+            }
+            let span = c.measure(label).0 + gap + c.measure(&digits).0;
             let start = x + (w - span) / 2;
             c.text(start, y, label, colors.text);
             c.text_right(start + span, y, &digits, color);
             if heat > 0 {
                 c.fill(
                     start + span - c.measure(&digits).0,
-                    p(15.),
+                    offset + p(15.),
                     c.measure(&digits).0,
                     p(heat as f32).max(1),
                     color,
                 );
             }
         } else {
-            center(&c, x, y, w, label, colors.text);
+            if stack && c.measure(label).0 > w {
+                c.font(&narrow);
+            }
+            center(c, x, y, w, label, colors.text);
         }
         c.font(&large);
+        if stack && c.measure(&text).0 > w {
+            c.font(&narrow);
+        }
+        if stack && c.measure(&text).0 > w {
+            c.font(&tiny);
+        }
         let bar_color = if level > 0 { ink } else { colors.accent };
-        if profile.layout == WidgetLayout::Inline && i < 4 {
-            c.text(x, p(18.), &text, ink);
+        if profile.layout == WidgetLayout::Inline && i < 4 && c.measure(&text).0 + p(4.) < w {
+            c.text(x, offset + p(18.), &text, ink);
             if let Some(v) = value {
                 let start = x + c.measure(&text).0 + p(4.);
                 c.bar(
-                    (start, p(25.), x + w - start, h),
+                    (start, offset + p(25.), x + w - start, h),
                     v as f32,
                     bar_color,
                     colors.track,
                 );
             }
         } else {
-            center(&c, x, p(value_y), w, &text, ink);
+            center(c, x, offset + p(value_y), w, &text, ink);
             if let Some(v) = value {
                 if i < 4 {
-                    c.bar((x, bar_y, w, h), v as f32, bar_color, colors.track);
+                    c.bar((x, offset + bar_y, w, h), v as f32, bar_color, colors.track);
                 } else if level > 0 {
-                    c.fill(x, bar_y, w, h, ink);
+                    c.fill(x, offset + bar_y, w, h, ink);
                 }
             }
         }
-        x += w + l.gap;
+        if stack {
+            offset += row_height;
+        } else {
+            x += w + l.gap;
+        }
     }
     c.release_font();
-    c.blit(hdc);
 }
 
 #[cfg(test)]

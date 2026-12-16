@@ -135,7 +135,7 @@ fn width(s: f32) -> i32 {
     px(2.0 * PAD + 2.0 * COL_W + GUTTER, s)
 }
 
-/// Place the popup just above the bar, aligned with its outer edge, kept inside the work area.
+/// Keep the dashboard inside the work area, beside a vertical taskbar or above/below a horizontal one.
 unsafe fn place(p: HWND) {
     if crate::features::enabled(crate::features::DISK_SPACE) && !sensors::expanded() {
         disk::refresh(GetTickCount64());
@@ -151,7 +151,10 @@ unsafe fn place(p: HWND) {
     let mut s = scale();
     let gap = px(8.0, s);
     let available_w = (work.right - work.left - 2 * gap).max(1);
-    let available_h = (a.top.min(work.bottom) - work.top - 2 * gap).max(1);
+    let side = overlay::side_anchor(ANCHOR.get());
+    let below = side.is_none() && a.bottom - mi.rcMonitor.top < mi.rcMonitor.bottom - a.top;
+    let bottom = if side.is_some() || below { work.bottom } else { a.top.min(work.bottom) };
+    let available_h = (bottom - work.top - 2 * gap).max(1);
     let measure = |s| {
         let c = Canvas::new(width(s), 1);
         with_monitor(|m| draw(&c, s, m)).unwrap_or(px(200.0, s))
@@ -166,13 +169,26 @@ unsafe fn place(p: HWND) {
     DRAW_SCALE.set(s);
     let w = width(s);
     let mon = mi.rcMonitor;
-    let x = if a.left - mon.left < mon.right - a.right {
+    let x = if let Some(tray) = side {
+        if tray.left - mon.left < mon.right - tray.right {
+            tray.right + gap
+        } else {
+            tray.left - w - gap
+        }
+    } else if a.left - mon.left < mon.right - a.right {
         a.left
     } else {
         a.right - w
     };
     let x = x.min(work.right - w - gap).max(work.left + gap);
-    let y = (a.top.min(work.bottom) - h - gap).max(work.top + gap);
+    let y = if side.is_some() {
+        (a.bottom - h).min(work.bottom - h - gap)
+    } else if below {
+        a.bottom + gap
+    } else {
+        bottom - h - gap
+    };
+    let y = y.max(work.top + gap);
     let _ = SetWindowPos(p, Some(HWND_TOPMOST), x, y, w, h, SWP_NOACTIVATE);
 }
 

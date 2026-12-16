@@ -849,6 +849,15 @@ fn connected_layouts() {
             monitor.network.fixture();
             let (width, summary, expanded) = popup::measure_sensors(&monitor, scale);
             let default = Profile::default();
+            if vertical_taskbar(tray) {
+                // Leave time for the asynchronous Explorer button query.
+                let until = Instant::now() + Duration::from_secs(2);
+                while target_rect(tray, Profile { metrics: 1, directions: 0, ..default }).is_none()
+                    && Instant::now() < until
+                {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
             println!(
                 "Network-enabled widget fits, standard {} compact {}",
                 target_rect(tray, default).is_some(),

@@ -67,6 +67,164 @@ impl Drop for Font {
     }
 }
 
+/// Top-down BGRA bitmap for per-pixel blending on the taskbar.
+pub(crate) struct Layer {
+    canvas: Canvas,
+    pixels: *mut u32,
+}
+
+impl Layer {
+    pub fn canvas(&self) -> &Canvas {
+        &self.canvas
+    }
+
+    pub fn new(w: i32, h: i32) -> windows::core::Result<Self> {
+        let info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: w,
+                biHeight: -h,
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut pixels = std::ptr::null_mut();
+        unsafe {
+            let bmp = CreateDIBSection(None, &info, DIB_RGB_COLORS, &mut pixels, None, 0)?;
+            let dc = CreateCompatibleDC(None);
+            if dc.is_invalid() {
+                let _ = DeleteObject(bmp.into());
+                return Err(windows::core::Error::from_thread());
+            }
+            SaveDC(dc);
+            SelectObject(dc, bmp.into());
+            SetBkMode(dc, TRANSPARENT);
+            Ok(Self {
+                canvas: Canvas { dc, bmp, w, h },
+                pixels: pixels.cast(),
+            })
+        }
+    }
+
+    pub fn present(
+        self,
+        hwnd: HWND,
+        bg: COLORREF,
+        solid: bool,
+        scale: f32,
+    ) -> windows::core::Result<()> {
+        use windows::Win32::UI::WindowsAndMessaging::{UpdateLayeredWindow, ULW_ALPHA};
+        let size = SIZE {
+            cx: self.canvas.w,
+            cy: self.canvas.h,
+        };
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        unsafe {
+            // GDI writes RGB and leaves alpha undefined. Finish drawing before
+            // touching the DIB directly. The bitmap is owned until the blit ends.
+            GdiFlush().ok()?;
+            let pixels =
+                std::slice::from_raw_parts_mut(self.pixels, size.cx as usize * size.cy as usize);
+            blend_background(pixels, size.cx as usize, bg, solid, scale);
+            UpdateLayeredWindow(
+                hwnd,
+                None,
+                None,
+                Some(&size),
+                Some(self.canvas.dc),
+                Some(&POINT::default()),
+                COLORREF(0),
+                Some(&blend),
+                ULW_ALPHA,
+            )
+        }
+    }
+}
+
+fn premultiplied(tint: u32, alpha: u32) -> u32 {
+    let channel = |shift: u32| (((tint >> shift) & 255) * alpha + 127) / 255;
+    (alpha << 24) | (channel(16) << 16) | (channel(8) << 8) | channel(0)
+}
+
+fn blend_background(pixels: &mut [u32], width: usize, color: COLORREF, solid: bool, scale: f32) {
+    // COLORREF is 0x00BBGGRR. Layered windows require premultiplied ARGB.
+    let bg = color.0.swap_bytes() >> 8;
+    // Tint only the flat surface, preserving the skin's original rasterized
+    // text, tracks and usage bars, including the anti-aliased glyph edges.
+    let tint = match bg {
+        0xf6f6f6 => 0xffffff,
+        0x1e1e1e => 0x303030,
+        _ => bg,
+    };
+    let half = premultiplied(tint, 128);
+    for pixel in pixels.iter_mut() {
+        *pixel = if !solid && (*pixel & 0x00ffffff) == bg {
+            half
+        } else {
+            *pixel | 0xff000000
+        };
+    }
+    if solid {
+        return;
+    }
+    let height = pixels.len() / width;
+    let radius = (px(4., scale) as usize).min(width / 2).min(height / 2);
+    // Apply subpixel coverage only in the four small corner squares.
+    for y in 0..radius {
+        for x in 0..radius {
+            let dx = (radius - x) as f32 - 0.5;
+            let dy = (radius - y) as f32 - 0.5;
+            let coverage = (radius as f32 + 0.5 - (dx * dx + dy * dy).sqrt()).clamp(0., 1.);
+            let pixel = premultiplied(tint, (128. * coverage).round() as u32);
+            for row in [y, height - 1 - y] {
+                for col in [x, width - 1 - x] {
+                    let dst = &mut pixels[row * width + col];
+                    if *dst == half {
+                        *dst = pixel;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn only_background_pixels_are_translucent() {
+    let mut pixels = [0x00080f27, 0xff080f27, 0x00ffaa00, 0x00fff6e2, 0x002d3b56];
+    blend_background(&mut pixels, 5, rgb(8, 15, 39), false, 1.);
+    assert_eq!(
+        pixels,
+        [0x80040814, 0x80040814, 0xffffaa00, 0xfffff6e2, 0xff2d3b56]
+    );
+    let mut contrast = [0x00000000, 0x00ffffff];
+    blend_background(&mut contrast, 2, rgb(0, 0, 0), true, 1.);
+    assert_eq!(contrast, [0xff000000, 0xffffffff]);
+}
+
+#[test]
+fn rounded_widget_corners_only_affect_the_surface() {
+    for scale in [1., 1.25, 1.5, 2., 2.25] {
+        let w = px(40., scale) as usize;
+        let mut p = vec![0xf6f6f6; w * w];
+        p[1] = 0x123456;
+        blend_background(&mut p, w, rgb(246, 246, 246), false, scale);
+        assert_eq!(p[1], 0xff123456);
+        for i in [0, w - 1, w * (w - 1), w * w - 1] {
+            assert_eq!(p[i], 0);
+        }
+        assert_eq!(p[w / 2], 0x80808080);
+        assert!(p.iter().any(|v| (1..128).contains(&(v >> 24))));
+    }
+}
+
 /// In-memory bitmap. Create fonts BEFORE the Canvas so they are dropped AFTER it:
 /// Canvas's Drop restores the DC, deselecting the font so it can then be deleted.
 pub struct Canvas {

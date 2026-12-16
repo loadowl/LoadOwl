@@ -157,7 +157,7 @@ pub(super) unsafe fn context_menu(hwnd: HWND, keyboard: bool) {
     };
     let mut pt = POINT::default();
     let _ = GetCursorPos(&mut pt);
-    // Open above the bar: the menu is in the ordinary band, so the taskbar may be drawn over it
+    // Open on the desktop side of the taskbar, outside Explorer's z-order band.
     let mut r = RECT::default();
     let _ = GetWindowRect(hwnd, &mut r);
     // Must be foreground or the menu won't close when clicking elsewhere
@@ -169,11 +169,36 @@ pub(super) unsafe fn context_menu(hwnd: HWND, keyboard: bool) {
         }
         pt.x = r.right;
     }
+    let mut mi = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let _ = GetMonitorInfoW(
+        MonitorFromWindow(bar.tray, MONITOR_DEFAULTTONEAREST),
+        &mut mi,
+    );
+    let screen = mi.rcMonitor;
+    let (flags, x, y) = if let Some(side) = side_anchor(hwnd) {
+        let y = if keyboard {
+            r.top + (r.bottom - r.top) / 2
+        } else {
+            pt.y
+        };
+        if side.left - screen.left < screen.right - side.right {
+            (TPM_LEFTALIGN | TPM_VCENTERALIGN, side.right, y)
+        } else {
+            (TPM_RIGHTALIGN | TPM_VCENTERALIGN, side.left, y)
+        }
+    } else if r.bottom - screen.top < screen.bottom - r.top {
+        (TPM_TOPALIGN | TPM_RIGHTALIGN, pt.x, r.bottom)
+    } else {
+        (TPM_BOTTOMALIGN | TPM_RIGHTALIGN, pt.x, r.top)
+    };
     let cmd = TrackPopupMenu(
         menu,
-        TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_RIGHTALIGN,
-        pt.x,
-        r.top,
+        TPM_RETURNCMD | TPM_RIGHTBUTTON | flags,
+        x,
+        y,
         None,
         host(),
         None,

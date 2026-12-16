@@ -53,6 +53,9 @@ const ID_EXIT: usize = 102;
 const MA_NOACTIVATE: isize = 3;
 /// Appbar notifications from the shell. wParam: ABN_* code.
 const WM_APP_APPBAR: u32 = WM_APP + 4;
+const WM_APP_SIDE_READY: u32 = WM_APP + 5;
+const WM_APP_TRAY_MOVED: u32 = WM_APP + 6;
+const TRAY_SETTLE_TIMER: usize = 91;
 
 const LABELS: [&str; 8] = ["CPU", "GPU", "VRAM", "RAM", "PWR", "TEMP", "↓", "↑"];
 const BASE_MASK: u32 = 0b0011_1111;
@@ -153,10 +156,6 @@ unsafe fn create(tray: HWND, id: u64) -> Result<bars::Bar> {
         Err(e) if e.code() == E_ACCESSDENIED => (make_window(None)?, true),
         result => (result?, false),
     };
-    if let Err(err) = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA) {
-        let _ = DestroyWindow(hwnd);
-        return Err(err);
-    }
     // The taskbar widget is a flat strip. Only the dashboard uses a window frame.
     round_corners(hwnd, DWMWCP_DONOTROUND);
     let _ = DwmSetWindowAttribute(
@@ -170,7 +169,11 @@ unsafe fn create(tray: HWND, id: u64) -> Result<bars::Bar> {
     TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
     appbar(hwnd, ABM_NEW);
     let profile = Profile::load(id);
-    Ok(bars::Bar { hwnd, tray, detached, id, profile, paint_metrics: profile.bits(), paint_compact: profile.compact })
+    Ok(bars::Bar {
+        hwnd, tray, detached, id, profile,
+        paint_metrics: profile.bits(), paint_compact: profile.compact,
+        geometry: bars::Geometry::watch(tray),
+    })
 }
 
 /// Registered as an appbar (without reserving any screen space) only to get ABN_FULLSCREENAPP the
@@ -208,6 +211,7 @@ fn message(text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
     unsafe { MessageBoxW(Some(host()), &HSTRING::from(text), w!("LoadOwl"), flags) }
 }
 
+mod vertical;
 mod widget;
 pub(crate) use widget::draw_bar;
 use widget::layout;
@@ -225,6 +229,15 @@ pub fn update_position(hwnd: HWND) {
         let visible = IsWindowVisible(hwnd).as_bool();
         let Some(bar) = bars::find(hwnd) else { return };
         let tray = bar.tray;
+        if !bars::settled(bar) {
+            vertical::forget(tray);
+            if visible {
+                popup::detach(hwnd);
+                let _ = ShowWindow(hwnd, SW_HIDE);
+            }
+            let _ = SetTimer(Some(hwnd), TRAY_SETTLE_TIMER, 260, None);
+            return;
+        }
         let mut profile = bar.profile;
         let mut rect = target_rect(tray, profile);
         // Windows may shrink the available slot on resume or after docking.
@@ -255,6 +268,17 @@ pub fn update_position(hwnd: HWND) {
             profile.metrics &= 15;
             rect = target_rect(tray, profile);
         }
+        if rect.is_none() && vertical_taskbar(tray) && !fullscreen::active(tray) {
+            // Keep the leading selected metrics when more app buttons consume the gap.
+            // The saved profile is used again on every tick.
+            let mut bits = bar.profile.effective();
+            while rect.is_none() && bits.count_ones() > 1 {
+                bits &= !(1 << (31 - bits.leading_zeros()));
+                profile.metrics = bits & BASE_MASK;
+                profile.directions = bits >> 6;
+                rect = target_rect(tray, profile);
+            }
+        }
         bars::set_layout(hwnd, profile.compact, profile.bits());
         let Some((x, y, w, h)) = rect else {
             if visible {
@@ -282,6 +306,7 @@ pub fn update_position(hwnd: HWND) {
             HWND::default()
         };
         let _ = SetWindowPos(hwnd, Some(after), x, y, w, h, flags);
+        let _ = InvalidateRect(Some(hwnd), None, false);
     }
 }
 
@@ -328,6 +353,17 @@ unsafe fn is_above(a: HWND, b: HWND) -> bool {
     false
 }
 
+pub(crate) unsafe fn vertical_taskbar(tray: HWND) -> bool {
+    let mut rect = RECT::default();
+    GetWindowRect(tray, &mut rect).is_ok() && vertical::is_side(rect)
+}
+
+pub(crate) unsafe fn side_anchor(hwnd: HWND) -> Option<RECT> {
+    let mut rect = RECT::default();
+    GetWindowRect(bars::find(hwnd)?.tray, &mut rect).ok()?;
+    vertical::is_side(rect).then_some(rect)
+}
+
 unsafe fn target_rect(tray: HWND, profile: Profile) -> Option<(i32, i32, i32, i32)> {
     if !IsWindowVisible(tray).as_bool() || fullscreen::active(tray) {
         return None;
@@ -340,6 +376,10 @@ unsafe fn target_rect(tray: HWND, profile: Profile) -> Option<(i32, i32, i32, i3
         return None;
     }
     let scale = GetDpiForWindow(tray).max(96) as f32 / 96.0;
+    if vertical::is_side(tr) {
+        return vertical::target(tray, tr, mi.rcMonitor, scale, profile);
+    }
+    vertical::forget(tray);
     let width = layout(scale, profile).width;
     // Secondary taskbars often expose only a clock, with no TrayNotifyWnd.
     let centered = taskbar_centered();
@@ -351,11 +391,13 @@ unsafe fn target_rect(tray: HWND, profile: Profile) -> Option<(i32, i32, i32, i3
             let child = FindWindowExW(Some(tray), None, class, PCWSTR::null()).ok()?;
             let mut r = RECT::default();
             GetWindowRect(child, &mut r).ok()?;
-            (IsWindowVisible(child).as_bool() && r.left > tr.left && r.left < tr.right).then_some(r.left)
+            (IsWindowVisible(child).as_bool() && r.left > tr.left && r.left < tr.right
+                && r.right > r.left && r.top < tr.bottom && r.bottom > tr.top
+                && r.bottom - r.top <= tr.bottom - tr.top + 2).then_some(r.left)
         })
         .unwrap_or_else(|| {
             let primary = mi.dwFlags & MONITORINFOF_PRIMARY != 0;
-            tr.right - px(if primary { 300.0 } else { 120.0 }, scale)
+            tr.right - px(if primary { 384.0 } else { 120.0 }, scale)
         });
     let rect = placement(tr, mi.rcMonitor, scale, width, left, widgets, right)?;
     let buttons = button_strip(tray, tr);
@@ -432,12 +474,19 @@ fn placement(
 
 unsafe fn paint(hwnd: HWND) {
     let mut ps = PAINTSTRUCT::default();
-    let hdc = BeginPaint(hwnd, &mut ps);
+    let _ = BeginPaint(hwnd, &mut ps);
     let mut rc = RECT::default();
     let _ = GetClientRect(hwnd, &mut rc);
     let scale = GetDpiForWindow(hwnd) as f32 / 96.0;
-    let profile = bars::find(hwnd).map(|b| Profile { compact: b.paint_compact, metrics: b.paint_metrics & BASE_MASK, directions: b.paint_metrics >> 6, ..b.profile }).unwrap_or_default();
-    draw_bar(hdc, rc, scale, profile);
+    let bar = bars::find(hwnd);
+    let profile = bar.map(|b| Profile {
+        compact: b.paint_compact,
+        metrics: b.paint_metrics & BASE_MASK,
+        directions: b.paint_metrics >> 6,
+        ..b.profile
+    }).unwrap_or_default();
+    let stack = bar.is_some_and(|b| vertical_taskbar(b.tray));
+    let _ = widget::present(hwnd, rc, scale, profile, stack);
     let _ = EndPaint(hwnd, &ps);
 }
 
@@ -450,9 +499,24 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_LBUTTONUP => popup::toggle(hwnd),
         WM_RBUTTONUP => context_menu(hwnd, false),
         WM_DPICHANGED | WM_DISPLAYCHANGE | WM_SETTINGCHANGE => update_position(hwnd),
-        WM_APP_APPBAR if wp.0 as u32 == ABN_FULLSCREENAPP => update_position(hwnd),
+        WM_APP_TRAY_MOVED => update_position(hwnd),
+        WM_TIMER if wp.0 == TRAY_SETTLE_TIMER => {
+            let _ = KillTimer(Some(hwnd), TRAY_SETTLE_TIMER);
+            update_position(hwnd);
+        }
+        WM_APP_SIDE_READY => {
+            if bars::find(hwnd).is_some_and(|b| b.tray.0 as usize == wp.0) {
+                update_position(hwnd);
+                let _ = InvalidateRect(Some(hwnd), None, false);
+            }
+        }
+        WM_APP_APPBAR if matches!(wp.0 as u32, ABN_FULLSCREENAPP | ABN_POSCHANGED) => update_position(hwnd),
         WM_DESTROY => {
             appbar(hwnd, ABM_REMOVE);
+            if let Some(bar) = bars::find(hwnd) {
+                bar.geometry.stop();
+                vertical::forget(bar.tray);
+            }
             bars::forget(hwnd);
         }
         m if m == TASKBAR_CREATED.get() => {

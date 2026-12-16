@@ -67,6 +67,7 @@ struct State {
     profile: Profile,
     active: Vec<u64>,
     centered: bool,
+    vertical: bool,
     sources: [Vec<(Pin, String)>; 2],
     adapters: Vec<crate::network::Choice>,
 }
@@ -218,13 +219,6 @@ pub(super) unsafe fn localize() {
     label(
         VISIBLE,
         tr!("Show on this display", "Hiển thị trên màn hình này"),
-    );
-    items(
-        POSITION,
-        [
-            tr!("Right edge", "Cạnh phải"),
-            tr!("Left edge", "Cạnh trái"),
-        ],
     );
     items(INSET, ["0 px", "16 px", "32 px", "64 px"]);
     items(SKIN, displays::skins());
@@ -424,6 +418,9 @@ unsafe fn display_page(reload_limits: bool) {
         .position(|d| Some(d.id) == current)
         .unwrap_or(0);
     let selected = screens.get(index).copied();
+    let vertical = selected
+        .and_then(|d| d.tray)
+        .is_some_and(|tray| overlay::vertical_taskbar(tray));
     let id = selected.map(|d| d.id);
     let profile = id.map(Profile::load).unwrap_or_default();
     let changed = STATE.with_borrow_mut(|s| {
@@ -431,6 +428,7 @@ unsafe fn display_page(reload_limits: bool) {
         s.screen = id;
         s.profile = profile;
         s.centered = centered;
+        s.vertical = vertical;
         s.active = shown.clone();
         s.screens = screens.clone();
         changed
@@ -439,6 +437,20 @@ unsafe fn display_page(reload_limits: bool) {
         items(SCREEN, screens.iter().map(Display::label));
         choose(SCREEN, index);
     }
+    items(
+        POSITION,
+        if vertical {
+            [
+                tr!("Bottom edge", "Cạnh dưới"),
+                tr!("Top edge", "Cạnh trên"),
+            ]
+        } else {
+            [
+                tr!("Right edge", "Cạnh phải"),
+                tr!("Left edge", "Cạnh trái"),
+            ]
+        },
+    );
     let visible = id.is_some_and(|id| shown.contains(&id));
     checked(VISIBLE, visible);
     enable(
@@ -518,6 +530,11 @@ unsafe fn display_page(reload_limits: bool) {
         tr!(
             "Save both limits or clear both fields. Warning must be lower than critical.",
             "Nhập cả hai ngưỡng hoặc xóa cả hai ô. Ngưỡng cảnh báo phải nhỏ hơn ngưỡng nguy cấp."
+        )
+    } else if vertical {
+        tr!(
+            "Side taskbars stack these readings vertically in the available space.",
+            "Thanh tác vụ dọc xếp các chỉ số này theo chiều dọc trong khoảng trống."
         )
     } else if !centered {
         tr!(
@@ -671,6 +688,12 @@ pub(super) unsafe fn refresh() {
                     s.screens != screens
                         || s.active != selected
                         || s.centered != overlay::taskbar_centered()
+                        || s.vertical
+                            != screens
+                                .iter()
+                                .find(|d| Some(d.id) == s.screen)
+                                .and_then(|d| d.tray)
+                                .is_some_and(|tray| overlay::vertical_taskbar(tray))
                 })
             {
                 display_page(false);

@@ -2,6 +2,8 @@
 //! list across Win32 calls, which can dispatch a nested WM_DESTROY or paint.
 use super::*;
 use std::cell::RefCell;
+use std::time::{Duration, Instant};
+use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
 
 #[derive(Clone, Copy)]
 pub(super) struct Bar {
@@ -12,6 +14,7 @@ pub(super) struct Bar {
     pub profile: Profile,
     pub paint_compact: bool,
     pub paint_metrics: u32,
+    pub geometry: Geometry,
 }
 
 thread_local! {
@@ -100,4 +103,125 @@ pub(super) unsafe fn reconcile(displays: &[displays::Display]) -> Result<()> {
         let _ = InvalidateRect(Some(bar.hwnd), None, false);
     }
     Ok(())
+}
+
+// Watch only the Explorer thread that owns this tray. Shell children can
+// finish moving after the tray window itself reports its new position.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Geometry {
+    hook: HWINEVENTHOOK,
+    rect: Option<RECT>,
+    until: Option<Instant>,
+}
+
+impl Geometry {
+    pub unsafe fn watch(tray: HWND) -> Self {
+        let thread = GetWindowThreadProcessId(tray, None);
+        let mut state = Self::default();
+        if thread != 0 {
+            state.hook = SetWinEventHook(
+                EVENT_OBJECT_LOCATIONCHANGE,
+                EVENT_OBJECT_LOCATIONCHANGE,
+                None,
+                Some(location_changed),
+                0,
+                thread,
+                WINEVENT_OUTOFCONTEXT,
+            );
+        }
+        state
+    }
+
+    pub unsafe fn stop(self) {
+        if !self.hook.is_invalid() {
+            let _ = UnhookWinEvent(self.hook);
+        }
+    }
+
+    // Delay showing an overlay across an edge change while Explorer rotates
+    // the notification area. Ordinary resizes still follow the tray immediately.
+    fn ready(&mut self, rect: RECT, now: Instant) -> bool {
+        if let Some(old) = self.rect.replace(rect) {
+            let was_side = vertical::is_side(old);
+            let moved = if was_side {
+                old.right <= rect.left || old.left >= rect.right
+            } else {
+                old.bottom <= rect.top || old.top >= rect.bottom
+            };
+            if was_side != vertical::is_side(rect) || moved || (self.until.is_some() && old != rect)
+            {
+                self.until = Some(now + Duration::from_millis(250));
+            }
+        }
+        if self.until.is_some_and(|t| now < t) {
+            return false;
+        }
+        self.until = None;
+        true
+    }
+}
+
+pub(super) unsafe fn settled(bar: Bar) -> bool {
+    let mut rect = RECT::default();
+    if GetWindowRect(bar.tray, &mut rect).is_err() {
+        return false;
+    }
+    BARS.with_borrow_mut(|bars| {
+        bars.iter_mut()
+            .find(|b| b.hwnd == bar.hwnd)
+            .is_some_and(|b| b.geometry.ready(rect, Instant::now()))
+    })
+}
+
+unsafe extern "system" fn location_changed(
+    hook: HWINEVENTHOOK,
+    _: u32,
+    hwnd: HWND,
+    object: i32,
+    _: i32,
+    _: u32,
+    _: u32,
+) {
+    if object != 0 || hwnd.is_invalid() {
+        return;
+    }
+    for b in current() {
+        if hook != b.geometry.hook {
+            continue;
+        }
+        if hwnd == b.tray || GetParent(hwnd).ok() == Some(b.tray) {
+            let _ = PostMessageW(Some(b.hwnd), WM_APP_TRAY_MOVED, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
+#[test]
+fn edge_changes_wait_for_explorer_but_resizes_are_immediate() {
+    let mut g = Geometry::default();
+    let t = Instant::now();
+    let side = RECT {
+        left: 0,
+        top: 0,
+        right: 48,
+        bottom: 1080,
+    };
+    let bottom = RECT {
+        left: 0,
+        top: 1032,
+        right: 1920,
+        bottom: 1080,
+    };
+    assert!(g.ready(side, t));
+    assert!(g.ready(RECT { right: 64, ..side }, t));
+    assert!(!g.ready(bottom, t));
+    assert!(!g.ready(bottom, t + Duration::from_millis(200)));
+    assert!(g.ready(bottom, t + Duration::from_millis(300)));
+    assert!(!g.ready(
+        RECT {
+            top: 0,
+            bottom: 48,
+            ..bottom
+        },
+        t + Duration::from_millis(400)
+    ));
 }
