@@ -33,12 +33,13 @@ Budgets are acceptance targets. The first measurements belong in the phase 0 tes
 
 **Baseline in source.** One primary-taskbar overlay, details popup, CPU, RAM, GPU and VRAM samples, 60-sample graphs, display choices, language selection and optional sign-in startup. LoadOwl has a separate executable, mutex, window classes, settings and startup entry. The imported updater is removed.
 
-**Remaining work**
+**Verification status · 16 December 2026.** The portable exit test passed. See [Phase 0 verification](PHASE-0.md) for the tested builds, methods, measurements and coverage limits.
 
-- Add Windows pull-request checks. Run locked tests and builds and track Clippy findings.
-- Capture baseline performance and compare stable-load samples with Task Manager over matching intervals. Document differences in counter definitions.
-- Test launch twice, exit, startup opt-in and removal on a clean standard-user account. Verify the original application's settings remain unchanged.
-- Observe network activity through startup, a sustained session and menu use. Check that no monitoring data is written to disk.
+- [x] Add Windows pull-request checks for locked tests and builds, with Clippy warnings treated as errors.
+- [x] Record the first performance baseline, compare matched Windows counters and document counter definitions.
+- [ ] Compare stable-load samples directly with the visible Task Manager totals over matching intervals.
+- [x] Test launch twice, exit, startup opt-in and removal on a clean standard-user account. Verify the original application's settings remain unchanged.
+- [x] Observe network activity through startup, a sustained session and menu use. Check for monitoring data written to disk.
 
 **Exit test.** A clean checkout produces a working portable build. Only one LoadOwl instance remains after a second launch. The installer-free app is usable offline and the original copyright is present.
 

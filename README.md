@@ -22,6 +22,8 @@ LoadOwl puts CPU, GPU, video memory and RAM usage on the taskbar. Click the numb
 
 The screenshots show the interface inherited from [Taskbar Monitor](https://github.com/kieusonlam/taskbar-monitor). LoadOwl is an independent project in development. There is no LoadOwl installer or stable release yet.
 
+The [Phase 0 test record](docs/PHASE-0.md) covers Windows startup, privacy checks, measured overhead and how to repeat the tests.
+
 ## What's coming
 
 The goal is to answer questions like *“What made the fans spin up during my call?”* even after the spike has passed.

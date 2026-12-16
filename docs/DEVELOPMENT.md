@@ -7,11 +7,13 @@ $toolchain = Split-Path (rustup which --toolchain stable-x86_64-pc-windows-msvc 
 $env:Path = "$toolchain;$env:Path"
 rustc -Vv
 cargo test --locked
-cargo clippy --locked --all-targets
+cargo clippy --locked --all-targets -- -D warnings
 cargo build --locked --release
 ```
 
 Check that the host is `x86_64-pc-windows-msvc`. Exit your own running build before replacing it.
+
+See the [Phase 0 verification record](PHASE-0.md) for offline tests, popup timing, counter comparison and overhead measurements. The account and event-trace scripts under `.github/scripts` run only on disposable GitHub-hosted Windows runners.
 
 ## Upstream
 

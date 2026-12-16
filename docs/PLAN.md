@@ -8,7 +8,7 @@ Ship a useful portable Windows 11 x64 monitor early. Launch 1.0 when a user can 
 
 | Phase | Target | Deliverable | Evidence needed to advance |
 | --- | --- | --- | --- |
-| 0 · Foundation | Dec 16–18, 2026 | Independent source build, MIT credit, offline defaults | Locked build and tests, clean Windows smoke test, privacy check |
+| 0 · Foundation | Dec 16–18, 2026 | Independent source build, MIT credit, offline defaults | [Windows checks, measurements and limits](PHASE-0.md) |
 | 1 · Taskbar | Dec 21, 2026–Jan 8, 2027 | **0.1 preview** with per-display bars and skins | Two mixed-DPI displays, docking, fullscreen and Explorer recovery pass |
 | 2 · Investigation | Jan 11–22 | **0.2 alpha** with app and service inspection | Controlled load and shared-service scenarios reproduce correctly |
 | 3 · Sensors | Jan 25–Feb 5 | **0.3 alpha** with thermals, power and battery impact | Laptop and desktop evidence, sensor source and confidence labels |
@@ -18,14 +18,14 @@ Ship a useful portable Windows 11 x64 monitor early. Launch 1.0 when a user can 
 | 7 · Public launch | Mar 22, 2027 | **1.0** on GitHub Releases | Verify the public download and checksums on a fresh machine |
 | 8 · Follow-up | Mar 23–Apr 5 | Stabilization and **1.1** proposal | Triage user reports, decide which reversible controls merit development |
 
-Dates after January are in 2027. Only the foundation is in progress. Each release needs a maintainer decision. No milestone implies an automatic publication.
+Dates after January are in 2027. Each release needs a maintainer decision. No milestone implies an automatic publication.
 
 ## First work queue
 
 | Order | Task | Finish condition |
 | --- | --- | --- |
-| 1 | Record the initial baseline | Save OS build, CPU, GPU, display layout, idle usage, memory and refresh timing on a laptop and desktop. Keep results local until sanitized. |
-| 2 | Establish Windows CI | Run locked tests, Clippy and a release build on pull requests. Record or fix inherited warnings. |
+| 1 | Extend the [initial laptop baseline](PHASE-0.md#first-performance-baseline) | Complete the Task Manager visual check and repeat under controlled idle on laptop and desktop before release. Keep results local until sanitized. |
+| 2 | Maintain [Windows CI](../.github/workflows/ci.yml) | Require locked tests, clean Clippy, a release build and fresh-profile and privacy checks on pull requests. |
 | 3 | Split the sampling clock from the primary overlay | Simulate two windows and assert one global sample per second. |
 | 4 | Add the display inventory and placement model | Test negative coordinates, taskbar availability, scaling and monitor removal with fixtures. |
 | 5 | Ship the skin and placement settings together | Validate the first preview against the phase 1 matrix. |
