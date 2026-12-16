@@ -483,8 +483,18 @@ pub(super) unsafe fn exercise(tray: HWND, anchor: HWND) {
     assert_eq!(read_dword(SETTINGS_KEY, PENDING), Some(1));
     initialize();
     let before = GetForegroundWindow();
-    let _ = ShowWindow(tray, SW_SHOWNOACTIVATE);
+    SetWindowPos(
+        tray,
+        None,
+        0,
+        0,
+        0,
+        0,
+        SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
+    )
+    .unwrap();
     update_position(anchor);
+    assert!(IsWindowVisible(anchor).as_bool(), "Test overlay is hidden");
     tick();
     let tip = active().expect("First visible overlay gets a welcome tip");
     assert!(IsWindowVisible(tip).as_bool());

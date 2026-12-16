@@ -104,21 +104,43 @@ unsafe fn fake_tray(instance: HINSTANCE, class: PCWSTR) -> HWND {
         ..Default::default()
     };
     RegisterClassExW(&wc);
-    CreateWindowExW(
+    // Keep the fake Start area and notification boundary on the same screen,
+    // even on the hosted runner. Exercise a narrow taskbar locally too.
+    let width = GetSystemMetrics(SM_CXSCREEN).min(1024);
+    let tray = CreateWindowExW(
         WS_EX_TOOLWINDOW,
         class,
         PCWSTR::null(),
         WS_POPUP,
         0,
         0,
-        1920,
+        width,
         48,
         None,
         None,
         Some(instance),
         None,
     )
-    .unwrap()
+    .unwrap();
+    // A real notification area avoids the conservative 384 DIP fallback.
+    let notify = w!("TrayNotifyWnd");
+    RegisterClassExW(&WNDCLASSEXW { lpszClassName: notify, ..wc });
+    CreateWindowExW(
+        WINDOW_EX_STYLE::default(),
+        notify,
+        PCWSTR::null(),
+        WS_CHILD | WS_VISIBLE,
+        width - 96,
+        0,
+        96,
+        48,
+        Some(tray),
+        None,
+        Some(instance),
+        None,
+    )
+    .unwrap();
+    tray
 }
 
 unsafe fn exercise_session() {
