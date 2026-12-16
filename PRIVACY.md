@@ -11,7 +11,7 @@
 
 LoadOwl reads performance counters and hardware information locally. It holds up to 60 samples per graph in memory. Exiting the app discards those samples. It does not write a metrics database, contact an update server, or send analytics or crash reports.
 
-While the dashboard is open, the C: widget asks Windows for capacity and available space on the fixed C: volume only. It does not scan folders, enumerate other drives or save disk space history.
+Disk space is off by default. When enabled and the dashboard is open, the C: widget asks Windows for capacity and available space on the fixed C: volume only. It does not scan folders, enumerate other drives or save disk space history.
 
 CPU core bars are off by default. Enabling them in **General → Advanced** adds a Windows counter for individual logical processors.
 

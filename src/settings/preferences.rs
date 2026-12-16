@@ -293,10 +293,10 @@ pub(super) unsafe fn layout(width: i32) {
         place(id, x + caption, y, w - caption, 240);
     };
     let offset = if enabled(NETWORK) { 38 } else { 0 };
-    field(ADAPTER_LABEL, ADAPTER, left, 278, width);
-    field(LANG_LABEL, LANGUAGE, left, 283 + offset, half);
-    place(START, right, 280 + offset, half, 30);
-    place(ADVANCED, left, 329 + offset, scale(176), 32);
+    field(ADAPTER_LABEL, ADAPTER, left, 311, width);
+    field(LANG_LABEL, LANGUAGE, left, 316 + offset, half);
+    place(START, right, 313 + offset, half, 30);
+    place(ADVANCED, left, 362 + offset, scale(176), 32);
     field(SCREEN_LABEL, SCREEN, left, 148, width - scale(228));
     place(LIMITS, left + width - scale(216), 145, scale(216), 31);
     for (i, id) in FIELDS.into_iter().enumerate() {

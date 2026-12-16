@@ -497,11 +497,12 @@ pub(crate) unsafe fn exercise_actions(bar: HWND, exit: bool) {
             assert!(crate::features::toggle(bit));
         }
         assert!(!enabled(SENSORS));
+        assert!(crate::features::toggle(crate::features::DISK_SPACE));
     }
     detach(bar);
     toggle(bar);
     let _ = UpdateWindow(panel);
-    assert!(disk::sampled());
+    assert_eq!(disk::sampled(), enabled(crate::features::DISK_SPACE));
     let (settings, quit) = PANEL.with_borrow(|p| {
         assert_eq!(
             p.targets.len(),
@@ -550,6 +551,7 @@ pub(crate) unsafe fn exercise_sensors(bar: HWND) {
         paint();
     };
     MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().sensors.fixture());
+    assert!(crate::features::toggle(crate::features::DISK_SPACE));
     detach(bar);
     toggle(bar);
     paint();
@@ -577,6 +579,9 @@ pub(crate) unsafe fn exercise_sensors(bar: HWND) {
     paint();
     click(2);
     assert!(expanded());
+    disk::clear();
+    refresh();
+    assert!(!disk::sampled());
     assert!(PANEL.with_borrow(|p| p.choices.len() > 20));
     verify_size();
     refresh();
@@ -608,6 +613,7 @@ pub(crate) unsafe fn exercise_sensors(bar: HWND) {
     });
     key(VK_ESCAPE);
     assert!(!expanded());
+    assert!(disk::sampled());
     assert!(IsWindowVisible(panel).as_bool());
     key(VK_RETURN);
     assert!(expanded());
@@ -617,6 +623,7 @@ pub(crate) unsafe fn exercise_sensors(bar: HWND) {
     key(VK_ESCAPE);
     key(VK_ESCAPE);
     assert!(!IsWindowVisible(panel).as_bool());
+    assert!(crate::features::toggle(crate::features::DISK_SPACE));
     MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().sensors.reset());
 }
 

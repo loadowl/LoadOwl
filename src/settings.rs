@@ -42,7 +42,7 @@ fn tabs() -> [&'static str; 4] {
         tr!("&Apps", "Ứ&ng dụng"),
     ]
 }
-const OPTIONS: [u32; 7] = [
+const OPTIONS: [u32; 8] = [
     POWER,
     TEMPERATURE,
     FAHRENHEIT,
@@ -50,6 +50,7 @@ const OPTIONS: [u32; 7] = [
     APPS,
     NETWORK,
     CORE_BARS,
+    DISK_SPACE,
 ];
 
 #[derive(Default)]
@@ -98,7 +99,7 @@ fn scale(i: i32) -> i32 {
     unsafe { (i * GetDpiForWindow(WINDOW.get()).max(96) as i32 + 48) / 96 }
 }
 
-fn options() -> [(&'static str, &'static str); 7] {
+fn options() -> [(&'static str, &'static str); 8] {
     [
         (
             tr!("Power", "Công suất"),
@@ -149,6 +150,13 @@ fn options() -> [(&'static str, &'static str); 7] {
                 "Hiển thị hoạt động từng bộ xử lý logic trên bảng điều khiển"
             ),
         ),
+        (
+            tr!("Disk space (C:)", "Dung lượng ổ C:"),
+            tr!(
+                "Show used and available space on C: in the dashboard",
+                "Hiển thị dung lượng đã dùng và còn trống của ổ C: trên bảng điều khiển"
+            ),
+        ),
     ]
 }
 unsafe fn add(id: usize, class: PCWSTR, s: &str, style: WINDOW_STYLE) -> Result<HWND> {
@@ -195,7 +203,7 @@ unsafe fn init() -> Result<()> {
         add(NOTE + i, w!("STATIC"), note, WINDOW_STYLE(0))?;
         Ok(())
     };
-    for i in [0, 1, 4, 5] {
+    for i in [0, 1, 7, 4, 5] {
         add_option(i)?;
     }
     preferences::create()?;
@@ -306,10 +314,11 @@ unsafe fn layout() {
     for (i, y) in [
         (0, 142),
         (1, 175),
-        (4, 208),
-        (5, 241),
-        (3, 378 + offset),
-        (6, 411 + offset),
+        (7, 208),
+        (4, 241),
+        (5, 274),
+        (3, 411 + offset),
+        (6, 444 + offset),
     ] {
         let y = scale(y);
         place(CHECK + i, scale(24), y, scale(207), scale(29));
@@ -689,6 +698,11 @@ unsafe fn open() {
         return;
     }
     let _ = ShowWindow(h, SW_SHOW);
+    // A hidden startup request can override the first ShowWindow on a
+    // top-level frame. Settings is always opened by an explicit user action.
+    if !IsWindowVisible(h).as_bool() {
+        let _ = ShowWindow(h, SW_RESTORE);
+    }
     let _ = SetForegroundWindow(h);
     let _ = SetFocus(Some(control(CHECK)));
 }
@@ -696,6 +710,7 @@ unsafe fn open() {
 #[cfg(test)]
 pub unsafe fn exercise(menu_change: impl Fn()) {
     assert!(!WINDOW.get().is_invalid());
+    assert!(IsWindowVisible(WINDOW.get()).as_bool());
     crate::icon::verify(WINDOW.get());
     preferences::tests::exercise(menu_change);
     assert_eq!(flags(), SENSORS);

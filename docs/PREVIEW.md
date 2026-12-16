@@ -16,7 +16,7 @@ This is the proposed first portable preview. The source still reports `0.1.0-dev
 ## What you can try
 
 - Watch CPU, GPU, VRAM, memory, power and temperature across selected taskbars. Click for recent graphs and the sensor list.
-- Check C: disk space below RAM and see process count and uptime alongside your hardware readings.
+- Enable **General → Disk space (C:)** to see capacity below RAM. Process count and uptime move next to the hardware readings.
 - Choose position, spacing, skin and readings in **Taskbar**. Expand **Advanced thresholds** to change warning colors per reading. New profiles use Midnight Navy.
 - Opt into download and upload rates for one network adapter. Follow the default route or pin a particular adapter.
 - Open Settings or exit LoadOwl directly from the dashboard.

@@ -17,10 +17,10 @@ LoadOwl keeps CPU, GPU, memory, power and temperature in view while you work. Cl
 
 <p align="center"><img src="docs/popup.png" width="664" alt="Details panel with CPU and GPU activity, memory usage, C: disk space, system and hardware readings, Settings and Exit LoadOwl"></p>
 
-*Screenshots use sample data.* Choose **Settings** at the bottom of the dashboard to customize the display. **Exit LoadOwl** closes the app on all screens.
+*Screenshots use sample data. The dashboard shows the optional C: widget.* Choose **Settings** at the bottom of the dashboard to customize the display. **Exit LoadOwl** closes the app on all screens.
 
 - **One sampler for all taskbars.** Show the same measurements everywhere or give each display its own metrics, position, spacing, skin and thresholds. LoadOwl hides the bar on a fullscreen display.
-- **C: disk space.** Check used and available space below RAM. Process count and uptime sit beside battery, power and temperature under **System & hardware**.
+- **C: disk space.** Enable **General → Disk space (C:)** to see used and available space below RAM. Process count and uptime sit beside battery, power and temperature under **System & hardware**.
 - **See the source at a glance.** For example, **APU 47W** shows chip power and **GPU° 55°C** shows graphics temperature. Open **More sensors** for the original meters, sample ages and GPU engine activity. A dash means a reading is pending or unavailable.
 - **Optional app ranking.** See which apps use the most CPU, memory, GPU or I/O. [Follow a sample CPU spike](docs/GUIDE.md#investigate-a-cpu-spike).
 - **Local preferences.** Keep 60 graph samples in memory. Exit to discard them. English and Vietnamese are available.
@@ -40,7 +40,7 @@ Click **Settings** on the dashboard or right-click a bar and choose **Settings**
 
 Power and temperature start on alongside CPU, GPU and RAM. VRAM is available under Taskbar. Windows supplies the native sensors that your hardware exposes. The default placement is the primary taskbar with the Midnight Navy skin.
 
-Sign-in startup, processor utility, CPU core bars, network speeds and app ranking are **off by default**. Only the open Apps tab samples app activity. [What stays on this PC](PRIVACY.md)
+Sign-in startup, processor utility, CPU core bars, disk space, network speeds and app ranking are **off by default**. Only the open Apps tab samples app activity. [What stays on this PC](PRIVACY.md)
 
 ### Show network speeds
 
@@ -54,14 +54,14 @@ Open **Sensors** to choose from Windows battery, Energy Meter, GPU temperature a
 
 ## Performance baseline
 
-The Phase 0 check ran for 15 minutes. The two preview checks shown here each ran for 60 seconds with default collectors on a private desktop on the same laptop. Other tests were active during the compact preview measurement. Each popup measurement covers 30 opens through synchronous paint.
+The Phase 0 check ran for 15 minutes. The two preview checks shown here each ran for 60 seconds with default collectors on a private desktop on the same laptop. The latest preview used default preferences with the optional disk widget off. Each popup measurement covers 30 opens through synchronous paint.
 
-| Metric | Phase 0 | Phase G | Compact preview | Target |
+| Metric | Phase 0 | Phase G | C: widget preview | Target |
 | --- | ---: | ---: | ---: | ---: |
-| Average machine CPU | 0.0091% | 0.0114% | 0.0187% | <1% |
-| Peak private memory | 7.99 MiB | 8.11 MiB | 7.78 MiB | <40 MiB |
-| Popup opening p95 | 8.37 ms | 11.91 ms | 8.61 ms | <200 ms |
-| Executable size | 235.5 KiB | 642 KiB | 574 KiB | — |
+| Average machine CPU | 0.0091% | 0.0114% | 0.0146% | <1% |
+| Peak private memory | 7.99 MiB | 8.11 MiB | 7.50 MiB | <40 MiB |
+| Popup opening p95 | 8.37 ms | 11.91 ms | 10.80 ms | <200 ms |
+| Executable size | 235.5 KiB | 642 KiB | 576.5 KiB | — |
 
 [Phase 0 measurements](docs/PHASE-0.md#first-performance-baseline) · [Preview checks and limits](docs/VERIFICATION.md) · [Windows CI](https://github.com/loadowl/loadowl/actions/workflows/ci.yml)
 

@@ -8,6 +8,18 @@
 
 # Preview verification
 
+## Optional C: widget
+
+**17 December 2026 · Windows 11 x64 · Development build**
+
+- All 38 local tests passed. Both debug and release passed 29 standard tests. Seven additional live checks ran in release, plus two in debug for Explorer placement and the counter comparison. Clippy passed with warnings denied.
+- With default settings on a private desktop, a 60.1-second sample measured 0.0146% average machine CPU and 7.50 MiB peak private memory. Across 30 opens through synchronous paint, median latency was 6.57 ms and p95 was 10.80 ms. The unsigned x64 executable measured 590,336 bytes (576.5 KiB) and matched its detached SHA-256 checksum.
+- The live dashboard on one 96 DPI taskbar measured 664 × 421 pixels with the widget off and 664 × 435 with it on. Capacity, used space, available space and percentage matched Windows DriveInfo at the displayed precision. The public screenshots use sample values.
+- A hidden startup test reproduced a first-click Settings window that remained invisible. After the fix, the first click opened Settings on a fresh launch. The C: checkbox persisted across restart. A second launch exited with code zero and the original overlay remained responsive.
+- Local tests cover zero and inconsistent capacities, full, empty and multi-terabyte volumes, failed reads, refresh timing and clearing the cached sample. The private Windows desktop exercises the widget with and without hardware sensors and verifies that the expanded sensor view skips the disk query.
+- The Windows counter comparison matched 59 pairs within 500 ms. The mean differences in percentage points were +0.011 for processor utility, +0.020 for busy time and −0.008 for RAM. This compares independent counter samples. The visible Task Manager check remains open.
+- The [first Windows CI run](https://github.com/loadowl/loadowl/actions/runs/49879824050) covered the dashboard layout. Check the latest [Windows CI run](https://github.com/loadowl/loadowl/actions/workflows/ci.yml) for the opt-in setting and startup fix.
+
 ## Compact dashboard and taskbar settings
 
 **17 December 2026 · Windows 11 x64 · Local preview**

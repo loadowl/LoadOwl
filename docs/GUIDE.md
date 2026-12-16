@@ -19,9 +19,9 @@ Start the [portable build](../README.md#build-from-source). Look beside the noti
 
 ## Read the dashboard
 
-**Disk (C:)** shows how much of the fixed C: volume is in use. The bar and percentage show the fraction used. The two rows show used, total and available space in GiB for your Windows account. LoadOwl checks on opening and every ten seconds while the dashboard is in view. If C: is missing, inaccessible or not a fixed drive, the widget shows a dash. It never substitutes another drive.
+Turn on **Settings → General → Disk space (C:)** to replace the System section below RAM with a capacity widget. This option starts off. The bar and percentage show the fraction used. The two rows show used, total and available space in GiB for your Windows account. LoadOwl checks on opening and every ten seconds while the dashboard is in view. If C: is missing, inaccessible or not a fixed drive, the widget shows a dash. It never substitutes another drive.
 
-**System & hardware** groups process count and uptime with battery status and the selected power and temperature readings. With both sensor categories turned off, **System** still shows process count and uptime.
+With disk space enabled, **System & hardware** groups process count and uptime with battery status and the selected power and temperature readings. With both sensor categories turned off, **System** still shows process count and uptime.
 
 ## Choose what runs
 

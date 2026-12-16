@@ -10,8 +10,9 @@ pub const UTILITY: u32 = 64;
 pub const NETWORK: u32 = 128;
 // Bits 3, 4, 8 and 9 were used by retired features.
 pub const CORE_BARS: u32 = 1 << 10;
+pub const DISK_SPACE: u32 = 1 << 11;
 pub const SENSORS: u32 = POWER | TEMPERATURE;
-const KNOWN: u32 = SENSORS | APPS | FAHRENHEIT | UTILITY | NETWORK | CORE_BARS;
+const KNOWN: u32 = SENSORS | APPS | FAHRENHEIT | UTILITY | NETWORK | CORE_BARS | DISK_SPACE;
 
 // Existing native readers stay on across upgrades. These bits only mute
 // individual providers and never turn a disabled feature back on.
@@ -57,7 +58,7 @@ pub fn toggle(flag: u32) -> bool {
 
 #[cfg(test)]
 pub(crate) fn network_for_layout() {
-    FLAGS.set(flags() | NETWORK);
+    FLAGS.set(flags() | NETWORK | DISK_SPACE);
 }
 
 #[cfg(test)]
@@ -65,7 +66,7 @@ mod tests {
     use super::*;
     #[test]
     fn only_required_sensors_default_on() {
-        assert_eq!(SENSORS & (APPS | NETWORK | CORE_BARS), 0);
+        assert_eq!(SENSORS & (APPS | NETWORK | CORE_BARS | DISK_SPACE), 0);
         assert_eq!(SENSORS, POWER | TEMPERATURE);
         // Retired bits must never activate a different feature on upgrade.
         assert_eq!(KNOWN & (8 | 16 | 256 | 512), 0);

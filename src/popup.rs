@@ -137,7 +137,7 @@ fn width(s: f32) -> i32 {
 
 /// Place the popup just above the bar, aligned with its outer edge, kept inside the work area.
 unsafe fn place(p: HWND) {
-    if !sensors::expanded() {
+    if crate::features::enabled(crate::features::DISK_SPACE) && !sensors::expanded() {
         disk::refresh(GetTickCount64());
     }
     let mut a = RECT::default();
@@ -229,7 +229,18 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
     );
     d.spark(&m.ram_hist, colors.ram, None);
     d.divider();
-    disk::draw(&mut d);
+    let disk_space = crate::features::enabled(crate::features::DISK_SPACE);
+    let system = tr!("System", "Hệ thống");
+    let system_details = |d: &mut Doc| {
+        d.line(tr!("Processes", "Tiến trình"), &thousands(snap.processes as u64));
+        d.line(tr!("Up time", "Thời gian chạy"), &uptime(snap.uptime_s));
+    };
+    if disk_space {
+        disk::draw(&mut d);
+    } else {
+        d.header(system, "", colors.text);
+        system_details(&mut d);
+    }
     if crate::features::enabled(crate::features::NETWORK) {
         d.divider();
         d.header(tr!("Network", "Mạng"), "", colors.accent);
@@ -270,18 +281,21 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
         );
         d.spark(&m.gpu_hist[i], colors.gpu, Some((&m.vram_hist[i], colors.vram)));
     }
-    d.divider();
     let sensors = crate::features::enabled(crate::features::SENSORS);
-    let heading = if sensors {
-        tr!("System & hardware", "Hệ thống và phần cứng")
-    } else {
-        tr!("System", "Hệ thống")
-    };
-    d.header(heading, "", colors.text);
-    d.line(tr!("Processes", "Tiến trình"), &thousands(snap.processes as u64));
-    d.line(tr!("Up time", "Thời gian chạy"), &uptime(snap.uptime_s));
-    if sensors {
-        sensors::summary(&mut d, m);
+    if disk_space || sensors {
+        d.divider();
+        let heading = match (disk_space, sensors) {
+            (true, true) => tr!("System & hardware", "Hệ thống và phần cứng"),
+            (true, false) => system,
+            _ => tr!("Hardware", "Phần cứng"),
+        };
+        d.header(heading, "", colors.text);
+        if disk_space {
+            system_details(&mut d);
+        }
+        if sensors {
+            sensors::summary(&mut d, m);
+        }
     }
     // Reserve one aligned action row below both columns, including network
     // speeds and multi-GPU layouts. The sensor controls are optional.
