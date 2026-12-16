@@ -74,7 +74,16 @@ unsafe fn single_instance(name: PCWSTR) -> Result<Option<HANDLE>> {
     Ok(Some(h))
 }
 
-fn main() -> Result<()> {
+fn main() {
+    if let Err(error) = run() {
+        // GUI launches usually have no console. Preserve the HRESULT for the
+        // caller without creating logs or displaying a blocking dialog.
+        eprintln!("LoadOwl startup failed: {error}");
+        std::process::exit(error.code().0);
+    }
+}
+
+fn run() -> Result<()> {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 

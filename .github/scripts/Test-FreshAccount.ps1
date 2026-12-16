@@ -11,6 +11,10 @@ Copy-Item -LiteralPath 'target/release/loadowl.exe' -Destination $folder
 $test = Join-Path $folder 'smoke.ps1'
 @'
 $ErrorActionPreference = 'Stop'
+trap {
+    [Console]::Error.WriteLine("Smoke script failed at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)")
+    exit 90
+}
 $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 10 }
 if (Test-Path 'HKCU:\Software\LoadOwl') { exit 11 }
@@ -24,6 +28,7 @@ function Start-Portable {
     # ShellExecute can delegate to the logged-in shell instead of our new account.
     $info = [Diagnostics.ProcessStartInfo]::new($exe)
     $info.UseShellExecute = $false
+    $info.RedirectStandardError = $true
     $info.CreateNoWindow = $true
     $info.WindowStyle = 'Hidden'
     $info.WorkingDirectory = $PSScriptRoot
@@ -35,6 +40,7 @@ try {
     if ($LASTEXITCODE -ne 0 -or $rows -match ('^\s*(TCP|UDP)\s.*\s' + $first.Id + '\s*$')) { exit 20 }
     Start-Sleep -Seconds 4
     if ($first.HasExited) {
+        [Console]::Error.WriteLine("First launch exited with $($first.ExitCode). $($first.StandardError.ReadToEnd())")
         if ($first.ExitCode -ne 0) { exit $first.ExitCode }
         exit 13
     }
@@ -69,9 +75,11 @@ try {
         Add-LocalGroupMember -Group $users -Member $user
     }
     $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
-    $child = Start-Process -FilePath "$PSHOME\pwsh.exe" -Credential $credential -LoadUserProfile -WindowStyle Hidden -WorkingDirectory $folder -ArgumentList '-NoProfile','-NonInteractive','-File',('"' + $test + '"') -PassThru
+    $errors = Join-Path $folder 'errors.txt'
+    $child = Start-Process -FilePath "$PSHOME\pwsh.exe" -Credential $credential -LoadUserProfile -WindowStyle Hidden -WorkingDirectory $folder -ArgumentList '-NoProfile','-NonInteractive','-File',('"' + $test + '"') -RedirectStandardError $errors -PassThru
     if (!$child.WaitForExit(90000)) { throw 'Standard-user smoke test timed out.' }
     if ($child.ExitCode -ne 0) {
+        Get-Content -LiteralPath $errors -Tail 10
         Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000; StartTime=$child.StartTime} -ErrorAction SilentlyContinue |
             Where-Object { $_.Message -match 'loadowl\.exe' } | Select-Object -First 1 -ExpandProperty Message
         throw ("Standard-user smoke test failed at code {0} (0x{0:X8})." -f $child.ExitCode)
