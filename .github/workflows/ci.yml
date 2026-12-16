@@ -32,8 +32,12 @@ jobs:
       - name: Run Windows tests
         run: cargo test --locked
 
-      - name: Build portable release
-        run: cargo build --locked --release
+      - name: Verify portable build, licenses and detached checksum
+        shell: pwsh
+        run: ./scripts/Stage-Portable.ps1
+
+      - name: Exercise overlays on the hosted Explorer taskbar
+        run: cargo test --locked --offline -- --exact overlay::tests::connected_taskbars --ignored --nocapture
 
       - name: Smoke test on a fresh standard account
         shell: pwsh

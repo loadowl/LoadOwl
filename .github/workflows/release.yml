@@ -14,26 +14,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Check Cargo.toml version matches the tag
-        shell: pwsh
-        run: |
-          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-          if ("v$v" -ne "${{ github.ref_name }}") { throw "Cargo.toml is v$v but the tag is ${{ github.ref_name }}" }
-
       - name: Test
         run: cargo test --locked
 
-      - name: Build
-        run: cargo build --release --locked
-
-      - name: Package
+      - name: Verify version, build and stage portable files
         shell: pwsh
-        run: |
-          Copy-Item target/release/loadowl.exe .
-          $hash = (Get-FileHash loadowl.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  loadowl.exe" | Set-Content loadowl.exe.sha256 -Encoding utf8NoBOM
+        run: ./scripts/Stage-Portable.ps1 -ExpectedTag $env:GITHUB_REF_NAME
 
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" loadowl.exe loadowl.exe.sha256 LICENSE --title "${{ github.ref_name }}" --generate-notes --draft
+        shell: pwsh
+        run: |
+          $assets = 'loadowl.exe', 'loadowl.exe.sha256', 'LICENSE', 'THIRD-PARTY.txt' |
+            ForEach-Object { Join-Path 'target/portable' $_ }
+          $options = @('--draft', '--verify-tag', '--generate-notes')
+          if ($env:GITHUB_REF_NAME.Contains('-')) { $options += '--prerelease' }
+          gh release create $env:GITHUB_REF_NAME @assets --title "LoadOwl $env:GITHUB_REF_NAME" @options

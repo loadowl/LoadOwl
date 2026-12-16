@@ -70,6 +70,32 @@ try {
 } finally {
     if (!$first.HasExited) { $first.Kill(); $first.WaitForExit() }
 }
+# Reinstall in the temporary user's own folder. Simulate upgrading from
+# a pre-network profile. No opt-ins should appear or be rewritten on startup.
+$install = Join-Path ([IO.Path]::GetTempPath()) ("LoadOwl-" + [guid]::NewGuid().ToString('N'))
+$null = New-Item -ItemType Directory -Path $install
+$copy = Join-Path $install 'loadowl.exe'
+Copy-Item -LiteralPath $exe -Destination $copy
+$exe = $copy
+$key = 'HKCU:\Software\LoadOwl'
+$null = New-Item -Path $key
+$null = New-ItemProperty -LiteralPath $key -Name Features -PropertyType DWord -Value 3
+$null = New-ItemProperty -LiteralPath $key -Name PowerSource -PropertyType String -Value 'meter/CPU Power'
+$again = Start-Portable
+try {
+    Start-Sleep -Seconds 4
+    if ($again.HasExited -or (Test-StartupEntry)) { exit 24 }
+    $settings = Get-Item -LiteralPath $key
+    if ($settings.GetValue('Features') -ne 3 -or $settings.GetValue('PowerSource') -ne 'meter/CPU Power') { exit 25 }
+    $settings.Close()
+} finally {
+    if (!$again.HasExited) { $again.Kill(); $again.WaitForExit() }
+}
+Remove-Item -LiteralPath $copy
+Remove-Item -LiteralPath $install
+Remove-Item -LiteralPath $key
+if ((Test-Path -LiteralPath $copy) -or (Test-Path -LiteralPath $key)) { exit 26 }
+
 # Exercise menu handlers on a private desktop under this same non-admin token.
 # Use the test child directly so endpoint polling follows the process owning the UI.
 $env:LOADOWL_ISOLATED_CHILD = '1'
@@ -109,14 +135,14 @@ try {
     $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
     $errors = Join-Path $folder 'errors.txt'
     $child = Start-Process -FilePath "$PSHOME\pwsh.exe" -Credential $credential -LoadUserProfile -WindowStyle Hidden -WorkingDirectory $folder -ArgumentList '-NoProfile','-NonInteractive','-File',('"' + $test + '"') -RedirectStandardError $errors -PassThru
-    if (!$child.WaitForExit(90000)) { throw 'Standard-user smoke test timed out.' }
+    if (!$child.WaitForExit(120000)) { throw 'Standard-user smoke test timed out.' }
     if ($child.ExitCode -ne 0) {
         Get-Content -LiteralPath $errors -Tail 10
         Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000; StartTime=$child.StartTime} -ErrorAction SilentlyContinue |
             Where-Object { $_.Message -match 'loadowl\.exe' } | Select-Object -First 1 -ExpandProperty Message
         throw ("Standard-user smoke test failed at code {0} (0x{0:X8})." -f $child.ExitCode)
     }
-    Write-Output 'Fresh standard profile passed launch, duplicate exit, startup toggle, menus, exit and endpoint checks.'
+    Write-Output 'Fresh standard profile passed launch, duplicate exit, restart, legacy preferences, removal, startup toggle, menus, exit and endpoint checks.'
 } finally {
     Remove-LocalUser -SID $user.SID
 }
