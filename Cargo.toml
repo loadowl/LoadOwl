@@ -1,6 +1,10 @@
 [package]
-name = "taskbar-monitor"
-version = "0.2.4"
+name = "loadowl"
+version = "0.1.0-dev"
+description = "Local Windows taskbar monitor and diagnostics"
+license = "MIT"
+repository = "https://github.com/loadowl/loadowl"
+publish = false
 edition = "2021"
 
 [dependencies.windows]
@@ -13,7 +17,6 @@ features = [
     "Win32_Graphics_Dxgi",
     "Win32_Globalization",
     "Win32_Graphics_Gdi",
-    "Win32_Networking_WinHttp",
     "Win32_Security",
     "Win32_System_LibraryLoader",
     "Win32_System_Performance",

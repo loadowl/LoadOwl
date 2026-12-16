@@ -141,27 +141,15 @@ impl Canvas {
         }
     }
 
-    pub fn dot(&self, x: i32, y: i32, d: i32, color: COLORREF) {
-        unsafe {
-            let brush = CreateSolidBrush(color);
-            let old_b = SelectObject(self.dc, brush.into());
-            let old_p = SelectObject(self.dc, GetStockObject(NULL_PEN));
-            let _ = Ellipse(self.dc, x, y, x + d + 1, y + d + 1);
-            SelectObject(self.dc, old_p);
-            SelectObject(self.dc, old_b);
-            let _ = DeleteObject(brush.into());
-        }
-    }
-
     /// Horizontal bar, `pct` 0..100.
-    pub fn bar(&self, x: i32, y: i32, w: i32, h: i32, pct: f32, fg: COLORREF, track: COLORREF) {
+    pub fn bar(&self, (x, y, w, h): (i32, i32, i32, i32), pct: f32, fg: COLORREF, track: COLORREF) {
         self.fill(x, y, w, h, track);
         let fw = (w as f32 * pct.clamp(0.0, 100.0) / 100.0).round() as i32;
         self.fill(x, y, fw, h, fg);
     }
 
     /// 60-second graph, newest sample at the right edge. `area`: fill below the line.
-    pub fn spark(&self, x: i32, y: i32, w: i32, h: i32, data: &Ring, color: COLORREF, area: Option<COLORREF>, thick: i32) {
+    pub fn spark(&self, (x, y, w, h): (i32, i32, i32, i32), data: &Ring, color: COLORREF, area: Option<COLORREF>, thick: i32) {
         if data.len() < 2 {
             return;
         }

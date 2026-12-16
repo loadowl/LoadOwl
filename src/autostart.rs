@@ -1,6 +1,8 @@
 //! Toggle start-with-Windows: via HKCU\...\Run (no admin rights needed), or through the package's
 //! StartupTask when installed from the Store.
 
+use std::path::PathBuf;
+
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::ApplicationModel::{StartupTask, StartupTaskState};
 use windows::Win32::Foundation::ERROR_SUCCESS;
@@ -9,9 +11,9 @@ use windows::Win32::System::Registry::*;
 use crate::package::packaged;
 
 const RUN_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-const VALUE: PCWSTR = w!("TaskbarMonitor");
+const VALUE: PCWSTR = w!("LoadOwl");
 /// TaskId of the StartupTask in the package manifest.
-const TASK_ID: &str = "TaskbarMonitor";
+const TASK_ID: &str = "LoadOwl";
 
 fn task() -> Option<StartupTask> {
     StartupTask::GetAsync(&HSTRING::from(TASK_ID)).ok()?.join().ok()
@@ -44,7 +46,7 @@ pub fn set(on: bool) -> bool {
             let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, VALUE);
             return true;
         }
-        let Some(exe) = crate::update::exe_path() else { return false };
+        let Some(exe) = exe_path() else { return false };
         let cmd: Vec<u16> = format!("\"{}\"", exe.display()).encode_utf16().chain([0]).collect();
         RegSetKeyValueW(
             HKEY_CURRENT_USER,
@@ -54,5 +56,17 @@ pub fn set(on: bool) -> bool {
             Some(cmd.as_ptr() as _),
             (cmd.len() * 2) as u32,
         ) == ERROR_SUCCESS
+    }
+}
+
+/// Resolve portable launchers and use a conventional path in the Run key.
+fn exe_path() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let real = std::fs::canonicalize(&exe).unwrap_or(exe);
+    // canonicalize returns \\?\C:\...; strip the prefix for the registry and for display
+    let s = real.to_string_lossy();
+    match s.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with(r"UNC\") => Some(PathBuf::from(rest)),
+        _ => Some(real),
     }
 }

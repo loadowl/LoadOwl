@@ -1,7 +1,6 @@
 name: Release
 
-# Pushing a tag like v1.2.3 builds the exe and publishes it to GitHub Releases.
-# Installed apps check releases/latest daily, so users pick it up automatically.
+# Pushing a tag like v1.2.3 prepares a draft for manual review.
 on:
   push:
     tags: ["v*"]
@@ -21,17 +20,20 @@ jobs:
           $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
           if ("v$v" -ne "${{ github.ref_name }}") { throw "Cargo.toml is v$v but the tag is ${{ github.ref_name }}" }
 
+      - name: Test
+        run: cargo test --locked
+
       - name: Build
         run: cargo build --release --locked
 
       - name: Package
         shell: pwsh
         run: |
-          Copy-Item target/release/taskbar-monitor.exe .
-          $hash = (Get-FileHash taskbar-monitor.exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  taskbar-monitor.exe" | Set-Content taskbar-monitor.exe.sha256 -Encoding utf8NoBOM
+          Copy-Item target/release/loadowl.exe .
+          $hash = (Get-FileHash loadowl.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  loadowl.exe" | Set-Content loadowl.exe.sha256 -Encoding utf8NoBOM
 
-      - name: Create release
+      - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" taskbar-monitor.exe taskbar-monitor.exe.sha256 --title "${{ github.ref_name }}" --generate-notes
+        run: gh release create "${{ github.ref_name }}" loadowl.exe loadowl.exe.sha256 LICENSE --title "${{ github.ref_name }}" --generate-notes --draft

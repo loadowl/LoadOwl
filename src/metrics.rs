@@ -301,7 +301,10 @@ impl Pdh {
     fn value(&self, c: PDH_HCOUNTER) -> Option<f64> {
         let mut v = PDH_FMT_COUNTERVALUE::default();
         let st = unsafe { PdhGetFormattedCounterValue(c, FMT, None, &mut v) };
-        (st == 0 && v.CStatus <= 1).then(|| unsafe { v.Anonymous.doubleValue })
+        if st != 0 || v.CStatus > 1 {
+            return None;
+        }
+        Some(unsafe { v.Anonymous.doubleValue })
     }
 
     /// Call `f(instance name, value)` for each instance of a wildcard counter.
@@ -387,4 +390,37 @@ fn cpu_name() -> String {
     }
     let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     String::from_utf16_lossy(&buf[..len]).trim().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn history_keeps_the_last_minute_in_order() {
+        let mut history = Ring::new();
+        for value in 0..65 {
+            push(&mut history, value as f32);
+        }
+        assert_eq!(history.len(), 60);
+        assert!(history.into_iter().eq((5..65).map(|v| v as f32)));
+    }
+
+    #[test]
+    fn memory_usage_handles_large_counters_and_missing_capacity() {
+        let gib = 1_u64 << 30;
+        assert_eq!(pct(12 * gib, 32 * gib), 37.5);
+        assert_eq!(pct(0, 0), 0.0);
+    }
+
+    #[test]
+    fn windows_sampler_records_one_sample_per_tick() {
+        let mut monitor = Monitor::new();
+        monitor.tick();
+        assert!(monitor.snap.ram_total > 0);
+        assert_eq!(monitor.cpu_hist.len(), 1);
+        assert_eq!(monitor.ram_hist.back(), Some(&monitor.snap.ram_pct()));
+        assert_eq!(monitor.gpu_hist.len(), monitor.snap.gpus.len());
+        assert!(monitor.gpu_hist.iter().all(|h| h.len() == 1));
+    }
 }

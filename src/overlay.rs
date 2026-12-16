@@ -12,7 +12,7 @@
 
 use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 
 use windows::core::{s, w, Result, BOOL, HSTRING, PCWSTR};
 use windows::Win32::Foundation::*;
@@ -27,30 +27,16 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::gdi::{px, rgb, round_corners, Canvas, Font};
 use crate::i18n::{self, Choice};
-use crate::package::packaged;
-use crate::{autostart, popup, update, with_monitor};
+use crate::{autostart, popup, with_monitor};
 
-const CLASS: PCWSTR = w!("TaskbarMonitor.Overlay");
+const CLASS: PCWSTR = w!("LoadOwl.Overlay");
 const TIMER_TICK: usize = 1;
-const TIMER_UPDATE: usize = 2;
 const ID_AUTOSTART: usize = 101;
 const ID_EXIT: usize = 102;
-const ID_UPDATE: usize = 103;
 const ID_LANG_AUTO: usize = 110;
 const ID_LANG_EN: usize = 111;
 const ID_LANG_VI: usize = 112;
 const MA_NOACTIVATE: isize = 3;
-/// wParam: 0 = up to date, 1 = update available, 2 = error. lParam: 1 if the user asked for the check.
-const WM_APP_CHECKED: u32 = WM_APP + 1;
-/// wParam: 1 = exe replaced, 0 = error.
-const WM_APP_APPLIED: u32 = WM_APP + 2;
-const UPDATE_FIRST_CHECK_MS: u32 = 15_000;
-const UPDATE_INTERVAL_MS: u32 = 24 * 60 * 60 * 1000;
-
-/// Tag of a release newer than the running one, if any. Written by the checker thread, read on the UI thread.
-static LATEST: Mutex<Option<String>> = Mutex::new(None);
-static LAST_ERROR: Mutex<String> = Mutex::new(String::new());
-static UPDATING: AtomicBool = AtomicBool::new(false);
 /// Set before destroying the bar on purpose. Otherwise its destruction came from the taskbar (its
 /// owner) going away with Explorer, and the bar is recreated instead of quitting.
 static QUITTING: AtomicBool = AtomicBool::new(false);
@@ -64,7 +50,6 @@ const LABEL: COLORREF = rgb(0xb4, 0xb4, 0xb4);
 const VALUE: COLORREF = rgb(0xf2, 0xf2, 0xf2);
 const WARN: COLORREF = rgb(0xff, 0xd1, 0x66);
 const HOT: COLORREF = rgb(0xff, 0x6b, 0x6b);
-const UPDATE_DOT: COLORREF = rgb(0x4f, 0xa3, 0xff);
 
 const LABELS: [&str; 4] = ["CPU", "GPU", "VRAM", "RAM"];
 const ID_SHOW: usize = 120; // + index into LABELS
@@ -72,9 +57,9 @@ const ID_POS_RIGHT: usize = 130;
 const ID_POS_LEFT: usize = 131;
 
 /// Which metrics are on the bar, one bit per entry of LABELS. Stored in
-/// HKCU\Software\TaskbarMonitor\Metrics; defaults to CPU, GPU and RAM.
+/// HKCU\Software\LoadOwl\Metrics; defaults to CPU, GPU and RAM.
 const DEFAULT_SHOWN: u32 = 0b1011;
-const SETTINGS_KEY: PCWSTR = w!("Software\\TaskbarMonitor");
+const SETTINGS_KEY: PCWSTR = w!("Software\\LoadOwl");
 const SHOWN_VALUE: PCWSTR = w!("Metrics");
 /// Where the bar sits on the taskbar: 0 = right, next to the notification area; 1 = left edge.
 const POSITION_VALUE: PCWSTR = w!("Position");
@@ -148,7 +133,7 @@ pub unsafe fn create(hinst: HINSTANCE) -> Result<HWND> {
     let hwnd = CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
         CLASS,
-        w!("Taskbar Monitor"),
+        w!("LoadOwl"),
         WS_POPUP,
         0,
         0,
@@ -163,9 +148,6 @@ pub unsafe fn create(hinst: HINSTANCE) -> Result<HWND> {
     round_corners(hwnd, DWMWCP_ROUNDSMALL);
     TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
     SetTimer(Some(hwnd), TIMER_TICK, 1000, None);
-    if !packaged() {
-        SetTimer(Some(hwnd), TIMER_UPDATE, UPDATE_FIRST_CHECK_MS, None);
-    }
     appbar(hwnd, ABM_NEW);
     Ok(hwnd)
 }
@@ -188,10 +170,6 @@ unsafe fn quit(hwnd: HWND) {
     let _ = DestroyWindow(hwnd);
 }
 
-fn latest() -> Option<String> {
-    LATEST.lock().ok()?.clone()
-}
-
 /// Owner for menus and message boxes. Windows refuses to open them (access denied) from a window in
 /// band 6, so they hang off the detail panel, which stays in the ordinary band.
 fn host() -> HWND {
@@ -199,98 +177,7 @@ fn host() -> HWND {
 }
 
 fn message(text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
-    unsafe { MessageBoxW(Some(host()), &HSTRING::from(text), w!("Taskbar Monitor"), flags) }
-}
-
-/// Ask GitHub on a worker thread and report back with WM_APP_CHECKED.
-fn check_async(hwnd: HWND, manual: bool) {
-    let h = hwnd.0 as isize;
-    std::thread::spawn(move || {
-        let code = match update::latest_tag() {
-            Ok(tag) if update::is_newer(&tag) => {
-                *LATEST.lock().unwrap() = Some(tag);
-                1
-            }
-            Ok(_) => 0,
-            Err(e) => {
-                *LAST_ERROR.lock().unwrap() = e;
-                2
-            }
-        };
-        unsafe {
-            let _ = PostMessageW(Some(HWND(h as _)), WM_APP_CHECKED, WPARAM(code), LPARAM(manual as isize));
-        }
-    });
-}
-
-/// Download and replace the exe on a worker thread and report back with WM_APP_APPLIED.
-fn apply_async(hwnd: HWND, tag: String) {
-    if UPDATING.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    let h = hwnd.0 as isize;
-    std::thread::spawn(move || {
-        let ok = match update::apply(&tag) {
-            Ok(()) => 1,
-            Err(e) => {
-                *LAST_ERROR.lock().unwrap() = e;
-                0
-            }
-        };
-        unsafe {
-            let _ = PostMessageW(Some(HWND(h as _)), WM_APP_APPLIED, WPARAM(ok), LPARAM(0));
-        }
-    });
-}
-
-unsafe fn on_checked(hwnd: HWND, code: usize, manual: bool) {
-    let _ = InvalidateRect(Some(hwnd), None, false);
-    if !manual {
-        return;
-    }
-    let v = update::VERSION;
-    match code {
-        1 => {
-            let tag = latest().unwrap_or_default();
-            let text = tr!(
-                format!("Version {tag} is available (current v{v}).\n\nUpdate now?"),
-                format!("Có bản mới {tag} (đang dùng v{v}).\n\nCập nhật ngay?"),
-            );
-            if message(&text, MB_YESNO | MB_ICONQUESTION) == IDYES {
-                apply_async(hwnd, tag);
-            }
-        }
-        0 => {
-            let text = tr!(
-                format!("You're on the latest version (v{v})."),
-                format!("Bạn đang dùng bản mới nhất (v{v})."),
-            );
-            message(&text, MB_OK | MB_ICONINFORMATION);
-        }
-        _ => {
-            let e = LAST_ERROR.lock().map(|e| e.clone()).unwrap_or_default();
-            let text = tr!(
-                format!("Couldn't check for updates.\n\n{e}"),
-                format!("Không kiểm tra được cập nhật.\n\n{e}"),
-            );
-            message(&text, MB_OK | MB_ICONWARNING);
-        }
-    }
-}
-
-unsafe fn on_applied(hwnd: HWND, ok: bool) {
-    UPDATING.store(false, Ordering::SeqCst);
-    if !ok {
-        let e = LAST_ERROR.lock().map(|e| e.clone()).unwrap_or_default();
-        let text = tr!(format!("Update failed.\n\n{e}"), format!("Cập nhật thất bại.\n\n{e}"));
-        message(&text, MB_OK | MB_ICONWARNING);
-        return;
-    }
-    // The exe has been replaced: start the new version (it waits for this one to exit before taking the single-instance lock)
-    if let Some(exe) = update::exe_path() {
-        let _ = std::process::Command::new(exe).arg("--after-update").spawn();
-    }
-    quit(hwnd);
+    unsafe { MessageBoxW(Some(host()), &HSTRING::from(text), w!("LoadOwl"), flags) }
 }
 
 struct Layout {
@@ -465,7 +352,7 @@ unsafe fn fullscreen_app_active(tray: HWND) -> bool {
     let n = GetClassNameW(fg, &mut cls) as usize;
     let cls = String::from_utf16_lossy(&cls[..n]);
     if matches!(cls.as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd")
-        || cls.starts_with("TaskbarMonitor")
+        || cls.starts_with("LoadOwl")
     {
         return false;
     }
@@ -512,11 +399,6 @@ unsafe fn paint(hwnd: HWND) {
         }
         x += l.gap_item;
     }
-    if latest().is_some() {
-        // Update-available dot
-        let d = px(6.0, scale);
-        c.dot(c.w - d - px(4.0, scale), px(4.0, scale), d, UPDATE_DOT);
-    }
     c.blit(hdc);
     let _ = EndPaint(hwnd, &ps);
 }
@@ -524,24 +406,10 @@ unsafe fn paint(hwnd: HWND) {
 unsafe fn context_menu(hwnd: HWND) {
     popup::close();
     let Ok(menu) = CreatePopupMenu() else { return };
-    let latest = latest();
-    let v = update::VERSION;
-    let update_label = match &latest {
-        Some(tag) => tr!(
-            format!("Update to {tag} (current v{v})"),
-            format!("Cập nhật lên {tag} (đang dùng v{v})"),
-        ),
-        None => tr!(format!("Check for updates (v{v})"), format!("Kiểm tra cập nhật (v{v})")),
-    };
     let item = |m: HMENU, flags: MENU_ITEM_FLAGS, id: usize, text: &str| {
         let _ = AppendMenuW(m, flags, id, &HSTRING::from(text));
     };
-    if packaged() {
-        // The Store keeps it up to date: just show the version
-        item(menu, MF_STRING | MF_GRAYED, 0, &format!("Taskbar Monitor v{v}"));
-    } else {
-        item(menu, MF_STRING, ID_UPDATE, &update_label);
-    }
+    item(menu, MF_STRING | MF_GRAYED, 0, concat!("LoadOwl v", env!("CARGO_PKG_VERSION")));
     item(menu, MF_SEPARATOR, 0, "");
     let check = |on: bool| if on { MF_CHECKED } else { MF_UNCHECKED };
     if let Ok(sub) = CreatePopupMenu() {
@@ -589,15 +457,11 @@ unsafe fn context_menu(hwnd: HWND) {
     );
     let _ = DestroyMenu(menu);
     match cmd.0 as usize {
-        ID_UPDATE => match latest {
-            Some(tag) => apply_async(hwnd, tag),
-            None => check_async(hwnd, true),
-        },
         ID_AUTOSTART => {
             if !autostart::set(!autostart::enabled()) {
                 let text = tr!(
-                    "Windows didn't allow starting with Windows. Turn Taskbar Monitor on in Settings > Apps > Startup.",
-                    "Windows không cho bật khởi động cùng Windows. Hãy bật Taskbar Monitor trong Cài đặt > Ứng dụng > Khởi động.",
+                    "Windows didn't allow starting with Windows. Turn LoadOwl on in Settings > Apps > Startup.",
+                    "Windows không cho bật khởi động cùng Windows. Hãy bật LoadOwl trong Cài đặt > Ứng dụng > Khởi động.",
                 );
                 message(text, MB_OK | MB_ICONINFORMATION);
             }
@@ -628,15 +492,6 @@ unsafe fn context_menu(hwnd: HWND) {
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
         WM_TIMER if wp.0 == TIMER_TICK => crate::tick(),
-        WM_TIMER if wp.0 == TIMER_UPDATE => {
-            // First check after 15 seconds, then once a day
-            SetTimer(Some(hwnd), TIMER_UPDATE, UPDATE_INTERVAL_MS, None);
-            if latest().is_none() {
-                check_async(hwnd, false);
-            }
-        }
-        WM_APP_CHECKED => on_checked(hwnd, wp.0, lp.0 != 0),
-        WM_APP_APPLIED => on_applied(hwnd, wp.0 != 0),
         WM_PAINT => paint(hwnd),
         WM_ERASEBKGND => return LRESULT(1),
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE),

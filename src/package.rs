@@ -1,8 +1,4 @@
-//! Whether the app runs from its MSIX package (the Microsoft Store build).
-//!
-//! The same exe ships on GitHub, where it updates itself and starts with Windows through the Run
-//! key. The Store updates packaged apps itself and doesn't allow self-updating, and a package
-//! starts with Windows through the StartupTask declared in its manifest.
+//! Packaged apps use a manifest startup task instead of the portable Run key.
 
 use std::sync::OnceLock;
 

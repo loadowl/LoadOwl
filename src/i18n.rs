@@ -1,5 +1,5 @@
 //! UI language. Follows the Windows display language unless overridden from the menu;
-//! the override is stored in HKCU\Software\TaskbarMonitor\Language ("en" or "vi").
+//! the override is stored in HKCU\Software\LoadOwl\Language ("en" or "vi").
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -31,7 +31,7 @@ pub enum Choice {
     Vi,
 }
 
-const KEY: PCWSTR = w!("Software\\TaskbarMonitor");
+const KEY: PCWSTR = w!("Software\\LoadOwl");
 const VALUE: PCWSTR = w!("Language");
 const LANG_VIETNAMESE: u16 = 0x2a;
 

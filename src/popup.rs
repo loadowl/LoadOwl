@@ -16,7 +16,7 @@ use crate::gdi::{blend, px, rgb, round_corners, Canvas, Font};
 use crate::metrics::{Monitor, Ring, ENGINE_LABELS};
 use crate::{with_monitor, OVERLAY, POPUP};
 
-const CLASS: PCWSTR = w!("TaskbarMonitor.Popup");
+const CLASS: PCWSTR = w!("LoadOwl.Popup");
 
 const BG: COLORREF = rgb(0x20, 0x20, 0x20);
 const PANEL: COLORREF = rgb(0x2a, 0x2a, 0x2a);
@@ -50,7 +50,7 @@ pub unsafe fn create(hinst: HINSTANCE) -> Result<HWND> {
     let hwnd = CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW,
         CLASS,
-        w!("Taskbar Monitor"),
+        w!("LoadOwl"),
         WS_POPUP,
         0,
         0,
@@ -261,13 +261,13 @@ impl<'a> Doc<'a> {
         self.c.font(&self.body);
         self.c.text(self.x, self.y, label, DIM);
         let (bx, bw, bh) = (self.x + self.p(96.0), self.w - self.p(96.0 + 44.0), self.p(6.0));
-        self.c.bar(bx, self.y + self.p(7.0), bw, bh, v, color, TRACK);
+        self.c.bar((bx, self.y + self.p(7.0), bw, bh), v, color, TRACK);
         self.c.text_right(self.x + self.w, self.y, &pct(v), TEXT);
         self.y += self.p(20.0);
     }
 
     fn thin_bar(&mut self, v: f32, color: COLORREF) {
-        self.c.bar(self.x, self.y + self.p(2.0), self.w, self.p(6.0), v, color, TRACK);
+        self.c.bar((self.x, self.y + self.p(2.0), self.w, self.p(6.0)), v, color, TRACK);
         self.y += self.p(14.0);
     }
 
@@ -275,9 +275,10 @@ impl<'a> Doc<'a> {
         let (y, h) = (self.y + self.p(6.0), self.p(44.0));
         self.c.fill(self.x, y, self.w, h, PANEL);
         let thick = self.p(1.5);
-        self.c.spark(self.x, y, self.w, h, data, color, Some(blend(color, PANEL, 0.22)), thick);
+        let bounds = (self.x, y, self.w, h);
+        self.c.spark(bounds, data, color, Some(blend(color, PANEL, 0.22)), thick);
         if let Some((d2, c2)) = second {
-            self.c.spark(self.x, y, self.w, h, d2, c2, None, thick);
+            self.c.spark(bounds, d2, c2, None, thick);
         }
         self.y = y + h + self.p(8.0);
     }
@@ -330,7 +331,7 @@ fn thousands(n: u64) -> String {
     let sep = tr!(',', '.');
     let mut out = String::new();
     for (i, ch) in s.chars().enumerate() {
-        if i > 0 && (s.len() - i) % 3 == 0 {
+        if i > 0 && (s.len() - i).is_multiple_of(3) {
             out.push(sep);
         }
         out.push(ch);

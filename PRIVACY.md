@@ -1,10 +1,19 @@
-# Privacy Policy
+# LoadOwl privacy
 
-Taskbar Monitor does not collect, store or send any personal data.
+## Current development build
 
-- Usage figures (CPU, GPU, VRAM, RAM) are read from Windows on your computer and shown on your screen only. They are never saved or sent anywhere.
-- Your settings (which metrics to show, position, language) are stored in the Windows registry on your computer.
-- The Microsoft Store version makes no network connections. The version downloaded from GitHub contacts the GitHub API (api.github.com) once a day to check for a newer release; GitHub may log that request as described in [GitHub's privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement).
-- There are no analytics, ads or crash reporting.
+LoadOwl reads performance counters and hardware information locally. It holds up to 60 samples per graph in memory. Exiting the app discards those samples. It does not write a metrics database, contact an update server, or send analytics or crash reports.
 
-Questions: open an issue at https://github.com/kieusonlam/taskbar-monitor/issues.
+The portable app saves display preferences and language under `HKEY_CURRENT_USER\Software\LoadOwl`. Enabling **Start with Windows** adds a value named `LoadOwl` under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`. That value contains the executable path. Turn the option off before moving or removing the executable.
+
+To remove LoadOwl, turn off startup, select **Exit** and delete the executable. To reset preferences, remove only the `LoadOwl` preferences key above while the app is closed. The original Taskbar Monitor uses separate settings.
+
+Downloading source and dependencies uses the network. The monitoring application has no built-in updater or network service.
+
+## Planned features
+
+Persistent history and local agent access will be separate, opt-in features. The [product requirements](docs/PRD.md) specify retention, deletion and access controls. Neither is implemented in this build.
+
+An MCP client can forward its inputs to a remote model. For entirely on-device use, connect only a local client and model with external sharing disabled. LoadOwl cannot control what another application does with data it receives.
+
+For questions, use [LoadOwl issues](https://github.com/loadowl/loadowl/issues). Public issue reports are visible to others. Remove identifying details before sharing.
