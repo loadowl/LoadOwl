@@ -127,6 +127,7 @@ pub(super) unsafe fn build_menu(bar: bars::Bar, screens: &[Display]) -> Result<H
                 tr!("Light", "Sáng"),
                 tr!("Dark", "Tối"),
                 tr!("High contrast", "Tương phản cao"),
+                "Midnight Navy",
             ],
         );
         choices(
@@ -147,6 +148,7 @@ pub(super) unsafe fn build_menu(bar: bars::Bar, screens: &[Display]) -> Result<H
                 tr!("Violet", "Tím"),
                 tr!("Teal", "Xanh ngọc"),
                 tr!("Neutral", "Trung tính"),
+                tr!("Skin default", "Theo giao diện"),
             ],
         );
         choices(
@@ -338,10 +340,12 @@ fn changed(mut p: Profile, id: usize) -> Option<Profile> {
                 return None;
             }
         }
-        _ if in_group(ID_SKIN, 4) => p.skin = (id - ID_SKIN) as u32,
+        _ if in_group(ID_SKIN, skin::MIDNIGHT_NAVY as usize + 1) => p.skin = (id - ID_SKIN) as u32,
         _ if in_group(ID_INSET, 4) => p.inset = (id - ID_INSET) as u32,
         _ if in_group(ID_DENSITY, 2) => p.compact = id == ID_DENSITY + 1,
-        _ if in_group(ID_ACCENT, 5) => p.accent = (id - ID_ACCENT) as u32,
+        _ if in_group(ID_ACCENT, skin::SKIN_ACCENT as usize + 1) => {
+            p.accent = (id - ID_ACCENT) as u32
+        }
         _ if in_group(ID_WARN, 3) => p.thresholds = (id - ID_WARN) as u32,
         _ => return None,
     }

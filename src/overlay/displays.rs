@@ -187,9 +187,9 @@ impl Default for Profile {
             metrics: DEFAULT_SHOWN,
             left: false,
             inset: 0,
-            skin: 0,
+            skin: skin::MIDNIGHT_NAVY,
             compact: false,
-            accent: 0,
+            accent: skin::SKIN_ACCENT,
             thresholds: 0,
         }
     }
@@ -207,9 +207,13 @@ impl Profile {
             left: get(POSITION_VALUE).or_else(|| read_dword(SETTINGS_KEY, POSITION_VALUE))
                 == Some(1),
             inset: choice(w!("Inset"), 3),
-            skin: choice(w!("Skin"), 3),
+            skin: get(w!("Skin"))
+                .filter(|v| *v <= skin::MIDNIGHT_NAVY)
+                .unwrap_or(skin::MIDNIGHT_NAVY),
             compact: choice(w!("Compact"), 1) == 1,
-            accent: choice(w!("Accent"), 4),
+            accent: get(w!("Accent"))
+                .filter(|v| *v <= skin::SKIN_ACCENT)
+                .unwrap_or(skin::SKIN_ACCENT),
             thresholds: choice(w!("Thresholds"), 2),
         }
     }

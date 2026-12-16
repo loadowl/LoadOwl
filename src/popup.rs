@@ -453,6 +453,7 @@ fn uptime(secs: u64) -> String {
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    crate::icon::handle(hwnd, msg, wp);
     match msg {
         WM_TIMER if wp.0 == TIMER_TICK => crate::tick(),
         // Alt+F4 closes the panel, but its window must keep the session timer.

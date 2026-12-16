@@ -1,6 +1,6 @@
 # LoadOwl · Beszel agent review and proposed delivery plan
 
-**16 December 2026 · Checkpoint B implemented · Checkpoint C awaits review**
+**16 December 2026 · Checkpoint C implemented · Review before checkpoint D**
 
 **Your PC's vitals, right on the taskbar.**
 
@@ -76,7 +76,9 @@ More sensors                             ›
 
 ### C · Pixel Owl and Midnight Navy
 
-Rebuild the approved Pixel Owl on a pixel grid. Save editable SVG, transparent PNGs, multi-size ICO, monochrome variants, wordmark, palette, and usage notes in the project. Verify legibility at 16, 20, 24, 32, 48 and 256 px. Embed the icon in the executable and windows. Use Midnight Navy (#080F27), Owl Amber (#FFAA00), Warm Ivory (#FFF6E2) and Slate (#64748B). Make Midnight Navy the fresh default. Preserve saved display choices and respect Windows high contrast.
+The [Pixel Owl artwork](../assets/brand/README.md) includes the editable grid, outlined wordmark, transparent and monochrome graphics, palette and multi-size Windows icon. The executable embeds the icon. The widget, detail panel and Settings window each load a small and large icon at their current DPI.
+
+New and reset displays use Midnight Navy with Owl Amber labels and Warm Ivory text. Slate separates sections. Previously saved skins and accents keep their original IDs. Windows high contrast overrides every skin. See the [widget and popup](../README.md#what-works-today) and [verification steps](DEVELOPMENT.md#phase-c-checks).
 
 ### D · Settings and display controls
 

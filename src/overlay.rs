@@ -488,6 +488,7 @@ unsafe fn paint(hwnd: HWND) {
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    crate::icon::handle(hwnd, msg, wp);
     match msg {
         WM_PAINT => paint(hwnd),
         WM_ERASEBKGND => return LRESULT(1),

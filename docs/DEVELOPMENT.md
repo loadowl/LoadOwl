@@ -81,6 +81,15 @@ Run `cargo test --locked -- --exact overlay::tests::connected_layouts --ignored 
 
 For a short local performance check, set `LOADOWL_MEASURE_IDLE=1` and `LOADOWL_MEASURE_UI=1` before running the release test `overlay::tests::isolated_windows_session` with `--nocapture`. The idle result covers the test host with a hidden stand-in tray on a private desktop, including the default collectors. It does not replace the longer interactive baseline.
 
+## Phase C checks
+
+The MSVC build runs the Windows SDK resource compiler. Set `RC` to the full path to `rc.exe` if the SDK is outside the default installation directory and absent from PATH. The build needs only the committed ICO and RC file. See the [asset guide](../assets/brand/README.md) for artwork regeneration.
+
+- Run `cargo test --locked icon::embedded_icon_sizes` to check the embedded resource at 16, 20, 24, 32, 40, 48, 64 and 256 px. Inspect the [actual-size PNGs](../assets/brand/README.md#windows-icon) for the eyes, wings and feet.
+- Run `cargo test --locked overlay::skin` for the default palette, contrast override and 4.5:1 text contrast checks across all skin, accent and warning combinations.
+- Run `cargo test --locked overlay::tests::isolated_windows_session` for small and large icons in all three windows at simulated 100%, 125%, 150%, 200% and 225% DPI. It also checks fresh profiles, legacy choices, preview cancellation, per-display reset and popup geometry on a private desktop.
+- Skin ID 4 selects Midnight Navy. Accent ID 5 follows the skin, using Amber on Midnight Navy and the Windows accent on standard Windows skins. Zero still selects Windows explicitly for each preference.
+
 ## Before merging
 
 Run the tests and release build. Exercise the popup, fullscreen hiding, both positions, Start and Quick Settings and both languages. Check the single-instance behavior. Capture only the relevant app windows with private details removed. Follow the [release checklist](PLAN.md#release-checklist) before tagging.

@@ -1,4 +1,9 @@
-# LoadOwl
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/wordmark-on-dark.svg">
+    <img alt="LoadOwl" width="294" src="assets/brand/wordmark-on-light.svg">
+  </picture>
+</h1>
 
 **Your PC's vitals, right on the taskbar.**
 
@@ -6,7 +11,7 @@ LoadOwl shows CPU, GPU, memory, power and temperature on the taskbar. Click the 
 
 **Development build · Windows 11 x64 · Rust · [MIT](LICENSE)**
 
-[Build from source](#build-from-source) · [Roadmap](docs/PLAN.md) · [Product requirements](docs/PRD.md) · [Privacy](PRIVACY.md)
+[Build from source](#build-from-source) · [Roadmap](docs/PLAN.md) · [Product requirements](docs/PRD.md) · [Privacy](PRIVACY.md) · [Brand assets](assets/brand/README.md)
 
 ![Taskbar overlay showing resource usage](docs/taskbar.png)
 
@@ -15,13 +20,13 @@ LoadOwl shows CPU, GPU, memory, power and temperature on the taskbar. Click the 
 - Show CPU, GPU, VRAM, RAM, power and temperature on the primary taskbar, every taskbar or a selection of displays. All bars share the same readings.
 - A detail panel with per-thread CPU load, clock speed, memory, process counts, uptime and per-adapter GPU graphs.
 - In-memory graphs for the last 60 samples. Elevated usage starts at 60% and high usage at 85%.
-- Per-display metrics, position, spacing and colors. Follow the Windows taskbar theme or choose light, dark or high contrast.
+- Per-display metrics, position, spacing and colors. New displays use Midnight Navy. You can also follow Windows or choose Light, Dark or High contrast.
 - Optional app rankings, process details and read-only Windows service inspection.
 - Fullscreen hiding, optional start at sign-in and English or Vietnamese menus.
 
 ![Detail panel with CPU, memory and GPU charts](docs/popup.png)
 
-The screenshots show the interface inherited from [Taskbar Monitor](https://github.com/kieusonlam/taskbar-monitor). LoadOwl is an independent project in development. There is no LoadOwl installer or stable release yet.
+These previews show the Midnight Navy skin with sample power and temperature readings. Sensor availability varies by hardware. LoadOwl is in development. There is no installer or stable release yet.
 
 ## Settings and activity
 
@@ -98,6 +103,8 @@ Right-click the bar on the screen you want to customize. For example, keep CPU a
 | Position | Choose the notification area or the left edge, then move inward by 0, 16, 32 or 64 pixels at 100% scale. The left edge requires centered taskbar icons. |
 | Appearance | Choose a skin, compact or comfortable spacing, accent and threshold colors. Windows contrast themes take priority. |
 | Reset this display | Restore the default layout and appearance without changing other monitors or which displays are selected. |
+
+Upgrading preserves saved choices. To use the new palette on an existing display, select **Appearance → Skin → Midnight Navy** and **Appearance → Accent → Skin default**. This keeps your layout and metrics.
 
 Highlight an option to preview the bar. Choose it to save, or press **Esc** to cancel. Click a bar to open details in the same skin. **Ctrl+Alt+Shift+L** opens the native menu on the display under the pointer when the shortcut is available. Use the arrow keys and **Enter** to make a selection.
 

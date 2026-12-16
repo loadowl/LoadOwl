@@ -569,6 +569,7 @@ unsafe fn notify(l: LPARAM) {
 }
 
 unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    crate::icon::handle(h, msg, w);
     match msg {
         WM_NOTIFYFORMAT => return LRESULT(NFR_UNICODE as isize),
         WM_GETMINMAXINFO => {
@@ -670,6 +671,7 @@ pub unsafe fn open() {
 #[cfg(test)]
 pub unsafe fn exercise() {
     assert!(!WINDOW.get().is_invalid());
+    crate::icon::verify(WINDOW.get());
     assert_eq!(flags(), SENSORS);
     for i in 0..4 {
         assert!(IsWindowVisible(control(NAV + i)).as_bool());

@@ -2,6 +2,14 @@ use super::*;
 use windows::Win32::Graphics::Dwm::DwmGetColorizationColor;
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 
+// Append to the persisted menu IDs. Zero is an explicit Windows choice.
+pub(super) const MIDNIGHT_NAVY: u32 = 4;
+pub(super) const SKIN_ACCENT: u32 = 5;
+const NAVY: COLORREF = rgb(8, 15, 39);
+const AMBER: COLORREF = rgb(255, 170, 0);
+const IVORY: COLORREF = rgb(255, 246, 226);
+const SLATE: COLORREF = rgb(100, 116, 139);
+
 #[derive(Clone, Copy)]
 pub(crate) struct Palette {
     pub bg: COLORREF,
@@ -66,7 +74,7 @@ fn ratio(a: COLORREF, b: COLORREF) -> f32 {
 
 fn readable(color: COLORREF, bg: COLORREF, text: COLORREF) -> COLORREF {
     for i in 0..10 {
-        let c = crate::gdi::blend(color, text, i as f32 / 10.0);
+        let c = crate::gdi::blend(text, color, i as f32 / 10.0);
         if ratio(c, bg) >= 4.5 {
             return c;
         }
@@ -114,7 +122,23 @@ impl Palette {
             };
         }
         let light = p.skin == 1 || (p.skin == 0 && system_light);
-        let mut colors = if light {
+        let mut colors = if p.skin == MIDNIGHT_NAVY {
+            Self {
+                bg: NAVY,
+                panel: rgb(18, 29, 57),
+                track: rgb(45, 59, 86),
+                divider: SLATE,
+                text: IVORY,
+                dim: rgb(178, 193, 215),
+                accent: AMBER,
+                ram: rgb(193, 174, 255),
+                gpu: rgb(96, 220, 196),
+                vram: rgb(122, 189, 255),
+                warn: AMBER,
+                hot: rgb(255, 127, 120),
+                contrast: false,
+            }
+        } else if light {
             Self {
                 bg: rgb(246, 246, 246),
                 panel: rgb(235, 235, 235),
@@ -153,6 +177,7 @@ impl Palette {
                 2 => rgb(151, 95, 238),
                 3 => rgb(0, 164, 138),
                 4 => colors.text,
+                SKIN_ACCENT => colors.accent,
                 _ => accent,
             },
             colors.bg,
@@ -183,9 +208,26 @@ impl Palette {
 mod tests {
     use super::*;
     #[test]
+    fn fresh_profile_uses_brand_colors_until_overridden() {
+        let mut p = Profile::default();
+        let windows = rgb(0, 180, 240);
+        for light in [false, true] {
+            let c = Palette::make(p, light, false, windows);
+            assert_eq!(
+                (c.bg, c.text, c.accent, c.divider),
+                (NAVY, IVORY, AMBER, SLATE)
+            );
+            assert_eq!(c.load_color(60.), AMBER);
+            assert!(Palette::make(p, light, true, windows).contrast);
+        }
+        p.accent = 0;
+        assert_eq!(Palette::make(p, true, false, windows).accent, windows);
+    }
+
+    #[test]
     fn accents_and_thresholds_remain_legible() {
-        for skin in 0..=3 {
-            for accent in 0..=4 {
+        for skin in 0..=MIDNIGHT_NAVY {
+            for accent in 0..=SKIN_ACCENT {
                 for thresholds in 0..=2 {
                     let p = Profile {
                         skin,

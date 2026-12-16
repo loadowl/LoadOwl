@@ -176,6 +176,8 @@ unsafe fn exercise_session() {
     assert_eq!(bars.len(), 1);
     assert_eq!(bars[0].tray, primary);
     let bar = bars[0].hwnd;
+    crate::icon::verify(bar);
+    crate::icon::verify(panel);
     assert!(!IsWindowVisible(panel).as_bool());
     if std::env::var_os("LOADOWL_MEASURE_IDLE").is_some() {
         measure_idle();
@@ -284,11 +286,11 @@ unsafe fn exercise_session() {
     PREVIEW.set(Some(pair[1]));
     SendMessageW(panel, WM_MENUSELECT, Some(WPARAM(ID_SKIN + 1)), None);
     assert_eq!(bars::find(other).unwrap().profile.skin, 1);
-    assert_eq!(Profile::load(2).skin, 0);
-    assert_eq!(bars::find(bar).unwrap().profile.skin, 0);
+    assert_eq!(Profile::load(2).skin, skin::MIDNIGHT_NAVY);
+    assert_eq!(bars::find(bar).unwrap().profile.skin, skin::MIDNIGHT_NAVY);
     SendMessageW(panel, WM_MENUSELECT, Some(WPARAM(0xffff0000)), None);
     PREVIEW.set(None);
-    assert_eq!(bars::find(other).unwrap().profile.skin, 0);
+    assert_eq!(bars::find(other).unwrap().profile.skin, skin::MIDNIGHT_NAVY);
     for cmd in [
         ID_SHOW,
         ID_SHOW + 2,
@@ -315,10 +317,27 @@ unsafe fn exercise_session() {
     assert_eq!(bars::find(other).unwrap().profile, custom);
     assert_eq!(Profile::load(1).metrics, 0b11_1111);
     assert!(!Profile::load(1).left);
-    assert_eq!(Profile::load(1).skin, 0);
+    assert_eq!(Profile::load(1).skin, skin::MIDNIGHT_NAVY);
     handle_command(other, ID_RESET);
     assert_eq!(Profile::load(2), Profile::default());
     assert_eq!(Profile::load(1).metrics, 0b11_1111);
+    // Pre-branding profiles store an explicit Windows skin and accent as zero.
+    for skin_id in 0..=3 {
+        let saved = Profile {
+            skin: skin_id,
+            accent: 0,
+            ..custom
+        };
+        saved.save(2);
+        assert_eq!(Profile::load(2), saved);
+    }
+    handle_command(other, ID_SKIN);
+    handle_command(other, ID_ACCENT);
+    assert_eq!(Profile::load(2).skin, 0);
+    assert_eq!(Profile::load(2).accent, 0);
+    handle_command(other, ID_SKIN + skin::MIDNIGHT_NAVY as usize);
+    handle_command(other, ID_ACCENT + skin::SKIN_ACCENT as usize);
+    assert_eq!(Profile::load(2), Profile::default());
     custom.save(2);
     let screens = displays::inventory();
     displays::toggle(&screens, 1);
@@ -430,7 +449,7 @@ unsafe fn exercise_session() {
     SendMessageW(panel, WM_KEYDOWN, Some(WPARAM(27)), None);
     assert!(!IsWindowVisible(panel).as_bool());
     let original = bars::find(bar).unwrap().profile;
-    for skin in [1, 2, 3] {
+    for skin in [0, 1, 2, 3, skin::MIDNIGHT_NAVY] {
         bars::set_profile(bar, Profile { skin, ..original });
         crate::popup::exercise_sensors(bar);
     }
