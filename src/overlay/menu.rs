@@ -48,10 +48,16 @@ pub(super) unsafe fn build_menu(bar: bars::Bar, screens: &[Display]) -> Result<H
     if let Ok(sub) = CreatePopupMenu() {
         let last = profile.effective().count_ones() == 1;
         for (i, label) in LABELS.iter().enumerate() {
+            if i >= 6 && !crate::features::enabled(crate::features::NETWORK) {
+                continue;
+            }
+            let label = match i {
+                6 => tr!("Download ↓", "Tải xuống ↓"),
+                7 => tr!("Upload ↑", "Tải lên ↑"),
+                _ => *label,
+            };
             // The last metric left can't be turned off, or the bar would be empty
-            let grayed = if (last && profile.shown(i))
-                || (i >= 4 && !crate::features::enabled(1 << (i - 4)))
-            {
+            let grayed = if (last && profile.shown(i)) || (Profile::available() & (1 << i) == 0) {
                 MF_GRAYED
             } else {
                 MF_ENABLED

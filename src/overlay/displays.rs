@@ -157,13 +157,16 @@ pub unsafe fn commit(id: u64, profile: Profile) -> std::result::Result<(), &'sta
     let bar = bars::current().into_iter().find(|b| b.id == id);
     if let Some(bar) = bar {
         let old = bar.profile;
-        let moved = (
-            profile.metrics,
-            profile.left,
-            profile.inset,
-            profile.compact,
-        ) != (old.metrics, old.left, old.inset, old.compact);
-        if moved && IsWindowVisible(bar.tray).as_bool() && target_rect(bar.tray, profile).is_none()
+        let moved = (profile.bits(), profile.left, profile.inset, profile.compact)
+            != (old.bits(), old.left, old.inset, old.compact);
+        // Users must be able to remove readings one at a time from an
+        // already crowded taskbar, even if it still needs compact spacing.
+        let shrinking =
+            profile.effective() != old.effective() && profile.effective() & !old.effective() == 0;
+        if moved
+            && !shrinking
+            && IsWindowVisible(bar.tray).as_bool()
+            && target_rect(bar.tray, profile).is_none()
         {
             return Err(tr!(
                 "Not enough taskbar space. Try compact spacing or fewer metrics.",
@@ -290,6 +293,7 @@ const LIMIT_KEYS: [PCWSTR; 6] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Profile {
     pub metrics: u32,
+    pub directions: u32,
     pub left: bool,
     pub inset: u32,
     pub skin: u32,
@@ -303,6 +307,7 @@ impl Default for Profile {
     fn default() -> Self {
         Self {
             metrics: DEFAULT_SHOWN,
+            directions: 3,
             left: false,
             inset: 0,
             skin: skin::MIDNIGHT_NAVY,
@@ -328,9 +333,11 @@ impl Profile {
         let key = key(id);
         let get = |name| read_dword(PCWSTR(key.as_ptr()), name);
         let choice = |name, max| get(name).filter(|v| *v <= max).unwrap_or_default();
+        let directions = get(w!("NetworkMetrics")).filter(|v| *v < 4);
         Self {
+            directions: directions.unwrap_or(3),
             metrics: get(SHOWN_VALUE)
-                .filter(|v| (1..64).contains(v))
+                .filter(|v| (1..64).contains(v) || (*v == 0 && directions.is_some_and(|d| d != 0)))
                 .unwrap_or_else(load_shown),
             left: get(POSITION_VALUE).or_else(|| read_dword(SETTINGS_KEY, POSITION_VALUE))
                 == Some(1),
@@ -363,6 +370,7 @@ impl Profile {
         }
         for (name, v) in [
             (SHOWN_VALUE, self.metrics),
+            (w!("NetworkMetrics"), self.directions),
             (POSITION_VALUE, self.left as u32),
             (w!("Inset"), self.inset),
             (w!("Skin"), self.skin),
@@ -374,19 +382,28 @@ impl Profile {
         }
     }
 
+    pub fn bits(self) -> u32 {
+        self.metrics | self.directions << 6
+    }
     pub fn toggle_metric(&mut self, index: usize) -> bool {
-        let bits = self.metrics ^ (1 << index);
+        let bits = self.bits() ^ (1 << index);
         if bits & Self::available() == 0 || Self::available() & (1 << index) == 0 {
             return false;
         }
-        self.metrics = bits;
+        self.metrics = bits & BASE_MASK;
+        self.directions = bits >> 6;
         true
     }
-    fn available() -> u32 {
+    pub fn available() -> u32 {
         15 | ((crate::features::flags() & crate::features::SENSORS) << 4)
+            | if crate::features::enabled(crate::features::NETWORK) {
+                NETWORK_MASK
+            } else {
+                0
+            }
     }
     pub fn effective(self) -> u32 {
-        let bits = self.metrics & Self::available();
+        let bits = self.bits() & Self::available();
         if bits == 0 {
             1
         } else {

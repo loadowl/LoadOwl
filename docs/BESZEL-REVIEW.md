@@ -1,6 +1,6 @@
 # LoadOwl · Beszel agent review and proposed delivery plan
 
-**16 December 2026 · Checkpoint D implemented · Review before checkpoint E**
+**16 December 2026 · Checkpoint E implemented · Review before checkpoint F**
 
 **Your PC's vitals, right on the taskbar.**
 
@@ -88,7 +88,9 @@ The [verification steps](DEVELOPMENT.md#phase-d-checks) cover upgrades, independ
 
 ### E · Optional network speeds
 
-Add fixed-width download/upload rates with automatic and manual interface selection. Test Wi-Fi, Ethernet, VPN, reconnect, sleep and idle. No remote probes or network listeners. Leave the feature off by default.
+[Network speeds](../README.md#show-network-speeds) are opt-in. A single Windows reader supplies fixed-width taskbar rates, Settings and the popup. Automatic mode tracks one routed adapter. Manual mode retains the selected interface across disconnections. Each display can hide either direction.
+
+[Verification](DEVELOPMENT.md#phase-e-checks) covers live Wi-Fi counters, worker restart, simulated Ethernet and VPN routing, idle traffic, disconnects, delayed samples, counter rollback and user preferences. Physical sleep and changes to Windows network configuration are outside the simulated checks.
 
 ### F · Optional hardware providers
 

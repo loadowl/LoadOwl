@@ -43,11 +43,15 @@ const SOURCE: usize = 545;
 const GROUP: usize = 547;
 const READING: usize = 549;
 const PROVIDER: usize = 551;
+const ADAPTER: usize = 555;
+const ADAPTER_LABEL: usize = 556;
+const DOWNLOAD: usize = 557;
+const UPLOAD: usize = 558;
 const PROVIDERS: [u32; 4] = [BATTERY, ENERGY, GPU_TEMP, ZONES];
 const FIELDS: [usize; 7] = [MODE, POSITION, INSET, SKIN, SPACING, ACCENT, COLORS];
 
 pub(super) fn controls() -> std::ops::Range<usize> {
-    LANGUAGE..PROVIDER + 4
+    LANGUAGE..UPLOAD + 1
 }
 
 #[derive(Default)]
@@ -58,6 +62,7 @@ struct State {
     active: Vec<u64>,
     centered: bool,
     sources: [Vec<(Pin, String)>; 2],
+    adapters: Vec<crate::network::Choice>,
 }
 thread_local! { static STATE:RefCell<State>=RefCell::new(State::default()); }
 pub(super) fn clear() {
@@ -107,6 +112,8 @@ pub(super) unsafe fn create() -> Result<()> {
         )
     };
     let button = |id| add(id, w!("BUTTON"), "", WS_TABSTOP);
+    text(ADAPTER_LABEL)?;
+    combo(ADAPTER)?;
     text(LANG_LABEL)?;
     combo(LANGUAGE)?;
     check(START)?;
@@ -141,6 +148,8 @@ pub(super) unsafe fn create() -> Result<()> {
             send(id, EM_SETLIMITTEXT, 4, 0);
         }
     }
+    check(DOWNLOAD)?;
+    check(UPLOAD)?;
     button(SAVE)?;
     button(DEFAULTS)?;
     for i in 0..2 {
@@ -154,6 +163,9 @@ pub(super) unsafe fn create() -> Result<()> {
 }
 
 pub(super) unsafe fn localize() {
+    label(ADAPTER_LABEL, tr!("Network adapter", "Bộ điều hợp mạng"));
+    label(DOWNLOAD, tr!("Download ↓", "Tải xuống ↓"));
+    label(UPLOAD, tr!("Upload ↑", "Tải lên ↑"));
     label(LANG_LABEL, tr!("Language", "Ngôn ngữ"));
     items(
         LANGUAGE,
@@ -225,7 +237,8 @@ pub(super) unsafe fn localize() {
 pub(super) unsafe fn show_page(next: u32) {
     for id in controls() {
         let visible = match id {
-            LANGUAGE..=START => next == 0,
+            LANGUAGE..=START | ADAPTER | ADAPTER_LABEL => next == 0,
+            DOWNLOAD | UPLOAD => next == METRICS && enabled(NETWORK),
             SCREEN..=SCREEN_LABEL => matches!(next, DISPLAYS | METRICS),
             MODE..=RESET => next == DISPLAYS,
             METRIC..=DEFAULTS => next == METRICS,
@@ -247,8 +260,9 @@ pub(super) unsafe fn layout(width: i32) {
         place(name, x, y + 3, caption - scale(4), 25);
         place(id, x + caption, y, w - caption, 240);
     };
-    field(LANG_LABEL, LANGUAGE, left, 413, half);
-    place(START, right, 410, half, 30);
+    field(ADAPTER_LABEL, ADAPTER, left, 391, width);
+    field(LANG_LABEL, LANGUAGE, left, 432, half);
+    place(START, right, 429, half, 30);
     field(SCREEN_LABEL, SCREEN, left, 151, width);
     for (i, id) in FIELDS.into_iter().enumerate() {
         let x = if i == 0 || i % 2 == 1 { left } else { right };
@@ -262,11 +276,13 @@ pub(super) unsafe fn layout(width: i32) {
         place(COLUMN + i, left + i as i32 * step, 191, step, 24);
     }
     for i in 0..6 {
-        let y = 218 + 35 * i as i32;
+        let y = 218 + (if enabled(NETWORK) { 30 } else { 35 }) * i as i32;
         place(METRIC + i, left, y, step - scale(12), 26);
         place(WARNING + i, left + step, y, step - scale(22), 25);
         place(CRITICAL + i, left + 2 * step, y, step - scale(22), 25);
     }
+    place(DOWNLOAD, left, 400, step, 26);
+    place(UPLOAD, left + step, 400, step, 26);
     place(SAVE, left, 435, scale(180), 32);
     place(DEFAULTS, left + scale(192), 435, scale(190), 32);
     for i in 0..2 {
@@ -347,6 +363,15 @@ unsafe fn display_page(reload_limits: bool) {
     enable(RESET, id.is_some());
     enable(SCREEN, id.is_some());
     if page() == METRICS {
+        for (i, control) in [(6, DOWNLOAD), (7, UPLOAD)] {
+            checked(control, profile.shown(i));
+            enable(
+                control,
+                id.is_some()
+                    && enabled(NETWORK)
+                    && (!profile.shown(i) || profile.effective().count_ones() > 1),
+            );
+        }
         enable(SAVE, id.is_some());
         enable(DEFAULTS, id.is_some());
         for (i, name) in [
@@ -365,7 +390,7 @@ unsafe fn display_page(reload_limits: bool) {
         .enumerate()
         {
             label(METRIC + i, name);
-            let available = id.is_some() && (i < 4 || enabled(1 << (i - 4)));
+            let available = id.is_some() && Profile::available() & (1 << i) != 0;
             checked(METRIC + i, profile.shown(i));
             enable(
                 METRIC + i,
@@ -388,8 +413,8 @@ unsafe fn display_page(reload_limits: bool) {
         )
     } else if page() == METRICS {
         tr!(
-            "Show at least one metric. Enable power and temperature in General.",
-            "Giữ ít nhất một chỉ số. Bật công suất và nhiệt độ trong mục Chung."
+            "Show at least one metric. Enable sensors and network speeds in General.",
+            "Giữ ít nhất một chỉ số. Bật cảm biến và tốc độ mạng trong mục Chung."
         )
     } else if !centered {
         tr!(
@@ -456,9 +481,42 @@ unsafe fn sources() {
     }
 }
 
+unsafe fn network() {
+    let on = enabled(NETWORK);
+    enable(ADAPTER, on);
+    if !on {
+        STATE.with_borrow_mut(|s| s.adapters.clear());
+        items(ADAPTER, [tr!("Off", "Tắt")]);
+        choose(ADAPTER, 0);
+        label(NOTE + 7, options()[7].1);
+        return;
+    }
+    let Some(((names, index), status)) = crate::with_monitor(|m| {
+        let n = &m.network;
+        (
+            n.choices(),
+            format!("{}    ↓ {}    ↑ {}", n.name(), n.rate(false), n.rate(true)),
+        )
+    }) else {
+        return;
+    };
+    label(NOTE + 7, &status);
+    if send(ADAPTER, CB_GETDROPPEDSTATE, 0, 0) != 0 {
+        return;
+    }
+    if STATE.with_borrow(|s| s.adapters != names) {
+        items(ADAPTER, names.iter().map(|(_, name)| name));
+        STATE.with_borrow_mut(|s| s.adapters = names);
+    }
+    if send(ADAPTER, CB_GETCURSEL, 0, 0) != index as isize {
+        choose(ADAPTER, index);
+    }
+}
+
 pub(super) unsafe fn sync(reload_limits: bool) {
     match page() {
         0 => {
+            network();
             choose(LANGUAGE, i18n::choice() as usize);
             checked(START, autostart::enabled());
         }
@@ -479,6 +537,7 @@ pub(super) unsafe fn sync(reload_limits: bool) {
 }
 pub(super) unsafe fn refresh() {
     match page() {
+        0 if enabled(NETWORK) => network(),
         DISPLAYS | METRICS => {
             let screens = displays::inventory();
             let selected = active(&screens);
@@ -631,8 +690,13 @@ unsafe fn edit(id: usize, value: u32) {
             }
         }
         DEFAULTS => p.limits = Profile::default().limits,
-        _ if (METRIC..METRIC + 6).contains(&id) => {
-            if !p.toggle_metric(id - METRIC) {
+        _ if (METRIC..METRIC + 6).contains(&id) || matches!(id, DOWNLOAD | UPLOAD) => {
+            let i = match id {
+                DOWNLOAD => 6,
+                UPLOAD => 7,
+                _ => id - METRIC,
+            };
+            if !p.toggle_metric(i) {
                 display_page(false);
                 return;
             }
@@ -665,7 +729,8 @@ pub(super) unsafe fn command(id: usize, code: u32) {
         );
         return;
     }
-    let combo = FIELDS.contains(&id) || [LANGUAGE, SCREEN, SOURCE, SOURCE + 1].contains(&id);
+    let combo =
+        FIELDS.contains(&id) || [LANGUAGE, SCREEN, SOURCE, SOURCE + 1, ADAPTER].contains(&id);
     let value = if combo {
         if code != CBN_SELCHANGE {
             return;
@@ -681,6 +746,18 @@ pub(super) unsafe fn command(id: usize, code: u32) {
         return;
     };
     match id {
+        ADAPTER if enabled(NETWORK) => {
+            if let Some(pin) = STATE.with_borrow(|s| s.adapters.get(value).map(|p| p.0)) {
+                let ok = crate::MONITOR
+                    .with_borrow_mut(|m| m.as_mut().is_some_and(|m| m.network.choose(pin)));
+                network();
+                if !ok {
+                    failed();
+                }
+                overlay::redraw();
+                crate::popup::refresh();
+            }
+        }
         LANGUAGE => {
             let Some(&choice) = [Choice::Auto, Choice::En, Choice::Vi].get(value) else {
                 return;

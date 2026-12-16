@@ -11,6 +11,7 @@ mod settings;
 mod features;
 mod sensors;
 mod metrics;
+mod network;
 mod overlay;
 mod package;
 mod popup;

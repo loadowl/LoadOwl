@@ -92,6 +92,7 @@ struct Adapter {
 
 pub struct Monitor {
     pub sensors: crate::sensors::Hub,
+    pub network: crate::network::Network,
     pdh: Pdh,
     adapters: Vec<Adapter>,
     pub cpu_name: String,
@@ -110,6 +111,7 @@ impl Monitor {
         Self {
             pdh: Pdh::new(),
             sensors: Default::default(),
+            network: Default::default(),
             adapters,
             cpu_name: cpu_name(),
             snap: Snapshot::default(),
@@ -122,6 +124,7 @@ impl Monitor {
     }
 
     pub fn apply_preferences(&mut self) {
+        self.network.tick();
         let utility = crate::features::enabled(crate::features::UTILITY);
         if self.snap.utility != utility {
             self.snap.cpu = None;
@@ -136,6 +139,7 @@ impl Monitor {
     }
 
     pub fn resume(&mut self) {
+        self.network.reset();
         self.sensors.reset();
         self.last_cpu = None;
         self.snap.cpu = None;
@@ -144,6 +148,7 @@ impl Monitor {
     }
 
     pub fn tick(&mut self) {
+        self.network.tick();
         let utility = crate::features::enabled(crate::features::UTILITY);
         if self.pdh.utility != utility {
             self.pdh.set_cpu_mode(utility);

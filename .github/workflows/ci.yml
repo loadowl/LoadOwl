@@ -48,6 +48,12 @@ jobs:
           LOADOWL_RUNNER: ${{ runner.environment }}
         run: ./.github/scripts/Test-Privacy.ps1
 
+      - name: Repeat privacy trace with network speeds enabled
+        shell: pwsh
+        env:
+          LOADOWL_RUNNER: ${{ runner.environment }}
+        run: ./.github/scripts/Test-Privacy.ps1 -NetworkSpeeds
+
       - name: Verify overlay recovery after Explorer restarts on the disposable VM
         shell: pwsh
         env:

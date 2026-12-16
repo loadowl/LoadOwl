@@ -46,7 +46,7 @@ fn tabs() -> [&'static str; 7] {
         tr!("Ser&vices", "&Dịch vụ"),
     ]
 }
-const OPTIONS: [u32; 7] = [
+const OPTIONS: [u32; 8] = [
     POWER,
     TEMPERATURE,
     FAHRENHEIT,
@@ -54,6 +54,7 @@ const OPTIONS: [u32; 7] = [
     APPS,
     PROCESSES,
     SERVICES,
+    NETWORK,
 ];
 
 #[derive(Default)]
@@ -105,7 +106,7 @@ fn scale(i: i32) -> i32 {
     unsafe { (i * GetDpiForWindow(WINDOW.get()).max(96) as i32 + 48) / 96 }
 }
 
-fn options() -> [(&'static str, &'static str); 7] {
+fn options() -> [(&'static str, &'static str); 8] {
     [
         (
             tr!("Power", "Công suất"),
@@ -154,6 +155,13 @@ fn options() -> [(&'static str, &'static str); 7] {
             tr!(
                 "List Windows services and shared hosts in read-only mode",
                 "Xem các dịch vụ Windows và tiến trình dùng chung"
+            ),
+        ),
+        (
+            tr!("Network speeds", "Tốc độ mạng"),
+            tr!(
+                "Show download and upload speeds on the taskbar",
+                "Hiển thị tốc độ tải xuống và tải lên trên thanh tác vụ"
             ),
         ),
     ]
@@ -329,14 +337,14 @@ unsafe fn layout() {
             continue;
         }
         let row = if i > 2 { i - 1 } else { i };
-        let y = scale(149 + row as i32 * 39 + if i >= 4 { 10 } else { 0 });
+        let y = scale(146 + row as i32 * 34 + if i >= 4 { 8 } else { 0 });
         place(CHECK + i, scale(24), y, scale(207), scale(29));
         place(
             NOTE + i,
             scale(246),
             y + scale(5),
             width - scale(222),
-            scale(37),
+            scale(29),
         );
     }
     preferences::layout(width);

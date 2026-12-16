@@ -1,4 +1,5 @@
 # Run only on a disposable runner. Never capture the developer's desktop activity.
+param([switch] $NetworkSpeeds)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:LOADOWL_RUNNER -ne 'github-hosted' -or !$IsWindows) {
     throw 'Privacy trace requires an ephemeral GitHub-hosted Windows runner.'
@@ -28,6 +29,14 @@ try {
         $client.Dispose()
         $listener.Stop()
     }
+    if ($NetworkSpeeds) {
+        # Only the disposable runner's profile, after the default trace.
+        $key = 'HKCU:\Software\LoadOwl'
+        if (!(Test-Path -LiteralPath $key)) { New-Item -Path $key | Out-Null }
+        $previous = Get-ItemPropertyValue -LiteralPath $key -Name Features -ErrorAction SilentlyContinue
+        New-ItemProperty -LiteralPath $key -Name Features -Value 131 -PropertyType DWord -Force | Out-Null
+        if ((Get-ItemPropertyValue -LiteralPath $key -Name Features) -ne 131) { throw 'Network opt-in failed' }
+    }
     $app = Start-Process -FilePath $bin -WindowStyle Hidden -PassThru
     try {
         Start-Sleep -Seconds 22
@@ -38,6 +47,10 @@ try {
 } finally {
     logman.exe stop $session -ets
     if ($LASTEXITCODE) { throw 'Could not stop the privacy trace.' }
+    if ($NetworkSpeeds -and $key) {
+        if ($null -eq $previous) { Remove-ItemProperty -LiteralPath $key -Name Features }
+        else { Set-ItemProperty -LiteralPath $key -Name Features -Value $previous }
+    }
 }
 
 $checks = 0

@@ -233,6 +233,8 @@ unsafe fn exercise_session() {
             ..Profile::default()
         }
     );
+    assert!(!Profile::load(3).shown(6));
+    assert!(!Profile::load(3).shown(7));
     let menu = build_menu(bars[0], &displays::inventory()).unwrap();
     assert_eq!(GetMenuItemCount(Some(menu)), 14);
     assert_eq!(GetMenuItemID(menu, 13), ID_EXIT as u32);
@@ -812,6 +814,7 @@ fn connected_layouts() {
     };
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        crate::features::network_for_layout();
         let displays = displays::inventory();
         assert!(!displays.is_empty());
         for display in displays {
@@ -827,7 +830,21 @@ fn connected_layouts() {
             let mut monitor = Monitor::new();
             monitor.tick();
             monitor.sensors.fixture();
+            monitor.network.fixture();
             let (width, summary, expanded) = popup::measure_sensors(&monitor, scale);
+            let default = Profile::default();
+            println!(
+                "Network-enabled widget fits, standard {} compact {}",
+                target_rect(tray, default).is_some(),
+                target_rect(
+                    tray,
+                    Profile {
+                        compact: true,
+                        ..default
+                    }
+                )
+                .is_some()
+            );
             println!("{dpi} DPI, work area {}×{}, summary {width}×{summary}, expanded {width}×{expanded}",work.right-work.left,work.bottom-work.top);
             assert!(width > 0 && summary > 0 && expanded > 0);
             assert!(
@@ -835,4 +852,37 @@ fn connected_layouts() {
             );
         }
     }
+}
+
+#[test]
+fn network_slots_fit_variable_units_at_all_scales() {
+    crate::features::network_for_layout();
+    let mut p = Profile::default();
+    for scale in [1., 1.25, 1.5, 2., 2.25] {
+        for compact in [false, true] {
+            p.compact = compact;
+            let slots = layout(scale, p);
+            let f = font(scale);
+            let c = Canvas::new(1, 1);
+            c.font(&f);
+            for rate in [
+                "–",
+                "0 B/s",
+                "999 KB/s",
+                "9.9 MB/s",
+                "999 MB/s",
+                "999 GB/s",
+                ">999 TB/s",
+            ] {
+                for i in 6..8 {
+                    assert!(slots.value_w[i] >= c.measure(rate).0);
+                }
+            }
+        }
+    }
+    assert!(p.shown(6) && p.shown(7));
+    p.metrics = 0;
+    assert!(p.toggle_metric(6));
+    assert!(!p.toggle_metric(7));
+    assert_eq!(p.effective(), 128);
 }

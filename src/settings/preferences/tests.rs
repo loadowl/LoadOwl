@@ -42,6 +42,7 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     click(NAV);
     pick(LANGUAGE, 1);
     assert_eq!(text(TITLE), "General settings");
+    exercise_network();
     click(START);
     assert!(autostart::enabled());
     click(START);
@@ -221,4 +222,64 @@ fn limits_reject_invalid_pairs_and_handle_exact_boundaries() {
     }
     .valid(5));
     assert_eq!(Limits::default().level(1000.), 0);
+}
+
+unsafe fn exercise_network() {
+    use crate::network::Network;
+    let inactive = || crate::with_monitor(|m| m.network.inactive()) == Some(true);
+    let fixture = || crate::MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().network.fixture());
+    assert!(inactive());
+    assert!(!enabled(NETWORK));
+    assert!(!IsWindowEnabled(control(ADAPTER)).as_bool());
+    assert!(Network::saved().is_none());
+    click(CHECK + 7);
+    assert_eq!(load(), SENSORS | NETWORK);
+    assert!(IsWindowEnabled(control(ADAPTER)).as_bool());
+    fixture();
+    refresh();
+    assert_eq!(index(ADAPTER), 0);
+    assert_eq!(send(ADAPTER, CB_GETCOUNT, 0, 0), 4);
+    assert!(text(NOTE + 7).contains("2.4 MB/s"));
+    assert!(text(NOTE + 7).contains("386 KB/s"));
+    pick(ADAPTER, 2);
+    assert_eq!(Network::saved(), Some(12));
+    assert!(text(NOTE + 7).contains("Ethernet"));
+    assert_eq!(
+        crate::with_monitor(|m| m.network.rate(true)),
+        Some("–".to_string())
+    );
+    click(NAV + 2);
+    assert!(IsWindowVisible(control(DOWNLOAD)).as_bool());
+    assert_eq!(send(UPLOAD, BM_GETCHECK, 0, 0), 1);
+    click(UPLOAD);
+    assert_eq!(Profile::load(1).directions, 1);
+    assert_eq!(Profile::load(2).directions, 3);
+    click(NAV);
+    click(CHECK + 7);
+    assert!(inactive());
+    assert_eq!(Network::saved(), Some(12));
+    click(NAV + 2);
+    assert!(!IsWindowVisible(control(UPLOAD)).as_bool());
+    assert_eq!(Profile::load(1).effective(), Profile::default().metrics);
+    click(NAV);
+    click(CHECK + 7);
+    crate::MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().network.reset());
+    refresh();
+    assert!(index(ADAPTER) > 0);
+    assert!(text(NOTE + 7).contains("unavailable"));
+    fixture();
+    refresh();
+    assert_eq!(index(ADAPTER), 2);
+    pick(ADAPTER, 3);
+    assert!(text(NOTE + 7).contains("Disconnected"));
+    pick(ADAPTER, 0);
+    assert!(Network::saved().is_none());
+    click(NAV + 2);
+    assert_eq!(send(UPLOAD, BM_GETCHECK, 0, 0), 0);
+    click(UPLOAD);
+    assert_eq!(Profile::load(1), Profile::default());
+    click(NAV);
+    click(CHECK + 7);
+    assert_eq!(load(), SENSORS);
+    assert!(inactive());
 }

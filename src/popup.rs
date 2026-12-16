@@ -236,6 +236,13 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
     d.line(tr!("Threads", "Luồng"), &thousands(snap.threads as u64));
     d.line(tr!("Handles", "Handle"), &thousands(snap.handles as u64));
     d.line(tr!("Up time", "Thời gian chạy"), &uptime(snap.uptime_s));
+    if crate::features::enabled(crate::features::NETWORK) {
+        d.divider();
+        d.header(tr!("Network", "Mạng"), "", colors.accent);
+        d.line(m.network.name(), "");
+        d.line(tr!("Download", "Tải xuống"), &m.network.rate(false));
+        d.line(tr!("Upload", "Tải lên"), &m.network.rate(true));
+    }
     let left_h = d.y;
 
     // Right column

@@ -69,7 +69,7 @@ cargo test --locked --release -- --exact sensors::tests::local_readings --ignore
 
 The service test checks exact name equality against Windows PowerShell. If a service is installed or removed during the two snapshots, repeat under stable conditions. Hardware counters vary by driver. See [Phase 2](PHASE-2.md) for measurement boundaries.
 
-`Features` under the existing LoadOwl user key is a DWORD. Bits 0 and 1 enable power and temperature, 2 through 4 enable apps, processes and services, 5 selects Fahrenheit and 6 selects processor utility. A clear bit 6 uses CPU busy time. A missing value defaults to 3. Add future features as opt-in bits, expose them in Settings and test that fresh profiles and upgrades leave their collectors idle.
+`Features` under the existing LoadOwl user key is a DWORD. Bits 0 and 1 enable power and temperature, 2 through 4 enable apps, processes and services, 5 selects Fahrenheit, 6 selects processor utility and 7 enables network speeds. A clear bit 6 uses CPU busy time. A missing value defaults to 3. Add future features as opt-in bits, expose them in Settings and test that fresh profiles and upgrades leave their collectors idle.
 
 ## Phase B checks
 
@@ -97,6 +97,16 @@ Run `cargo test --locked` and `cargo clippy --locked --all-targets -- -D warning
 - `src/settings/preferences.rs` builds the native controls. The display picker tracks the stable monitor ID. Both menu and GUI write through `displays::commit`. The live preview uses the overlay renderer. Only the three activity pages start inspection.
 - Per-display `CpuLimits`, `GpuLimits`, `VramLimits`, `RamLimits`, `PowerLimits` and `TemperatureLimits` are DWORD pairs. The low word is warning and the high word is critical. Zero disables both. Invalid or absent pairs fall back to 60/85 for percentages and off for sensors. Values use percent, watts or ninths of a degree Celsius so integer Fahrenheit and Celsius limits convert exactly. The editor rounds for display and preserves unchanged limits.
 - `DisabledProviders` under the user key mutes battery, energy, GPU temperature and thermal zones with bits 0 through 3. A missing value leaves existing readers available. Global feature switches still gate the whole category. The source dropdown and popup share pinned IDs. Disabling a reader retains its pin and clears stale data.
+
+## Phase E checks
+
+The shared worker reads [interface counters](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ns-netioapi-mib_if_row2) roughly once a second. It computes differences in 64-bit received and sent bytes over measured time. Automatic selection prefers a pair of complementary /1 routes over a default route, then IPv4 over IPv6, then the lowest [combined route and interface metric](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ns-netioapi-mib_ipforward_row2). A tie uses the lower interface index. A manual selection uses the interface GUID, independent of the friendly name or a reused index.
+
+`NetworkMetrics` stores two visibility bits per display. Missing values allow both directions once the user opts in. The existing six metric bits retain their meaning. Fresh profiles and upgrades keep the network worker off. Changing interfaces, losing the link, a counter rollback, resume or an interval over three seconds requires a new baseline.
+
+- Run `cargo test --locked` for simulated routes, stable selection, startup and shutdown, rate units, idle and reset handling, the private Windows Settings session and fixed slot widths at five scales.
+- On a connected system in automatic mode, run `cargo test --release --locked network::tests -- --ignored --nocapture --test-threads=1` for a live comparison with GetIfEntry2, a simulated resume of the live sampler and a worker shutdown check. The tests generate no network traffic.
+- Run the connected layout check above for both popup views and current taskbar space. The hosted Windows workflow repeats its file and network trace with the feature off and on.
 
 ## Before merging
 

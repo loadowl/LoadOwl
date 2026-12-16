@@ -21,6 +21,7 @@ LoadOwl shows CPU, GPU, memory, power and temperature on the taskbar. Click the 
 - A detail panel with per-thread CPU load, clock speed, memory, process counts, uptime and per-adapter GPU graphs.
 - In-memory graphs for the last 60 samples. For percentage readings, warning and critical colors start at 60% and 85% by default.
 - Per-display metrics, position, spacing and colors. New displays use Midnight Navy. You can also follow Windows or choose Light, Dark or High contrast.
+- Optional fixed-width download and upload speeds with automatic or manual adapter selection.
 - Optional app rankings, process details and read-only Windows service inspection.
 - Fullscreen hiding, optional start at sign-in and English or Vietnamese menus.
 
@@ -34,7 +35,7 @@ Right-click a bar and choose **Settings and activity**. The display you opened i
 
 | Tab | What you can change |
 | --- | --- |
-| [General](docs/settings-general.png) | Enable features, choose English, Vietnamese or the Windows language, and start LoadOwl at sign-in. |
+| [General](docs/settings-general.png) | Enable features, select a network adapter, choose English, Vietnamese or the Windows language, and start LoadOwl at sign-in. |
 | [Displays](docs/settings-displays.png) | Choose which taskbars show the widget. Select a display to change its position, inset, spacing, skin, accent and threshold colors. Check the live preview or reset just that display. |
 | [Metrics](docs/settings-metrics.png) | Pick readings and thresholds for each display. Keep at least one reading visible. |
 | [Sensors](docs/settings-sensors.png) | Choose the power and temperature readings shared by all taskbars, switch units and enable or disable individual Windows providers. |
@@ -50,9 +51,18 @@ Most changes take effect immediately. On **Metrics**, enter both limits with the
 | Processor utility | Off | CPU busy time is the default. Enable processor utility for a speed-adjusted reading on the bar and in the CPU graphs. |
 | Power | On | See battery status and available power meters in watts. Click the bar to identify the source. |
 | Temperature | On | See GPU temperature or a reported thermal zone. Switch from °C to °F in Sensors. |
+| [Network speeds](docs/settings-network.png) | Off | Show download ↓ and upload ↑ for one adapter. Choose Automatic or pin a specific adapter. |
 | App ranking | Off | Rank executable names by CPU, working set, reads, writes or GPU. Select a column to sort. |
 | Process inspection | Off | Search individual processes by name or PID. With app ranking enabled, double-click an app to see its instances. |
 | Service inspection | Off | Find running and stopped services, filter by state and check startup type and shared hosts. Enable process inspection to follow links in both directions. |
+
+### Show network speeds
+
+Open **Settings and activity → General**, enable **Network speeds**, then choose **Automatic** or a specific **Network adapter**. All displays share one reading. Under **Metrics** or the **Show on taskbar** shortcut, choose download and upload separately for each display.
+
+- **Automatic** follows one routed adapter. A VPN and its underlying Wi-Fi or Ethernet connection can carry the same bytes, so LoadOwl never adds them together. Pin an adapter to track a particular connection, including a split-tunnel VPN or a local network without a default route.
+- Rates measure all traffic on that adapter in decimal bytes per second. **0 B/s** means idle. A dash means the adapter is unavailable or the sampler needs a fresh pair of readings. A disconnected manual choice stays selected.
+- Click the bar to see the adapter and both rates even when taskbar space is limited. Turn off **Network speeds** to stop sampling. Hiding individual arrows only changes the display.
 
 ### Read the sensor panel
 

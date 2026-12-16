@@ -9,9 +9,10 @@ pub const PROCESSES: u32 = 8;
 pub const SERVICES: u32 = 16;
 pub const FAHRENHEIT: u32 = 32;
 pub const UTILITY: u32 = 64;
+pub const NETWORK: u32 = 128;
 pub const SENSORS: u32 = POWER | TEMPERATURE;
 pub const INSPECTION: u32 = APPS | PROCESSES | SERVICES;
-const KNOWN: u32 = SENSORS | INSPECTION | FAHRENHEIT | UTILITY;
+const KNOWN: u32 = SENSORS | INSPECTION | FAHRENHEIT | UTILITY | NETWORK;
 
 // Existing native readers stay on across upgrades. These bits only mute
 // individual providers and never turn a disabled feature back on.
@@ -56,11 +57,16 @@ pub fn toggle(flag: u32) -> bool {
 }
 
 #[cfg(test)]
+pub(crate) fn network_for_layout() {
+    FLAGS.set(flags() | NETWORK);
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     #[test]
     fn only_required_sensors_default_on() {
-        assert_eq!(SENSORS & INSPECTION, 0);
+        assert_eq!(SENSORS & (INSPECTION | NETWORK), 0);
         assert_eq!(SENSORS, POWER | TEMPERATURE);
     }
 }
