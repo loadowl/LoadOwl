@@ -8,9 +8,10 @@ pub const APPS: u32 = 4;
 pub const PROCESSES: u32 = 8;
 pub const SERVICES: u32 = 16;
 pub const FAHRENHEIT: u32 = 32;
+pub const UTILITY: u32 = 64;
 pub const SENSORS: u32 = POWER | TEMPERATURE;
 pub const INSPECTION: u32 = APPS | PROCESSES | SERVICES;
-const KNOWN: u32 = SENSORS | INSPECTION | FAHRENHEIT;
+const KNOWN: u32 = SENSORS | INSPECTION | FAHRENHEIT | UTILITY;
 
 thread_local! {
     static FLAGS: Cell<u32> = Cell::new(load());

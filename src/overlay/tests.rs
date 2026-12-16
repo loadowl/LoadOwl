@@ -177,6 +177,11 @@ unsafe fn exercise_session() {
     assert_eq!(bars[0].tray, primary);
     let bar = bars[0].hwnd;
     assert!(!IsWindowVisible(panel).as_bool());
+    if std::env::var_os("LOADOWL_MEASURE_IDLE").is_some() {
+        measure_idle();
+        // Timing assertions below examine history length before it reaches capacity.
+        MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().cpu_hist.clear());
+    }
 
     let mut mi = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
@@ -424,6 +429,12 @@ unsafe fn exercise_session() {
     assert!(IsWindowVisible(panel).as_bool());
     SendMessageW(panel, WM_KEYDOWN, Some(WPARAM(27)), None);
     assert!(!IsWindowVisible(panel).as_bool());
+    let original = bars::find(bar).unwrap().profile;
+    for skin in [1, 2, 3] {
+        bars::set_profile(bar, Profile { skin, ..original });
+        crate::popup::exercise_sensors(bar);
+    }
+    bars::set_profile(bar, original);
     // Exercise the native popup menu's mnemonic on this test desktop only.
     i18n::set_choice(Choice::En);
     popup::detach(bar);
@@ -592,11 +603,11 @@ fn connected_taskbars() {
         assert!(ticks.len() >= 2);
         let samples = crate::with_monitor(|m| m.cpu_hist.len()).unwrap();
         println!(
-            "{} timer ticks, {} samples after initialization",
+            "{} timer ticks, {} samples since resume",
             ticks.len(),
-            samples - 1
+            samples
         );
-        assert_eq!(samples, ticks.len() + 1);
+        assert_eq!(samples, ticks.len());
         assert_eq!(bars::current().len(), trays.len());
         for tray in trays {
             let bar = bars::current()
@@ -613,7 +624,9 @@ fn connected_taskbars() {
             GetWindowRect(bar.hwnd, &mut rect).unwrap();
             println!(
                 "{} DPI, visible={visible}, fullscreen={}, fits={}, bounds={rect:?}",
-                GetDpiForWindow(tray), fullscreen::active(tray), target_rect(tray, bar.profile).is_some()
+                GetDpiForWindow(tray),
+                fullscreen::active(tray),
+                target_rect(tray, bar.profile).is_some()
             );
             if fullscreen::active(tray) {
                 assert!(!visible);
@@ -697,5 +710,86 @@ fn placement_and_fullscreen_follow_the_selected_screen() {
         let left = placement(tray, external, scale, width, true, false, right).unwrap();
         assert!(slot.inset(left, true, 0).is_none());
         assert!(slot.inset(x, false, 0).is_some());
+    }
+}
+
+/// Optional on the disposable desktop. Measure the release test host before
+/// opening Settings or activity so the result includes only default collectors.
+unsafe fn measure_idle() {
+    use windows::Win32::System::{
+        ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX},
+        Threading::{GetActiveProcessorCount, GetCurrentProcess, GetProcessTimes},
+    };
+    let process = GetCurrentProcess();
+    let cpu = || {
+        let [mut created, mut ended, mut kernel, mut user] = [FILETIME::default(); 4];
+        GetProcessTimes(process, &mut created, &mut ended, &mut kernel, &mut user).unwrap();
+        let ticks = |t: FILETIME| ((t.dwHighDateTime as u64) << 32) | t.dwLowDateTime as u64;
+        ticks(kernel) + ticks(user)
+    };
+    let mut msg = MSG::default();
+    let mut tick = || loop {
+        assert!(GetMessageW(&mut msg, None, 0, 0).as_bool());
+        DispatchMessageW(&msg);
+        if msg.message == WM_TIMER && msg.wParam.0 == popup::TIMER_TICK {
+            return;
+        }
+    };
+    for _ in 0..5 {
+        tick();
+    }
+    let start = Instant::now();
+    let base = cpu();
+    let mut peak = 0;
+    for _ in 0..60 {
+        tick();
+        let mut mem = PROCESS_MEMORY_COUNTERS_EX::default();
+        assert!(K32GetProcessMemoryInfo(
+            process,
+            (&mut mem as *mut PROCESS_MEMORY_COUNTERS_EX).cast(),
+            size_of_val(&mem) as u32
+        )
+        .as_bool());
+        peak = peak.max(mem.PrivateUsage);
+    }
+    let elapsed = start.elapsed().as_secs_f64();
+    let load =
+        (cpu() - base) as f64 / (elapsed * 100_000. * GetActiveProcessorCount(u16::MAX) as f64);
+    println!(
+        "Private desktop, {elapsed:.1} s, {load:.4}% CPU, {:.2} MiB peak private",
+        peak as f64 / 1048576.
+    );
+}
+
+#[test]
+#[ignore = "read-only layout check on the connected monitors"]
+fn connected_layouts() {
+    use windows::Win32::UI::HiDpi::{
+        SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    };
+    unsafe {
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let displays = displays::inventory();
+        assert!(!displays.is_empty());
+        for display in displays {
+            let Some(tray) = display.tray else { continue };
+            let dpi = GetDpiForWindow(tray);
+            let scale = dpi as f32 / 96.;
+            let mut info = MONITORINFO {
+                cbSize: size_of::<MONITORINFO>() as u32,
+                ..Default::default()
+            };
+            assert!(GetMonitorInfoW(display.monitor, &mut info).as_bool());
+            let work = info.rcWork;
+            let mut monitor = Monitor::new();
+            monitor.tick();
+            monitor.sensors.fixture();
+            let (width, summary, expanded) = popup::measure_sensors(&monitor, scale);
+            println!("{dpi} DPI, work area {}×{}, summary {width}×{summary}, expanded {width}×{expanded}",work.right-work.left,work.bottom-work.top);
+            assert!(width > 0 && summary > 0 && expanded > 0);
+            assert!(
+                width <= work.right - work.left && summary.max(expanded) <= work.bottom - work.top
+            );
+        }
     }
 }

@@ -1,0 +1,460 @@
+//! The expanded list replaces the entire panel, so long inventories do not
+//! shrink the graphs or overflow a short laptop display.
+use super::*;
+use crate::{
+    features::{enabled, POWER, SENSORS, TEMPERATURE},
+    sensors::{Pin, Row},
+};
+use std::cell::RefCell;
+use windows::Win32::UI::Input::KeyboardAndMouse::*;
+
+const PAGE: usize = 10;
+#[derive(Default)]
+struct Panel {
+    open: bool,
+    selected: usize,
+    choices: Vec<Pin>,
+    targets: Vec<(RECT, Action)>,
+    failed: bool,
+}
+#[derive(Clone, Copy)]
+enum Action {
+    Toggle,
+    Choose(usize),
+    Prev,
+    Next,
+}
+thread_local! {static PANEL:RefCell<Panel>=RefCell::new(Panel::default());}
+
+pub(super) fn reset() {
+    PANEL.replace(Panel::default());
+}
+pub(super) fn expanded() -> bool {
+    PANEL.with_borrow(|p| p.open) && enabled(SENSORS)
+}
+
+fn target(d: &Doc, x: i32, y: i32, w: i32, h: i32, action: Action) {
+    if d.c.h > 1 {
+        PANEL.with_borrow_mut(|p| {
+            p.targets.push((
+                RECT {
+                    left: x,
+                    top: y,
+                    right: x + w,
+                    bottom: y + h,
+                },
+                action,
+            ))
+        });
+    }
+}
+fn button(d: &Doc, x: i32, w: i32, text: &str, action: Action) {
+    let h = d.p(28.);
+    d.c.fill(x, d.y, w, h, d.colors.panel);
+    d.c.font(&d.title);
+    d.c.text_fit(
+        x + d.p(9.),
+        d.y + d.p(4.),
+        w - d.p(14.),
+        h,
+        text,
+        d.colors.accent,
+    );
+    target(d, x, d.y, w, h, action);
+}
+fn heading(d: &mut Doc, power: bool) {
+    d.y += d.p(5.);
+    d.c.font(&d.body);
+    d.c.text(
+        d.x,
+        d.y,
+        if power {
+            tr!("POWER", "CÔNG SUẤT")
+        } else {
+            tr!("TEMPERATURE", "NHIỆT ĐỘ")
+        },
+        d.colors.accent,
+    );
+    d.y += d.p(20.);
+}
+pub(super) fn summary(d: &mut Doc, m: &Monitor) {
+    let hub = &m.sensors;
+    if d.c.h > 1 {
+        PANEL.with_borrow_mut(|p| p.targets.clear());
+    }
+    let age = hub.age().map_or("—".into(), |v| format!("{v} s"));
+    d.header(tr!("Hardware sensors", "Cảm biến"), &age, d.colors.accent);
+    if enabled(POWER) {
+        d.line(tr!("Battery", "Pin"), hub.battery_text());
+    }
+    for power in [true, false] {
+        if !enabled(if power { POWER } else { TEMPERATURE }) {
+            continue;
+        }
+        heading(d, power);
+        if !power {
+            d.line(tr!("CPU package", "Gói CPU"), "—");
+        }
+        let rows = hub.summary(power);
+        if rows.is_empty() {
+            d.line(tr!("Power meter", "Đồng hồ điện"), "—");
+        }
+        for r in rows {
+            // Reserve a gutter for the selected taskbar source.
+            let indent = if power && matches!(r.label.as_str(), "CPU Power" | "GPU Power") {
+                d.p(22.)
+            } else {
+                d.p(12.)
+            };
+            if r.chosen {
+                let size = d.p(6.).max(2);
+                d.c.fill(d.x, d.y + d.p(6.), size, size, d.colors.accent);
+            }
+            d.x += indent;
+            d.w -= indent;
+            d.line(&r.label, &r.display());
+            d.w += indent;
+            d.x -= indent;
+        }
+    }
+    d.y += d.p(7.);
+    button(
+        d,
+        d.x,
+        d.w,
+        tr!("More sensors   ›", "Thêm cảm biến   ›"),
+        Action::Toggle,
+    );
+    d.c.font(&d.body);
+    d.c.text_right(d.x + d.w - d.p(10.), d.y + d.p(6.), "Enter", d.colors.dim);
+    d.y += d.p(28.);
+}
+
+pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
+    let hub = &m.sensors;
+    d.w = d.c.w - 2 * pad;
+    let mut rows = Vec::new();
+    for power in [true, false] {
+        if !enabled(if power { POWER } else { TEMPERATURE }) {
+            continue;
+        }
+        let items = hub.rows(power);
+        let auto = hub.automatic(power);
+        let current = items.iter().find(|r| r.chosen);
+        rows.push(Row {
+            pin: Pin {
+                power,
+                id: String::new(),
+            },
+            label: if power {
+                tr!("Power · Automatic", "Công suất · Tự động")
+            } else {
+                tr!("Temperature · Automatic", "Nhiệt độ · Tự động")
+            }
+            .into(),
+            source: tr!("Automatic", "Tự động"),
+            age: current.and_then(|r| r.age),
+            value: if auto {
+                current.and_then(|r| r.value)
+            } else {
+                None
+            },
+            status: if auto {
+                tr!("Unavailable", "Không có dữ liệu")
+            } else {
+                "—"
+            },
+            chosen: auto,
+        });
+        rows.extend(items.into_iter().map(|mut r| {
+            // Only the selected preference gets a check. In automatic mode,
+            // keep the live source identifiable without implying a second pin.
+            if auto && r.chosen {
+                r.chosen = false;
+                r.label = format!("{}  •", r.label);
+            }
+            r
+        }));
+    }
+    let (selected, failed) = PANEL.with_borrow_mut(|p| {
+        if d.c.h > 1 {
+            p.targets.clear();
+            let previous = p.choices.get(p.selected);
+            p.selected = previous
+                .and_then(|pin| rows.iter().position(|r| &r.pin == pin))
+                .unwrap_or(0);
+            p.choices = rows.iter().map(|r| r.pin.clone()).collect();
+        }
+        (p.selected, p.failed)
+    });
+    let start = selected / PAGE * PAGE;
+    let pages = rows.len().div_ceil(PAGE);
+    d.header(
+        tr!("Hardware sensors", "Cảm biến"),
+        &format!("{} / {pages}", start / PAGE + 1),
+        d.colors.accent,
+    );
+    d.line(
+        if failed {
+            tr!(
+                "Windows could not save this choice.",
+                "Windows không thể lưu tùy chọn này."
+            )
+        } else {
+            tr!(
+                "Choose a taskbar source with a click or ↑ ↓ and Enter.",
+                "Chọn nguồn trên thanh tác vụ bằng chuột hoặc ↑ ↓ và Enter."
+            )
+        },
+        "",
+    );
+    d.y += d.p(10.);
+    let x = d.x;
+    let source = x + d.p(300.);
+    let age = x + d.p(456.);
+    let right = x + d.w - d.p(9.);
+    d.c.font(&d.title);
+    for (pos, label) in [
+        (x + d.p(9.), tr!("Sensor", "Cảm biến")),
+        (source, tr!("Source", "Nguồn")),
+        (age, tr!("Age", "Tuổi")),
+    ] {
+        d.c.text(pos, d.y, label, d.colors.text);
+    }
+    d.c.text_right(right, d.y, tr!("Reading", "Giá trị"), d.colors.text);
+    d.y += d.p(23.);
+    let row_h = d.p(32.);
+    for (i, row) in rows.iter().enumerate().skip(start).take(PAGE) {
+        let y = d.y + d.p(7.);
+        if i == selected {
+            d.c.fill(x, d.y, d.w, row_h, d.colors.panel);
+            d.c.fill(x, d.y, d.p(3.).max(1), row_h, d.colors.accent);
+        }
+        target(d, x, d.y, d.w, row_h, Action::Choose(i));
+        d.c.font(&d.body);
+        if row.chosen {
+            d.c.text(x + d.p(8.), y, "✓", d.colors.accent);
+        }
+        d.c.text_fit(x + d.p(28.), y, d.p(264.), row_h, &row.label, d.colors.text);
+        d.c.text_fit(source, y, d.p(145.), row_h, row.source, d.colors.dim);
+        let elapsed = row.age.map_or("—".into(), |s| format!("{s} s"));
+        d.c.text_fit(age, y, d.p(57.), row_h, &elapsed, d.colors.dim);
+        if row.value.is_some() {
+            d.c.text_right(right, y, &row.display(), d.colors.text);
+        } else {
+            d.c.text_right(right, y, row.status, d.colors.dim);
+        }
+        d.y += row_h;
+    }
+    d.y += row_h * (PAGE - rows.len().saturating_sub(start).min(PAGE)) as i32 + d.p(10.);
+    button(
+        d,
+        x,
+        d.p(178.),
+        tr!("‹  Back    Esc", "‹  Quay lại    Esc"),
+        Action::Toggle,
+    );
+    if start > 0 {
+        button(
+            d,
+            x + d.p(338.),
+            d.p(142.),
+            tr!("‹  Previous", "‹  Trang trước"),
+            Action::Prev,
+        );
+    }
+    if start + PAGE < rows.len() {
+        button(
+            d,
+            x + d.p(490.),
+            d.p(142.),
+            tr!("Next  ›", "Tiếp  ›"),
+            Action::Next,
+        );
+    }
+    d.y + d.p(28.) + pad
+}
+fn move_by(n: isize) {
+    PANEL.with_borrow_mut(|p| {
+        p.selected = p
+            .selected
+            .saturating_add_signed(n)
+            .min(p.choices.len().saturating_sub(1));
+        p.failed = false;
+    });
+    refresh();
+}
+fn act(action: Action) {
+    match action {
+        Action::Toggle => {
+            let open = !expanded();
+            reset();
+            PANEL.with_borrow_mut(|p| p.open = open);
+        }
+        Action::Choose(i) => {
+            let Some(pin) = PANEL.with_borrow(|p| p.choices.get(i).cloned()) else {
+                return;
+            };
+            let ok =
+                crate::MONITOR.with_borrow_mut(|m| m.as_mut().is_some_and(|m| m.sensors.pin(pin)));
+            PANEL.with_borrow_mut(|p| {
+                p.selected = i;
+                p.failed = !ok;
+            });
+        }
+        Action::Prev => return move_by(-(PAGE as isize)),
+        Action::Next => return move_by(PAGE as isize),
+    }
+    refresh();
+}
+pub(super) fn click(lp: LPARAM) {
+    if !enabled(SENSORS) {
+        return;
+    }
+    let x = lp.0 as i16 as i32;
+    let y = (lp.0 >> 16) as i16 as i32;
+    let a = PANEL.with_borrow(|p| {
+        p.targets
+            .iter()
+            .find(|(r, _)| x >= r.left && x < r.right && y >= r.top && y < r.bottom)
+            .map(|t| t.1)
+    });
+    if let Some(a) = a {
+        act(a);
+    }
+}
+pub(super) fn wheel(wp: WPARAM) {
+    move_by(if (wp.0 >> 16) as i16 > 0 { -3 } else { 3 });
+}
+pub(super) fn keyboard(wp: WPARAM, lp: LPARAM) -> bool {
+    if !enabled(SENSORS) {
+        return false;
+    }
+    let key = VIRTUAL_KEY(wp.0 as u16);
+    match key {
+        VK_RETURN | VK_SPACE => {
+            if lp.0 & (1 << 30) == 0 {
+                if expanded() {
+                    act(Action::Choose(PANEL.with_borrow(|p| p.selected)));
+                } else {
+                    act(Action::Toggle);
+                }
+            }
+        }
+        _ if !expanded() => return false,
+        VK_ESCAPE | VK_BACK => act(Action::Toggle),
+        VK_UP => move_by(-1),
+        VK_DOWN => move_by(1),
+        VK_TAB => move_by(if unsafe { GetKeyState(VK_SHIFT.0 as i32) } < 0 {
+            -1
+        } else {
+            1
+        }),
+        VK_PRIOR => act(Action::Prev),
+        VK_NEXT => act(Action::Next),
+        VK_HOME => move_by(isize::MIN),
+        VK_END => move_by(isize::MAX),
+        _ => return false,
+    }
+    true
+}
+
+#[cfg(test)]
+pub(crate) unsafe fn exercise_sensors(bar: HWND) {
+    use crate::MONITOR;
+    let panel = POPUP.get();
+    let paint = || {
+        let _ = UpdateWindow(panel);
+    };
+    let key = |k: VIRTUAL_KEY| {
+        SendMessageW(panel, WM_KEYDOWN, Some(WPARAM(k.0 as usize)), None);
+        paint();
+    };
+    let click = |i: usize| {
+        let r = PANEL.with_borrow(|p| p.targets[i].0);
+        let pt = ((r.left + r.right) / 2) | (((r.top + r.bottom) / 2) << 16);
+        SendMessageW(panel, WM_LBUTTONUP, None, Some(LPARAM(pt as isize)));
+        paint();
+    };
+    MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().sensors.fixture());
+    detach(bar);
+    toggle(bar);
+    paint();
+    assert_eq!(PANEL.with_borrow(|p| p.targets.len()), 1);
+    let verify_size = || {
+        with_monitor(|m| {
+            for scale in [1., 1.25, 1.5, 2., 2.25] {
+                let w = width(scale);
+                let h = draw(&Canvas::new(w, 1), scale, m);
+                assert!(h > 0 && h < px(700., scale));
+                let canvas = Canvas::new(w, h);
+                assert_eq!(draw(&canvas, scale, m), h);
+                PANEL.with_borrow(|p| {
+                    for (r, _) in &p.targets {
+                        assert!(r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h);
+                    }
+                });
+            }
+        })
+        .unwrap()
+    };
+    verify_size();
+    refresh();
+    paint();
+    click(0);
+    assert!(expanded());
+    assert!(PANEL.with_borrow(|p| p.choices.len() > 20));
+    verify_size();
+    refresh();
+    paint();
+    key(VK_END);
+    assert!(PANEL.with_borrow(|p| p.selected >= 20));
+    key(VK_RETURN);
+    assert_eq!(with_monitor(|m| m.sensors.automatic(false)), Some(false));
+    // The final group contains automatic temperature, GPU and two ACPI zones.
+    for _ in 0..3 {
+        key(VK_UP);
+    }
+    key(VK_RETURN);
+    assert_eq!(with_monitor(|m| m.sensors.automatic(false)), Some(true));
+    key(VK_HOME);
+    key(VK_DOWN);
+    key(VK_DOWN);
+    key(VK_RETURN);
+    assert_eq!(with_monitor(|m| m.sensors.automatic(true)), Some(false));
+    assert!(!crate::sensors::Hub::default().automatic(true));
+    MONITOR.with_borrow_mut(|m| {
+        let hub = &mut m.as_mut().unwrap().sensors;
+        hub.reset();
+        assert_eq!(hub.short(true), "–");
+        assert!(hub
+            .summary(true)
+            .iter()
+            .any(|r| r.chosen && r.label == "APU Power" && r.value.is_none()));
+        hub.fixture();
+    });
+    key(VK_ESCAPE);
+    assert!(!expanded());
+    assert!(IsWindowVisible(panel).as_bool());
+    key(VK_RETURN);
+    assert!(expanded());
+    click(0);
+    assert_eq!(with_monitor(|m| m.sensors.automatic(true)), Some(true));
+    assert!(crate::sensors::Hub::default().automatic(true));
+    key(VK_ESCAPE);
+    key(VK_ESCAPE);
+    assert!(!IsWindowVisible(panel).as_bool());
+    MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().sensors.reset());
+}
+
+#[cfg(test)]
+pub(crate) fn measure_sensors(m: &Monitor, scale: f32) -> (i32, i32, i32) {
+    reset();
+    let w = width(scale);
+    let canvas = Canvas::new(w, 1);
+    let summary = draw(&canvas, scale, m);
+    PANEL.with_borrow_mut(|p| p.open = true);
+    let expanded = draw(&canvas, scale, m);
+    reset();
+    (w, summary, expanded)
+}

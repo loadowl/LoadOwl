@@ -455,7 +455,7 @@ unsafe fn paint(hwnd: HWND) {
 
     let vals = with_monitor(|m| {
         let g = m.snap.main_gpu();
-        [Some(m.snap.cpu), g.map(|g| g.util), g.map(|g| g.vram_pct()), Some(m.snap.ram_pct())]
+        [m.snap.cpu, g.map(|g| g.util), g.map(|g| g.vram_pct()), Some(m.snap.ram_pct())]
     })
     .unwrap_or([None; 4]);
 

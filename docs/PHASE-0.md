@@ -45,7 +45,7 @@ The [comparison script](../scripts/Compare-Counters.ps1) paired 60 one-second Lo
 
 These are system totals. The CPU budget above measures only the LoadOwl process. Task Manager ran at higher integrity with its totals outside the visible area. A direct on-screen comparison remains open.
 
-LoadOwl prefers Processor Utility, which reflects processor performance, and falls back to Processor Time, which measures busy time. A different CPU definition, rounding and refresh boundaries can change the number shown in Task Manager. RAM uses total and available physical memory. GPU shows the busiest engine on the selected adapter.
+The Phase 0 build preferred Processor Utility, which reflects processor performance, and fell back to Processor Time, which measures busy time. Phase B makes busy time the default. A different CPU definition, rounding and refresh boundaries can change the number shown in Task Manager. RAM uses total and available physical memory. GPU shows the busiest engine on the selected adapter.
 
 ## Reproduce
 

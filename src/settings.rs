@@ -32,7 +32,15 @@ const STATE: usize = 403;
 const LIST: usize = 404;
 const STATUS: usize = 405;
 const PAGES: [u32; 4] = [0, APPS, PROCESSES, SERVICES];
-const OPTIONS: [u32; 6] = [POWER, TEMPERATURE, FAHRENHEIT, APPS, PROCESSES, SERVICES];
+const OPTIONS: [u32; 7] = [
+    POWER,
+    TEMPERATURE,
+    FAHRENHEIT,
+    UTILITY,
+    APPS,
+    PROCESSES,
+    SERVICES,
+];
 
 #[derive(Default)]
 struct Session {
@@ -133,6 +141,13 @@ unsafe fn init() -> Result<()> {
             ),
         ),
         (
+            tr!("Processor utility", "Hiệu năng CPU"),
+            tr!(
+                "Use speed-adjusted CPU usage instead of busy time",
+                "Điều chỉnh theo tốc độ CPU thay vì thời gian bận"
+            ),
+        ),
+        (
             tr!("App ranking", "Xếp hạng ứng dụng"),
             tr!(
                 "Group processes by executable name and rank by resource use",
@@ -222,8 +237,8 @@ unsafe fn fonts() {
         Font::new(scale(15), 600),
     ];
     for id in (NAV..NAV + 4)
-        .chain(CHECK..CHECK + 6)
-        .chain(NOTE..NOTE + 6)
+        .chain(CHECK..CHECK + OPTIONS.len())
+        .chain(NOTE..NOTE + OPTIONS.len())
         .chain(TITLE..=STATUS)
     {
         let index = if id == TITLE {
@@ -258,8 +273,8 @@ unsafe fn layout() {
     }
     place(TITLE, scale(24), scale(72), width, scale(36));
     place(INFO, scale(24), scale(111), width, scale(40));
-    for i in 0..6 {
-        let y = scale(157 + i as i32 * 46 + if i >= 3 { 14 } else { 0 });
+    for i in 0..OPTIONS.len() {
+        let y = scale(149 + i as i32 * 41 + if i >= 4 { 14 } else { 0 });
         place(CHECK + i, scale(24), y, scale(207), scale(29));
         place(
             NOTE + i,
@@ -366,7 +381,7 @@ unsafe fn navigate(next: u32, filter: Filter) {
     setup();
     label(TITLE, &title);
     label(INFO, help);
-    for i in 0..6 {
+    for i in 0..OPTIONS.len() {
         show(CHECK + i, !active);
         show(NOTE + i, !active);
     }
@@ -475,7 +490,7 @@ unsafe fn command(h: HWND, id: usize, code: u32) {
     }
     if (NAV..NAV + 4).contains(&id) && code == BN_CLICKED {
         navigate(PAGES[id - NAV], Filter::All);
-    } else if (CHECK..CHECK + 6).contains(&id) && code == BN_CLICKED {
+    } else if (CHECK..CHECK + OPTIONS.len()).contains(&id) && code == BN_CLICKED {
         if !toggle(OPTIONS[id - CHECK]) {
             label(
                 STATUS,
@@ -485,6 +500,11 @@ unsafe fn command(h: HWND, id: usize, code: u32) {
                 ),
             );
         }
+        crate::MONITOR.with_borrow_mut(|m| {
+            if let Some(m) = m {
+                m.apply_preferences();
+            }
+        });
         setup();
         crate::overlay::redraw();
         crate::popup::refresh();
@@ -664,10 +684,15 @@ pub unsafe fn exercise() {
         let saved = flags();
         click(CHECK + i);
         assert_eq!(load(), saved ^ flag);
-        if i < 3 {
+        if flag == UTILITY {
+            assert_eq!(crate::with_monitor(|m| m.snap.utility), Some(true));
+            assert_eq!(crate::with_monitor(|m| m.cpu_hist.len()), Some(0));
+        }
+        if flag & INSPECTION == 0 {
             click(CHECK + i);
         }
     }
+    assert_eq!(crate::with_monitor(|m| m.snap.utility), Some(false));
     click(NAV + 1);
     assert_eq!(page(), APPS);
     assert!(IsWindowVisible(control(LIST)).as_bool());
@@ -711,20 +736,20 @@ pub unsafe fn exercise() {
         && s.data.processes.is_empty()
         && s.data.services.is_empty()
         && s.rows.is_empty()));
-    for i in 3..6 {
+    for i in 4..7 {
         click(CHECK + i);
     }
     assert_eq!(load(), SENSORS);
-    click(CHECK + 5);
+    click(CHECK + 6);
     click(NAV + 3);
     assert!(SESSION.with_borrow(|s| s.worker.as_ref().unwrap().flags == SERVICES));
     DestroyWindow(WINDOW.get()).unwrap();
     assert!(SESSION.with_borrow(|s| s.worker.is_none()));
     open();
     assert_eq!(load(), SENSORS | SERVICES);
-    assert_eq!(send(CHECK + 5, BM_GETCHECK, 0, 0), 1);
-    click(CHECK + 5);
-    click(CHECK + 3);
+    assert_eq!(send(CHECK + 6, BM_GETCHECK, 0, 0), 1);
+    click(CHECK + 6);
+    click(CHECK + 4);
     click(NAV + 1);
     let sample = SESSION
         .with_borrow(|s| {
@@ -737,7 +762,7 @@ pub unsafe fn exercise() {
         .unwrap();
     assert!(!sample.processes.is_empty() && sample.services.is_empty());
     click(NAV);
-    click(CHECK + 3);
+    click(CHECK + 4);
     assert_eq!(load(), SENSORS);
     DestroyWindow(WINDOW.get()).unwrap();
     assert!(WINDOW.get().is_invalid());

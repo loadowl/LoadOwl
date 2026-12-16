@@ -69,7 +69,17 @@ cargo test --locked --release -- --exact sensors::tests::local_readings --ignore
 
 The service test checks exact name equality against Windows PowerShell. If a service is installed or removed during the two snapshots, repeat under stable conditions. Hardware counters vary by driver. See [Phase 2](PHASE-2.md) for measurement boundaries.
 
-`Features` under the existing LoadOwl user key is a DWORD. Bits 0 and 1 enable power and temperature, 2 through 4 enable apps, processes and services, and 5 selects Fahrenheit. A missing value defaults to 3. Add future features as opt-in bits, expose them in Settings and test that fresh profiles and upgrades leave their collectors idle.
+`Features` under the existing LoadOwl user key is a DWORD. Bits 0 and 1 enable power and temperature, 2 through 4 enable apps, processes and services, 5 selects Fahrenheit and 6 selects processor utility. A clear bit 6 uses CPU busy time. A missing value defaults to 3. Add future features as opt-in bits, expose them in Settings and test that fresh profiles and upgrades leave their collectors idle.
+
+## Phase B checks
+
+The Windows PDH processor-time counters provide total and per-core busy percentages from successive samples. Switching the CPU mode clears its graph. After resume the next sample establishes a fresh baseline. Missing CPU intervals leave a graph gap. Run `./scripts/Compare-Counters.ps1` for paired Windows observations of busy time, processor utility and RAM.
+
+The sensor workers share results across displays and sample independently. Each provider allows one pending read. Slow reads over two seconds are discarded. A stalled worker cannot queue more calls, even across resets. Missing, expired or divergent power samples reset APU and socket matching. The original sensors remain available in the expanded popup. Selection preferences use `PowerSource` and `TemperatureSource` under the LoadOwl user key.
+
+Run `cargo test --locked -- --exact overlay::tests::connected_layouts --ignored --nocapture` to measure the popup on current displays while a regular LoadOwl instance is running. The test reads the current work areas and renders into memory.
+
+For a short local performance check, set `LOADOWL_MEASURE_IDLE=1` and `LOADOWL_MEASURE_UI=1` before running the release test `overlay::tests::isolated_windows_session` with `--nocapture`. The idle result covers the test host with a hidden stand-in tray on a private desktop, including the default collectors. It does not replace the longer interactive baseline.
 
 ## Before merging
 

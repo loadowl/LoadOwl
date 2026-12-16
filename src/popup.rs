@@ -1,6 +1,9 @@
 //! Detail panel shown when the bar is clicked. Two columns: CPU, RAM and system on the left; GPUs on the right.
 //! Closes on focus loss or Esc.
 
+mod sensors;
+#[cfg(test)]
+pub(crate) use sensors::{exercise_sensors, measure_sensors};
 use std::cell::Cell;
 
 use windows::core::{w, Result, PCWSTR};
@@ -9,7 +12,7 @@ use windows::Win32::Graphics::Dwm::DWMWCP_ROUND;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
+
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::gdi::{blend, px, round_corners, Canvas, Font};
@@ -86,6 +89,7 @@ pub fn toggle(bar: HWND) {
                 return;
             }
         }
+        sensors::reset();
         ANCHOR.set(bar);
         place(p);
         let _ = InvalidateRect(Some(p), None, false);
@@ -116,6 +120,7 @@ pub fn refresh() {
 }
 
 unsafe fn hide(p: HWND) {
+    sensors::reset();
     let _ = ShowWindow(p, SW_HIDE);
     HIDDEN_AT.set(GetTickCount64());
 }
@@ -132,7 +137,10 @@ fn width(s: f32) -> i32 {
 unsafe fn place(p: HWND) {
     let mut a = RECT::default();
     let _ = GetWindowRect(ANCHOR.get(), &mut a);
-    let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let mut mi = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
     let _ = GetMonitorInfoW(MonitorFromRect(&a, MONITOR_DEFAULTTONEAREST), &mut mi);
     let work = mi.rcWork;
     let mut s = scale();
@@ -153,7 +161,11 @@ unsafe fn place(p: HWND) {
     DRAW_SCALE.set(s);
     let w = width(s);
     let mon = mi.rcMonitor;
-    let x = if a.left - mon.left < mon.right - a.right { a.left } else { a.right - w };
+    let x = if a.left - mon.left < mon.right - a.right {
+        a.left
+    } else {
+        a.right - w
+    };
     let x = x.min(work.right - w - gap).max(work.left + gap);
     let y = (a.top.min(work.bottom) - h - gap).max(work.top + gap);
     let _ = SetWindowPos(p, Some(HWND_TOPMOST), x, y, w, h, SWP_NOACTIVATE);
@@ -179,18 +191,40 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
     let col_w = px(COL_W, s);
     let mut d = Doc::new(c, s, pad, col_w, colors);
 
+    if sensors::expanded() {
+        return sensors::details(&mut d, m, pad);
+    }
     // Left column
-    d.header("CPU", &status(snap.cpu), colors.accent);
+    let cpu = if snap.utility {
+        tr!("CPU · Utility", "CPU · Hiệu năng")
+    } else {
+        tr!("CPU · Busy", "CPU · Bận")
+    };
+    d.header(cpu, &snap.cpu.map(status).unwrap_or_else(|| "—".into()), colors.accent);
     d.line(&m.cpu_name, "");
-    let ghz = if snap.cpu_mhz > 0.0 { format!("{:.2} GHz", snap.cpu_mhz / 1000.0) } else { String::new() };
+    let ghz = if snap.cpu_mhz > 0.0 {
+        format!("{:.2} GHz", snap.cpu_mhz / 1000.0)
+    } else {
+        String::new()
+    };
     let n = snap.cores.len();
-    d.line(&tr!(format!("{n} threads"), format!("{n} luồng")), &ghz);
+    if n > 0 {
+        d.line(&tr!(format!("{n} threads"), format!("{n} luồng")), &ghz);
+    } else {
+        d.line("—", &ghz);
+    }
     d.spark(&m.cpu_hist, colors.accent, None);
     d.cores(&snap.cores);
     d.divider();
     d.header("RAM", &status(snap.ram_pct()), colors.ram);
-    d.line(tr!("In use", "Đang dùng"), &format!("{} / {} GB", gb(snap.ram_used), gb(snap.ram_total)));
-    d.line(tr!("Available", "Còn trống"), &format!("{} GB", gb(snap.ram_total.saturating_sub(snap.ram_used))));
+    d.line(
+        tr!("In use", "Đang dùng"),
+        &format!("{} / {} GB", gb(snap.ram_used), gb(snap.ram_total)),
+    );
+    d.line(
+        tr!("Available", "Còn trống"),
+        &format!("{} GB", gb(snap.ram_total.saturating_sub(snap.ram_used))),
+    );
     d.line(
         tr!("Committed", "Bộ nhớ cam kết"),
         &format!("{} / {} GB", gb(snap.commit_used), gb(snap.commit_limit)),
@@ -215,7 +249,11 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
         if i > 0 {
             d.divider();
         }
-        let title = if snap.gpus.len() > 1 { format!("GPU {i}") } else { "GPU".into() };
+        let title = if snap.gpus.len() > 1 {
+            format!("GPU {i}")
+        } else {
+            "GPU".into()
+        };
         d.header(&title, &status(g.util), colors.gpu);
         d.line(&g.name, "");
         for &(k, v) in &g.engines {
@@ -223,22 +261,27 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
         }
         d.line("VRAM", &format!("{} / {} GB", gb(g.vram_used), gb(g.vram_total)));
         d.thin_bar(g.vram_pct(), colors.vram);
-        d.line(tr!("Shared memory", "Bộ nhớ dùng chung"), &format!("{} GB", gb(g.shared_used)));
+        d.line(
+            tr!("Shared memory", "Bộ nhớ dùng chung"),
+            &format!("{} GB", gb(g.shared_used)),
+        );
         d.spark(&m.gpu_hist[i], colors.gpu, Some((&m.vram_hist[i], colors.vram)));
     }
     if crate::features::enabled(crate::features::SENSORS) {
         d.divider();
-        let age = m.sensors.age().map(|s| format!("{s} s")).unwrap_or_default();
-        d.header(tr!("Hardware sensors", "Cảm biến"), &age, colors.accent);
-        for (name, value) in m.sensors.lines() {
-            d.line(&name, &value);
-        }
+        sensors::summary(&mut d, m);
     }
     let right_h = d.y;
 
     let h = left_h.max(right_h) + pad;
     // Column divider
-    c.fill(pad + col_w + px(GUTTER / 2.0, s), pad, px(1.0, s).max(1), h - 2 * pad, colors.divider);
+    c.fill(
+        pad + col_w + px(GUTTER / 2.0, s),
+        pad,
+        px(1.0, s).max(1),
+        h - 2 * pad,
+        colors.divider,
+    );
     h
 }
 
@@ -285,8 +328,13 @@ impl<'a> Doc<'a> {
     /// Dim label on the left, bright value on the right.
     fn line(&mut self, left: &str, right: &str) {
         self.c.font(&self.body);
-        let rw = if right.is_empty() { 0 } else { self.c.measure(right).0 + self.p(8.0) };
-        self.c.text_fit(self.x, self.y, self.w - rw, self.p(18.0), left, self.colors.dim);
+        let rw = if right.is_empty() {
+            0
+        } else {
+            self.c.measure(right).0 + self.p(8.0)
+        };
+        self.c
+            .text_fit(self.x, self.y, self.w - rw, self.p(18.0), left, self.colors.dim);
         if !right.is_empty() {
             self.c.text_right(self.x + self.w, self.y, right, self.colors.text);
         }
@@ -297,13 +345,19 @@ impl<'a> Doc<'a> {
         self.c.font(&self.body);
         self.c.text(self.x, self.y, label, self.colors.dim);
         let (bx, bw, bh) = (self.x + self.p(96.0), self.w - self.p(96.0 + 44.0), self.p(6.0));
-        self.c.bar((bx, self.y + self.p(7.0), bw, bh), v, color, self.colors.track);
+        self.c
+            .bar((bx, self.y + self.p(7.0), bw, bh), v, color, self.colors.track);
         self.c.text_right(self.x + self.w, self.y, &pct(v), self.colors.text);
         self.y += self.p(20.0);
     }
 
     fn thin_bar(&mut self, v: f32, color: COLORREF) {
-        self.c.bar((self.x, self.y + self.p(2.0), self.w, self.p(6.0)), v, color, self.colors.track);
+        self.c.bar(
+            (self.x, self.y + self.p(2.0), self.w, self.p(6.0)),
+            v,
+            color,
+            self.colors.track,
+        );
         self.y += self.p(14.0);
     }
 
@@ -312,7 +366,8 @@ impl<'a> Doc<'a> {
         self.c.fill(self.x, y, self.w, h, self.colors.panel);
         let thick = self.p(1.5);
         let bounds = (self.x, y, self.w, h);
-        self.c.spark(bounds, data, color, Some(blend(color, self.colors.panel, 0.22)), thick);
+        self.c
+            .spark(bounds, data, color, Some(blend(color, self.colors.panel, 0.22)), thick);
         if let Some((d2, c2)) = second {
             self.c.spark(bounds, d2, c2, None, thick);
         }
@@ -342,7 +397,8 @@ impl<'a> Doc<'a> {
 
     fn divider(&mut self) {
         self.y += self.p(10.0);
-        self.c.fill(self.x, self.y, self.w, self.p(1.0).max(1), self.colors.divider);
+        self.c
+            .fill(self.x, self.y, self.w, self.p(1.0).max(1), self.colors.divider);
         self.y += self.p(12.0);
     }
 }
@@ -402,6 +458,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         // Alt+F4 closes the panel, but its window must keep the session timer.
         WM_CLOSE => hide(hwnd),
         WM_DISPLAYCHANGE | WM_DEVICECHANGE | WM_POWERBROADCAST => {
+            if msg == WM_POWERBROADCAST && matches!(wp.0 as u32, PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND) {
+                crate::MONITOR.with(|m| {
+                    if let Ok(mut m) = m.try_borrow_mut() {
+                        if let Some(m) = m.as_mut() {
+                            m.resume();
+                        }
+                    }
+                });
+            }
             overlay::reload_displays();
             return DefWindowProcW(hwnd, msg, wp, lp);
         }
@@ -414,7 +479,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_PAINT => paint(hwnd),
         WM_ERASEBKGND => return LRESULT(1),
         WM_ACTIVATE if (wp.0 & 0xffff) as u32 == WA_INACTIVE => hide(hwnd),
-        WM_KEYDOWN if wp.0 == VK_ESCAPE.0 as usize => hide(hwnd),
+        WM_KEYDOWN if sensors::keyboard(wp, lp) => (),
+        WM_KEYDOWN if wp.0 == 27 => hide(hwnd),
+        WM_LBUTTONUP => sensors::click(lp),
+        WM_MOUSEWHEEL if sensors::expanded() => sensors::wheel(wp),
         _ => return DefWindowProcW(hwnd, msg, wp, lp),
     }
     LRESULT(0)

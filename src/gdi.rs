@@ -1,7 +1,9 @@
 //! Thin drawing layer over GDI: everything is drawn into an in-memory bitmap and BitBlt'd once, so nothing flickers.
 
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWM_WINDOW_CORNER_PREFERENCE};
+use windows::Win32::Graphics::Dwm::{
+    DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWM_WINDOW_CORNER_PREFERENCE,
+};
 use windows::Win32::Graphics::Gdi::*;
 
 use crate::metrics::{Ring, HISTORY_LEN};
@@ -123,10 +125,20 @@ impl Canvas {
 
     /// Single line, truncated with "…" if wider than `w`.
     pub fn text_fit(&self, x: i32, y: i32, w: i32, h: i32, s: &str, color: COLORREF) {
-        let mut r = RECT { left: x, top: y, right: x + w, bottom: y + h };
+        let mut r = RECT {
+            left: x,
+            top: y,
+            right: x + w,
+            bottom: y + h,
+        };
         unsafe {
             SetTextColor(self.dc, color);
-            DrawTextW(self.dc, &mut wide(s), &mut r, DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+            DrawTextW(
+                self.dc,
+                &mut wide(s),
+                &mut r,
+                DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
+            );
         }
     }
 
@@ -136,7 +148,16 @@ impl Canvas {
         }
         unsafe {
             let b = CreateSolidBrush(color);
-            FillRect(self.dc, &RECT { left: x, top: y, right: x + w, bottom: y + h }, b);
+            FillRect(
+                self.dc,
+                &RECT {
+                    left: x,
+                    top: y,
+                    right: x + w,
+                    bottom: y + h,
+                },
+                b,
+            );
             let _ = DeleteObject(b.into());
         }
     }
@@ -149,7 +170,14 @@ impl Canvas {
     }
 
     /// 60-second graph, newest sample at the right edge. `area`: fill below the line.
-    pub fn spark(&self, (x, y, w, h): (i32, i32, i32, i32), data: &Ring, color: COLORREF, area: Option<COLORREF>, thick: i32) {
+    pub fn spark(
+        &self,
+        (x, y, w, h): (i32, i32, i32, i32),
+        data: &Ring,
+        color: COLORREF,
+        area: Option<COLORREF>,
+        thick: i32,
+    ) {
         if data.len() < 2 {
             return;
         }
@@ -163,24 +191,44 @@ impl Canvas {
                 y: y + h - 1 - ((v / 100.0).clamp(0.0, 1.0) * (h - 1) as f32).round() as i32,
             })
             .collect();
-        unsafe {
-            if let Some(fc) = area {
-                let mut poly = pts.clone();
-                poly.push(POINT { x: pts[pts.len() - 1].x, y: y + h });
-                poly.push(POINT { x: pts[0].x, y: y + h });
-                let brush = CreateSolidBrush(fc);
-                let old_b = SelectObject(self.dc, brush.into());
-                let old_p = SelectObject(self.dc, GetStockObject(NULL_PEN));
-                let _ = Polygon(self.dc, &poly);
-                SelectObject(self.dc, old_p);
-                SelectObject(self.dc, old_b);
-                let _ = DeleteObject(brush.into());
+        // Preserve time gaps. Never draw a line to zero for a missing sample.
+        let mut first = 0;
+        while first < data.len() {
+            if !data[first].is_finite() {
+                first += 1;
+                continue;
             }
-            let pen = CreatePen(PS_SOLID, thick.max(1), color);
-            let old = SelectObject(self.dc, pen.into());
-            let _ = Polyline(self.dc, &pts);
-            SelectObject(self.dc, old);
-            let _ = DeleteObject(pen.into());
+            let mut end = first + 1;
+            while end < data.len() && data[end].is_finite() {
+                end += 1;
+            }
+            let pts = &pts[first..end];
+            first = end;
+            if pts.len() < 2 {
+                continue;
+            }
+            unsafe {
+                if let Some(fc) = area {
+                    let mut poly = pts.to_vec();
+                    poly.push(POINT {
+                        x: pts[pts.len() - 1].x,
+                        y: y + h,
+                    });
+                    poly.push(POINT { x: pts[0].x, y: y + h });
+                    let brush = CreateSolidBrush(fc);
+                    let old_b = SelectObject(self.dc, brush.into());
+                    let old_p = SelectObject(self.dc, GetStockObject(NULL_PEN));
+                    let _ = Polygon(self.dc, &poly);
+                    SelectObject(self.dc, old_p);
+                    SelectObject(self.dc, old_b);
+                    let _ = DeleteObject(brush.into());
+                }
+                let pen = CreatePen(PS_SOLID, thick.max(1), color);
+                let old = SelectObject(self.dc, pen.into());
+                let _ = Polyline(self.dc, pts);
+                SelectObject(self.dc, old);
+                let _ = DeleteObject(pen.into());
+            }
         }
     }
 }

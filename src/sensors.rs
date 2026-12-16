@@ -1,10 +1,14 @@
 //! Native read-only sensors. The UI never waits for a driver or a counter provider.
 use crate::{
-    features::{self, FAHRENHEIT, POWER, SENSORS, TEMPERATURE},
+    features::{self, FAHRENHEIT, POWER, TEMPERATURE},
     metrics::Pdh,
 };
+mod view;
+pub use view::{Pin, Row};
+
 use std::{
     sync::mpsc::{self, Receiver, SyncSender},
+    thread::JoinHandle,
     time::{Duration, Instant},
 };
 use windows::{
@@ -14,11 +18,11 @@ use windows::{
 };
 
 #[derive(Default, Debug)]
-pub struct Readings {
+struct Readings {
     pub watts: Vec<(String, f64)>,
     pub temperatures: Vec<(String, f64)>,
     pub battery: String,
-    at: Option<Instant>,
+    raw: [Option<(i64, i64)>; 2],
 }
 
 fn battery_rate(rate: u32) -> Option<f64> {
@@ -114,158 +118,6 @@ fn meter_rank(name: &str) -> usize {
         _ => 6,
     }
 }
-fn worker(flags: u32, id: Option<LUID>, stop: Receiver<()>, output: SyncSender<Readings>) {
-    let mut pdh = Pdh::empty();
-    let watts = if flags & POWER != 0 {
-        pdh.add(w!("\\Energy Meter(*)\\Power"))
-    } else {
-        None
-    };
-    let temp = if flags & TEMPERATURE != 0 {
-        pdh.add(w!(
-            "\\Thermal Zone Information(*)\\High Precision Temperature"
-        ))
-    } else {
-        None
-    };
-    pdh.collect();
-    if stop.recv_timeout(Duration::from_secs(1)) != Err(mpsc::RecvTimeoutError::Timeout) {
-        return;
-    }
-    loop {
-        let mut r = Readings {
-            at: Some(Instant::now()),
-            ..Default::default()
-        };
-        if pdh.collect() {
-            if let Some(c) = watts {
-                pdh.each(c, |name, mw| {
-                    let n = name.to_ascii_lowercase();
-                    if mw.is_finite()
-                        && mw > 0.
-                        && mw < 10_000_000.
-                        && !n.contains("_core")
-                        && !n.starts_with("_total")
-                    {
-                        r.watts.push((name.into(), mw / 1000.));
-                    }
-                });
-                r.watts.sort_by_key(|(name, _)| meter_rank(name));
-            }
-            if let Some(c) = temp {
-                pdh.each(c, |name, v| {
-                    if let Some(c) = zone(v) {
-                        r.temperatures.push((format!("ACPI {name}"), c));
-                    }
-                });
-                r.temperatures.sort_by(|a, b| b.1.total_cmp(&a.1));
-            }
-        }
-        if flags & POWER != 0 {
-            battery(&mut r);
-        }
-        if flags & TEMPERATURE != 0 {
-            if let Some(c) = id.and_then(gpu_temperature) {
-                r.temperatures.insert(0, ("GPU · WDDM".into(), c));
-            }
-        }
-        if output.send(r).is_err()
-            || stop.recv_timeout(Duration::from_secs(3)) != Err(mpsc::RecvTimeoutError::Timeout)
-        {
-            break;
-        }
-    }
-}
-
-#[derive(Default)]
-pub struct Hub {
-    config: (u32, Option<LUID>),
-    channel: Option<(SyncSender<()>, Receiver<Readings>)>,
-    data: Readings,
-}
-impl Hub {
-    pub fn tick(&mut self, id: Option<LUID>) {
-        let flags = features::flags() & SENSORS;
-        if self.config != (flags, id) {
-            self.channel = None;
-            self.data = Readings::default();
-            self.config = (flags, id);
-            if flags != 0 {
-                let (cancel, stop) = mpsc::sync_channel(1);
-                let (tx, rx) = mpsc::sync_channel(1);
-                if std::thread::Builder::new()
-                    .name("LoadOwl sensors".into())
-                    .spawn(move || worker(flags, id, stop, tx))
-                    .is_ok()
-                {
-                    self.channel = Some((cancel, rx));
-                }
-            }
-        }
-        if let Some((_, rx)) = &self.channel {
-            while let Ok(r) = rx.try_recv() {
-                self.data = r;
-            }
-        }
-    }
-    pub fn age(&self) -> Option<u64> {
-        self.data.at.map(|at| at.elapsed().as_secs())
-    }
-    pub fn current(&self) -> Option<&Readings> {
-        (self.age()? < 10 && self.config.0 == features::flags() & SENSORS).then_some(&self.data)
-    }
-    pub fn short(&self, power: bool) -> String {
-        let value = self.current().and_then(|r| {
-            if power {
-                r.watts.first()
-            } else {
-                r.temperatures.first()
-            }
-        });
-        match value {
-            None => "–".into(),
-            Some((_, v)) if power => format!("{v:.0}W"),
-            Some((_, v)) => temperature(*v),
-        }
-    }
-    pub fn lines(&self) -> Vec<(String, String)> {
-        let mut lines = Vec::new();
-        let unavailable = tr!("Unavailable", "Không có dữ liệu");
-        let Some(data) = self.current() else {
-            lines.push((
-                if self.age().is_some() {
-                    tr!("Sensor data expired", "Dữ liệu đã cũ")
-                } else {
-                    tr!("Waiting for sensors", "Chờ cảm biến")
-                }
-                .into(),
-                "–".into(),
-            ));
-            return lines;
-        };
-        if features::enabled(POWER) {
-            lines.push((tr!("Battery", "Pin").into(), data.battery.clone()));
-            if data.watts.is_empty() {
-                lines.push((
-                    tr!("Power meter", "Đồng hồ điện").into(),
-                    unavailable.into(),
-                ));
-            }
-            for (name, v) in data.watts.iter().take(4) {
-                lines.push((name.clone(), format!("{v:.1} W")));
-            }
-        }
-        if features::enabled(TEMPERATURE) {
-            if data.temperatures.is_empty() {
-                lines.push((tr!("Temperature", "Nhiệt độ").into(), unavailable.into()));
-            }
-            for (name, v) in data.temperatures.iter().take(4) {
-                lines.push((name.clone(), temperature(*v)));
-            }
-        }
-        lines
-    }
-}
 fn temperature(c: f64) -> String {
     if features::enabled(FAHRENHEIT) {
         format!("{:.0}°F", c * 1.8 + 32.)
@@ -274,6 +126,274 @@ fn temperature(c: f64) -> String {
     }
 }
 
+const POLL: Duration = Duration::from_secs(3);
+const STALE: Duration = Duration::from_secs(10);
+const DEADLINE: Duration = Duration::from_secs(2);
+
+#[derive(Default)]
+struct Agreement {
+    first: Option<f64>,
+    count: u8,
+    changed: bool,
+}
+impl Agreement {
+    fn observe(&mut self, r: &Readings) {
+        let watts = |name: &str| {
+            r.watts
+                .iter()
+                .find(|(n, _)| n.eq_ignore_ascii_case(name))
+                .map(|x| x.1)
+        };
+        let apu = watts("APU Power");
+        if r.raw[0].is_none()
+            || r.raw[0] != r.raw[1]
+            || apu != watts("Socket Power")
+            || !apu.is_some_and(|v| v.is_finite() && v > 0.)
+        {
+            *self = Self::default();
+            return;
+        }
+        if self.first.is_none() {
+            self.first = apu;
+        }
+        self.count = self.count.saturating_add(1);
+        self.changed |= self.first != apu;
+    }
+    fn merged(&self) -> bool {
+        self.changed && self.count >= 5
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Provider {
+    Energy,
+    Battery,
+    Zones,
+    Gpu(LUID),
+}
+
+impl Provider {
+    fn run(self, stop: Receiver<()>, output: SyncSender<(Instant, Readings)>) {
+        let pdh = matches!(self, Self::Energy | Self::Zones).then(Pdh::empty);
+        let counter = pdh.as_ref().and_then(|p| {
+            p.add(if self == Self::Energy {
+                w!("\\Energy Meter(*)\\Power")
+            } else {
+                w!("\\Thermal Zone Information(*)\\High Precision Temperature")
+            })
+        });
+        let mut pdh = pdh;
+        if let Some(p) = &pdh {
+            p.collect();
+            if !matches!(
+                stop.recv_timeout(Duration::from_secs(1)),
+                Err(mpsc::RecvTimeoutError::Timeout)
+            ) {
+                return;
+            }
+        }
+        loop {
+            let at = Instant::now();
+            let mut r = Readings::default();
+            match self {
+                Self::Battery => battery(&mut r),
+                Self::Gpu(id) => {
+                    if let Some(v) = gpu_temperature(id) {
+                        r.temperatures.push(("GPU · WDDM".into(), v));
+                    }
+                }
+                Self::Energy | Self::Zones => {
+                    if let (Some(p), Some(c)) = (&mut pdh, counter) {
+                        if p.collect() {
+                            if self == Self::Energy {
+                                r.raw = p.raw_power_pair(c);
+                                p.each(c, |name, mw| {
+                                    let n = name.to_ascii_lowercase();
+                                    if mw.is_finite()
+                                        && mw > 0.
+                                        && mw < 10_000_000.
+                                        && !n.starts_with("_total")
+                                    {
+                                        r.watts.push((name.into(), mw / 1000.));
+                                    }
+                                });
+                                r.watts
+                                    .sort_by_key(|(n, _)| (meter_rank(n), n.to_ascii_lowercase()));
+                            } else {
+                                p.each(c, |name, v| {
+                                    if let Some(c) = zone(v) {
+                                        r.temperatures.push((name.into(), c));
+                                    }
+                                });
+                                r.temperatures.sort_by(|a, b| a.0.cmp(&b.0));
+                            }
+                        }
+                    }
+                }
+            }
+            // Never accept a late read as a new measurement.
+            if at.elapsed() > DEADLINE {
+                r = Readings::default();
+            }
+            if output.send((at, r)).is_err()
+                || !matches!(
+                    stop.recv_timeout(POLL),
+                    Err(mpsc::RecvTimeoutError::Timeout)
+                )
+            {
+                break;
+            }
+        }
+    }
+}
+
+struct Worker {
+    _cancel: SyncSender<()>,
+    samples: Receiver<(Instant, Readings)>,
+}
+/// Each provider owns one thread while enabled. A stalled native call may not be
+/// cancellable. Retain its handle even after reset to prevent a second reader.
+#[derive(Default)]
+struct Slot {
+    provider: Option<Provider>,
+    worker: Option<Worker>,
+    thread: Option<JoinHandle<()>>,
+    data: Readings,
+    at: Option<Instant>,
+    started: Option<Instant>,
+}
+impl Slot {
+    fn stop(&mut self) {
+        self.worker = None;
+        self.provider = None;
+        self.at = None;
+        self.started = None;
+        self.data = Readings::default();
+    }
+    fn tick(&mut self, next: Option<Provider>) -> bool {
+        if self.provider != next {
+            self.stop();
+        }
+        let Some(provider) = next else { return false };
+        if self.thread.as_ref().is_none_or(|h| h.is_finished()) {
+            let (cancel, stop) = mpsc::sync_channel(1);
+            let (tx, samples) = mpsc::sync_channel(1);
+            self.provider = next;
+            self.started = Some(Instant::now());
+            self.thread = std::thread::Builder::new()
+                .name(format!("LoadOwl {provider:?}"))
+                .spawn(move || provider.run(stop, tx))
+                .ok();
+            self.worker = Some(Worker {
+                _cancel: cancel,
+                samples,
+            });
+        }
+        let mut changed = false;
+        if let Some(worker) = &self.worker {
+            while let Ok((at, data)) = worker.samples.try_recv() {
+                self.at = Some(at);
+                self.data = if at.elapsed() < STALE {
+                    data
+                } else {
+                    Readings::default()
+                };
+                changed = true;
+            }
+        }
+        changed
+    }
+    fn timed_out(&self) -> bool {
+        self.at.map_or_else(
+            || self.started.is_some_and(|t| t.elapsed() >= STALE),
+            |t| t.elapsed() >= POLL + DEADLINE,
+        )
+    }
+    fn fresh(&self) -> bool {
+        self.at.is_some_and(|t| t.elapsed() < STALE) && !self.timed_out()
+    }
+    fn age(&self) -> Option<u64> {
+        self.at.map(|t| t.elapsed().as_secs())
+    }
+}
+
+#[derive(Default)]
+pub struct Hub {
+    energy: Slot,
+    battery: Slot,
+    gpu: Slot,
+    zones: Slot,
+    agreement: Agreement,
+    pins: view::Pins,
+}
+impl Hub {
+    pub fn reset(&mut self) {
+        for slot in [
+            &mut self.energy,
+            &mut self.battery,
+            &mut self.gpu,
+            &mut self.zones,
+        ] {
+            slot.stop();
+        }
+        self.agreement = Agreement::default();
+    }
+    pub fn tick(&mut self, id: Option<LUID>) {
+        let power = features::enabled(POWER);
+        let temp = features::enabled(TEMPERATURE);
+        if self.energy.timed_out() {
+            self.agreement = Agreement::default();
+        }
+        if self.energy.tick(power.then_some(Provider::Energy)) {
+            self.agreement.observe(&self.energy.data);
+        }
+        if !self.energy.fresh() {
+            self.agreement = Agreement::default();
+        }
+        self.battery.tick(power.then_some(Provider::Battery));
+        self.zones.tick(temp.then_some(Provider::Zones));
+        self.gpu.tick(id.filter(|_| temp).map(Provider::Gpu));
+    }
+    pub fn age(&self) -> Option<u64> {
+        [&self.energy, &self.battery, &self.gpu, &self.zones]
+            .into_iter()
+            .filter(|s| s.fresh())
+            .filter_map(Slot::age)
+            .max()
+    }
+}
+
+#[cfg(test)]
+impl Hub {
+    pub(crate) fn fixture(&mut self) {
+        self.reset();
+        let now = Some(Instant::now());
+        self.energy.at = now;
+        self.battery.at = now;
+        self.zones.at = now;
+        self.gpu.at = now;
+        self.battery.data.battery = "80% · AC".into();
+        self.energy.data.watts = vec![
+            ("Apu Power".into(), 47.3),
+            ("Socket Power".into(), 47.3),
+            ("CPU Power".into(), 29.9),
+            ("GPU Power".into(), 4.2),
+        ];
+        for i in 0..16 {
+            self.energy
+                .data
+                .watts
+                .push((format!("RAPL_Package0_Core{i}_CORE"), 1.2));
+        }
+        self.agreement = Agreement {
+            first: Some(42.2),
+            count: 5,
+            changed: true,
+        };
+        self.gpu.data.temperatures.push(("GPU · WDDM".into(), 55.));
+        self.zones.data.temperatures = vec![(r"\_TZ.THRM".into(), 70.), (r"\_TZ.TZ01".into(), 20.)];
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -287,24 +407,124 @@ mod tests {
         assert_eq!(battery_rate(0), None);
         assert_eq!(Hub::default().short(true), "–");
     }
-    #[test]
-    #[ignore = "live hardware"]
-    fn local_readings() {
-        let mut monitor = crate::Monitor::new();
-        monitor.tick();
-        std::thread::sleep(Duration::from_millis(2500));
-        monitor.tick();
-        let r = monitor
-            .sensors
-            .current()
-            .expect("sensor worker did not answer");
-        println!(
-            "{} energy and {} temperature readings",
-            r.watts.len(),
-            r.temperatures.len()
-        );
-        for (name, value) in monitor.sensors.lines() {
-            println!("{name} {value}");
+
+    fn sample(value: f64) -> Readings {
+        Readings {
+            watts: vec![
+                ("Apu Power".into(), value),
+                ("Socket Power".into(), value),
+                ("CPU Power".into(), value / 2.),
+            ],
+            raw: [Some((1234, 100)); 2],
+            ..Default::default()
         }
+    }
+    #[test]
+    fn consolidation_needs_five_changing_matches_and_restores_on_divergence() {
+        let mut a = Agreement::default();
+        let mut h = Hub::default();
+        for _ in 0..8 {
+            a.observe(&sample(15.));
+        }
+        assert!(!a.merged(), "constant readings are insufficient");
+        a.observe(&Readings::default());
+        for v in 1..=4 {
+            a.observe(&sample(v as f64));
+            assert!(!a.merged());
+        }
+        a.observe(&sample(5.));
+        assert!(a.merged());
+        h.pins = view::Pins::automatic();
+        h.agreement = a;
+        h.energy.at = Some(Instant::now());
+        h.energy.data = sample(5.);
+        assert_eq!(
+            h.rows(true)
+                .iter()
+                .filter(|r| meter_rank(&r.label) < 2)
+                .count(),
+            2
+        );
+        assert_eq!(
+            h.summary(true)
+                .iter()
+                .filter(|r| meter_rank(&r.label) < 2)
+                .count(),
+            1
+        );
+        h.energy.data.watts[1].1 += 0.0001;
+        h.agreement.observe(&h.energy.data);
+        assert!(!h.agreement.merged());
+        assert_eq!(
+            h.summary(true)
+                .iter()
+                .filter(|r| meter_rank(&r.label) < 2)
+                .count(),
+            2
+        );
+        let mut mismatched = sample(15.);
+        mismatched.raw[1] = Some((1234, 101));
+        h.agreement.observe(&mismatched);
+        assert_eq!(h.agreement.count, 0);
+        mismatched.raw = [None, None];
+        h.agreement.observe(&mismatched);
+        assert_eq!(h.agreement.count, 0);
+        for v in 1..=5 {
+            h.agreement.observe(&sample(v as f64));
+        }
+        h.reset();
+        assert!(!h.agreement.merged());
+    }
+    #[test]
+    fn a_stall_does_not_block_other_sources_or_duplicate_workers() {
+        let mut h = Hub::default();
+        let (tx, rx) = mpsc::channel::<()>();
+        h.energy.provider = Some(Provider::Energy);
+        h.energy.thread = Some(std::thread::spawn(move || {
+            let _ = rx.recv();
+        }));
+        let thread = h.energy.thread.as_ref().unwrap().thread().id();
+        h.energy.data = sample(6.);
+        h.energy.at = Some(Instant::now() - STALE);
+        h.zones.at = Some(Instant::now());
+        h.zones.data.temperatures.push(("THRM".into(), 57.));
+        assert!(h.rows(true).iter().all(|r| r.value.is_none()));
+        assert!(h.rows(false).iter().any(|r| r.value == Some(57.)));
+        h.energy.stop();
+        h.energy.tick(Some(Provider::Energy));
+        assert_eq!(h.energy.thread.as_ref().unwrap().thread().id(), thread);
+        drop(tx);
+        h.energy.thread.take().unwrap().join().unwrap();
+    }
+
+    #[test]
+    #[ignore = "read local Windows hardware through at least five intervals"]
+    fn local_readings() {
+        let mut m = crate::Monitor::new();
+        let start = Instant::now();
+        m.tick();
+        let mut previous = None;
+        for second in 1..=18 {
+            std::thread::sleep(Duration::from_secs(second).saturating_sub(start.elapsed()));
+            m.tick();
+            let hub = &m.sensors;
+            if hub.energy.at != previous {
+                previous = hub.energy.at;
+                let a = &hub.energy.data;
+                println!("{second}s  raw present {}  equal {}   APU/Socket {:?}  consecutive {}  merged {}",a.raw[0].is_some(),a.raw[0]==a.raw[1],a.watts.iter().filter(|(name,_)|meter_rank(name)<2).collect::<Vec<_>>(),hub.agreement.count,hub.agreement.merged());
+            }
+        }
+        let hub = &m.sensors;
+        for power in [true, false] {
+            println!(
+                "{} inventory rows, taskbar {}",
+                hub.rows(power).len(),
+                hub.short(power)
+            );
+            for r in hub.summary(power) {
+                println!("{} {} {}", r.label, r.source, r.display());
+            }
+        }
+        assert!(hub.age().is_some());
     }
 }

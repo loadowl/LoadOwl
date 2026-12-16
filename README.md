@@ -1,6 +1,6 @@
 # LoadOwl
 
-**See what your Windows 11 machine is doing without opening Task Manager.**
+**Your PC's vitals, right on the taskbar.**
 
 LoadOwl shows CPU, GPU, memory, power and temperature on the taskbar. Click the numbers to see the last minute of activity. Right-click to choose what stays visible. The app runs locally without an account, telemetry or automatic update checks.
 
@@ -12,7 +12,7 @@ LoadOwl shows CPU, GPU, memory, power and temperature on the taskbar. Click the 
 
 ## What works today
 
-- Show CPU, GPU, VRAM, RAM, power and temperature on the primary taskbar, every taskbar or a selection of displays. All bars share one sampler.
+- Show CPU, GPU, VRAM, RAM, power and temperature on the primary taskbar, every taskbar or a selection of displays. All bars share the same readings.
 - A detail panel with per-thread CPU load, clock speed, memory, process counts, uptime and per-adapter GPU graphs.
 - In-memory graphs for the last 60 samples. Elevated usage starts at 60% and high usage at 85%.
 - Per-display metrics, position, spacing and colors. Follow the Windows taskbar theme or choose light, dark or high contrast.
@@ -29,15 +29,22 @@ Right-click the bar and choose **Settings and activity**. Changes apply across d
 
 | Feature | Default | What you can do |
 | --- | --- | --- |
+| Processor utility | Off | CPU busy time is the default. Enable processor utility for a speed-adjusted reading on the bar and in the CPU graphs. |
 | Power | On | See battery status and available power meters in watts. Click the bar to identify the source. |
 | Temperature | On | See GPU temperature or a reported thermal zone. Switch from °C to °F in Settings. |
 | App ranking | Off | Rank executable names by CPU, working set, reads, writes or GPU. Select a column to sort. |
 | Process inspection | Off | Search individual processes by name or PID. With app ranking enabled, double-click an app to see its instances. |
 | Service inspection | Off | Find running and stopped services, filter by state and check startup type and shared hosts. Enable process inspection to follow links in both directions. |
 
-Power and temperature depend on the hardware and driver. **PWR** prioritizes battery draw when discharging, then a named power meter. **TEMP** prioritizes the main GPU, then the hottest reported thermal zone. Neither reading represents a guaranteed whole-machine measurement. Existing display layouts are preserved. On narrow bars, check the detail panel for sensor values.
+### Read the sensor panel
 
-Activity is live and local. Returning to Settings or closing the window discards the inspection data. Windows can restrict access to some counters. A dash means a value is pending or unavailable. Process read and write rates include non-disk I/O. Physical disk totals appear separately when available. See the [Phase 2 checks and limitations](docs/PHASE-2.md).
+Click the bar to see **Power** and **Temperature**. A small square marks the sources used on the taskbar. In automatic mode, **PWR** prefers battery draw while discharging, then a component meter. **TEMP** uses the main GPU when available, then the hottest reported thermal zone. An unavailable CPU package sensor shows a dash. A thermal zone can cover several devices.
+
+Choose **More sensors** or press **Enter** in the popup to see the original sensor names, sources, sample ages and values. Click a row or use the arrow keys and **Enter** to pin it across all displays. **Page Up** and **Page Down** move between pages. Choose **Automatic** for that category to reset it. **Esc** returns to the summary, then closes the popup. A missing pinned source stays selected and displays a dash.
+
+On hardware that reports identical APU and Socket Power, the summary combines them after five consecutive matches with changing power. Both remain in **More sensors** and separate again on the first difference. Component readings can overlap. Adding them can overstate consumption. Existing display layouts are preserved. On narrow bars, check the detail panel for sensor values.
+
+Activity is live and local. Returning to Settings or closing the window discards the inspection data. Windows can restrict access to some counters. A dash means a value is pending or unavailable. Process read and write rates include non-disk I/O. Physical disk totals appear separately when available. See the [inspection checks](docs/PHASE-2.md) and [sensor verification](docs/BESZEL-REVIEW.md#local-verification-of-checkpoint-b).
 
 ## Performance baseline
 

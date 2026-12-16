@@ -46,7 +46,8 @@ impl GpuStat {
 
 #[derive(Clone, Default)]
 pub struct Snapshot {
-    pub cpu: f32,
+    pub cpu: Option<f32>,
+    pub utility: bool,
     pub cpu_mhz: f32,
     pub cores: Vec<f32>,
     pub ram_used: u64,
@@ -96,6 +97,7 @@ pub struct Monitor {
     pub cpu_name: String,
     pub snap: Snapshot,
     pub cpu_hist: Ring,
+    last_cpu: Option<std::time::Instant>,
     pub ram_hist: Ring,
     pub gpu_hist: Vec<Ring>,
     pub vram_hist: Vec<Ring>,
@@ -112,32 +114,72 @@ impl Monitor {
             cpu_name: cpu_name(),
             snap: Snapshot::default(),
             cpu_hist: Ring::new(),
+            last_cpu: None,
             ram_hist: Ring::new(),
             gpu_hist: vec![Ring::new(); n],
             vram_hist: vec![Ring::new(); n],
         }
     }
 
-    pub fn tick(&mut self) {
-        unsafe { PdhCollectQueryData(self.pdh.query) };
-        let mut s = Snapshot::default();
+    pub fn apply_preferences(&mut self) {
+        let utility = crate::features::enabled(crate::features::UTILITY);
+        if self.snap.utility != utility {
+            self.snap.cpu = None;
+            self.snap.utility = utility;
+            self.snap.cores.clear();
+            self.cpu_hist.clear();
+            self.pdh.set_cpu_mode(utility);
+            self.last_cpu = None;
+        }
+        self.sensors
+            .tick(self.snap.main_gpu.and_then(|i| self.adapters.get(i)).map(|a| a.id));
+    }
 
-        // CPU
-        if let Some(c) = self.pdh.cpu {
-            s.cpu = self.pdh.value(c).unwrap_or(0.0).clamp(0.0, 100.0) as f32;
+    pub fn resume(&mut self) {
+        self.sensors.reset();
+        self.last_cpu = None;
+        self.snap.cpu = None;
+        self.snap.cores.clear();
+        self.cpu_hist.clear();
+    }
+
+    pub fn tick(&mut self) {
+        let utility = crate::features::enabled(crate::features::UTILITY);
+        if self.pdh.utility != utility {
+            self.pdh.set_cpu_mode(utility);
+            self.last_cpu = None;
+            self.cpu_hist.clear();
+        }
+        let now = std::time::Instant::now();
+        let collected = self.pdh.collect();
+        let fresh = self.last_cpu.is_some_and(|t| now.duration_since(t).as_secs() < 10);
+        if !fresh {
+            self.cpu_hist.clear();
+        }
+        self.last_cpu = collected.then_some(now);
+        let mut s = Snapshot {
+            utility,
+            ..Default::default()
+        };
+        // PDH computes busy time from successive Windows idle-time counters.
+        // Only valid intervals contribute. Gaps must not look like idle CPUs.
+        if collected && fresh {
+            s.cpu = self.pdh.cpu.and_then(|c| self.pdh.value(c)).and_then(cpu_percent);
         }
         if let (Some(f), Some(p)) = (self.pdh.freq, self.pdh.perf) {
             if let (Some(f), Some(p)) = (self.pdh.value(f), self.pdh.value(p)) {
                 s.cpu_mhz = (f * p / 100.0) as f32;
             }
         }
-        if let Some(c) = self.pdh.cores {
+        if let Some(c) = self.pdh.cores.filter(|_| collected && fresh) {
             let mut cores: Vec<((u32, u32), f32)> = Vec::new();
             self.pdh.each(c, |name, v| {
                 // instance names look like "0,5" = (group, thread); skip "_Total" and "0,_Total"
                 let Some((g, i)) = name.split_once(',') else { return };
                 if let (Ok(g), Ok(i)) = (g.parse(), i.parse()) {
-                    cores.push(((g, i), v.clamp(0.0, 100.0) as f32));
+                    if let Some(value) = cpu_percent(v) {
+                        cores.push(((g, i), value));
+                    }
                 }
             });
             cores.sort_by_key(|c| c.0);
@@ -219,7 +261,9 @@ impl Monitor {
         for (counter, shared) in [(self.pdh.gpu_dedicated, false), (self.pdh.gpu_shared, true)] {
             let Some(c) = counter else { continue };
             self.pdh.each(c, |name, v| {
-                let Some(ai) = between(name, "luid_", "_phys").and_then(find) else { return };
+                let Some(ai) = between(name, "luid_", "_phys").and_then(find) else {
+                    return;
+                };
                 if shared {
                     gpus[ai].shared_used += v as u64;
                 } else {
@@ -230,15 +274,20 @@ impl Monitor {
         s.main_gpu = (0..gpus.len()).max_by_key(|&i| gpus[i].vram_total);
         s.gpus = gpus;
 
-        push(&mut self.cpu_hist, s.cpu);
+        push(&mut self.cpu_hist, s.cpu.unwrap_or(f32::NAN));
         push(&mut self.ram_hist, s.ram_pct());
         for (i, g) in s.gpus.iter().enumerate() {
             push(&mut self.gpu_hist[i], g.util);
             push(&mut self.vram_hist[i], g.vram_pct());
         }
-        self.sensors.tick(s.main_gpu.and_then(|i| self.adapters.get(i)).map(|a| a.id));
+        self.sensors
+            .tick(s.main_gpu.and_then(|i| self.adapters.get(i)).map(|a| a.id));
         self.snap = s;
     }
+}
+
+fn cpu_percent(v: f64) -> Option<f32> {
+    (v.is_finite() && v >= 0.0).then_some(v.min(100.0) as f32)
 }
 
 fn between<'a>(s: &'a str, start: &str, end: &str) -> Option<&'a str> {
@@ -262,6 +311,7 @@ fn engine_kind(ty: &str) -> Option<usize> {
 pub(crate) struct Pdh {
     query: PDH_HQUERY,
     cpu: Option<PDH_HCOUNTER>,
+    utility: bool,
     cores: Option<PDH_HCOUNTER>,
     freq: Option<PDH_HCOUNTER>,
     perf: Option<PDH_HCOUNTER>,
@@ -282,6 +332,7 @@ impl Pdh {
         Self {
             query,
             cpu: None,
+            utility: false,
             cores: None,
             freq: None,
             perf: None,
@@ -298,16 +349,28 @@ impl Pdh {
     pub fn collect(&self) -> bool {
         unsafe { PdhCollectQueryData(self.query) == 0 }
     }
+    fn set_cpu_mode(&mut self, utility: bool) {
+        for counter in [self.cpu.take(), self.cores.take()].into_iter().flatten() {
+            unsafe { PdhRemoveCounter(counter) };
+        }
+        self.utility = utility;
+        let (total, cores) = if utility {
+            (
+                w!("\\Processor Information(_Total)\\% Processor Utility"),
+                w!("\\Processor Information(*)\\% Processor Utility"),
+            )
+        } else {
+            (
+                w!("\\Processor Information(_Total)\\% Processor Time"),
+                w!("\\Processor Information(*)\\% Processor Time"),
+            )
+        };
+        self.cpu = self.add(total);
+        self.cores = self.add(cores);
+    }
     fn new() -> Self {
         let mut pdh = Self::empty();
-        // Utility reflects processor performance. Task Manager can display busy time
-        // instead. Keep the distinction explicit in the baseline comparison.
-        pdh.cpu = pdh
-            .add(w!("\\Processor Information(_Total)\\% Processor Utility"))
-            .or_else(|| pdh.add(w!("\\Processor Information(_Total)\\% Processor Time")));
-        pdh.cores = pdh
-            .add(w!("\\Processor Information(*)\\% Processor Utility"))
-            .or_else(|| pdh.add(w!("\\Processor Information(*)\\% Processor Time")));
+        pdh.set_cpu_mode(crate::features::enabled(crate::features::UTILITY));
         pdh.freq = pdh.add(w!("\\Processor Information(_Total)\\Processor Frequency"));
         pdh.perf = pdh.add(w!("\\Processor Information(_Total)\\% Processor Performance"));
         pdh.gpu_engine = pdh.add(w!("\\GPU Engine(*)\\Utilization Percentage"));
@@ -325,6 +388,35 @@ impl Pdh {
             return None;
         }
         Some(unsafe { v.Anonymous.doubleValue })
+    }
+
+    // Read the underlying counters from the same collection as the watts.
+    pub fn raw_power_pair(&mut self, c: PDH_HCOUNTER) -> [Option<(i64, i64)>; 2] {
+        let mut pair = [None; 2];
+        let (mut size, mut count) = (0, 0);
+        if unsafe { PdhGetRawCounterArrayW(c, &mut size, &mut count, None) } != PDH_MORE_DATA || size == 0 {
+            return pair;
+        }
+        self.buf.resize((size as usize).div_ceil(8), 0);
+        let ptr = self.buf.as_mut_ptr().cast::<PDH_RAW_COUNTER_ITEM_W>();
+        if unsafe { PdhGetRawCounterArrayW(c, &mut size, &mut count, Some(ptr)) } != 0 {
+            return pair;
+        }
+        for item in unsafe { std::slice::from_raw_parts(ptr, count as usize) } {
+            let raw = item.RawValue;
+            if raw.CStatus > 1 || item.szName.is_null() {
+                continue;
+            }
+            let name = unsafe { item.szName.to_string() }.unwrap_or_default();
+            let value = Some((raw.FirstValue, raw.SecondValue));
+            if name.eq_ignore_ascii_case("apu power") {
+                pair[0] = value;
+            }
+            if name.eq_ignore_ascii_case("socket power") {
+                pair[1] = value;
+            }
+        }
+        pair
     }
 
     /// Call `f(instance name, value)` for each instance of a wildcard counter.
@@ -384,11 +476,18 @@ fn enum_adapters() -> Vec<Adapter> {
         if d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 || d.VendorId == MICROSOFT_VENDOR_ID {
             continue;
         }
-        let luid = format!("0x{:08x}_0x{:08x}", d.AdapterLuid.HighPart as u32, d.AdapterLuid.LowPart);
+        let luid = format!(
+            "0x{:08x}_0x{:08x}",
+            d.AdapterLuid.HighPart as u32, d.AdapterLuid.LowPart
+        );
         if out.iter().any(|x| x.luid == luid) {
             continue;
         }
-        let len = d.Description.iter().position(|&c| c == 0).unwrap_or(d.Description.len());
+        let len = d
+            .Description
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(d.Description.len());
         out.push(Adapter {
             name: String::from_utf16_lossy(&d.Description[..len]).trim().to_string(),
             luid,
@@ -432,20 +531,44 @@ mod tests {
         use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
         let mut monitor = Monitor::new();
-        let mut busy = PDH_HCOUNTER::default();
-        let path = w!("\\Processor Information(_Total)\\% Processor Time");
-        assert_eq!(unsafe { PdhAddEnglishCounterW(monitor.pdh.query, path, 0, &mut busy) }, 0);
+        let utility = monitor
+            .pdh
+            .add(w!("\\Processor Information(_Total)\\% Processor Utility"))
+            .unwrap();
+        let busy = monitor
+            .pdh
+            .add(w!("\\Processor Information(_Total)\\% Processor Time"))
+            .unwrap();
         monitor.tick();
         let clock = Instant::now();
-        println!("unix_ms,loadowl_cpu_pct,busy_time_pct,ram_pct,gpu_pct");
+        println!("unix_ms,utility_pct,busy_time_pct,ram_pct,gpu_pct");
         for second in 1..=60 {
             std::thread::sleep(Duration::from_secs(second).saturating_sub(clock.elapsed()));
             monitor.tick();
             let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
             let s = &monitor.snap;
             let gpu = s.main_gpu().map(|gpu| format!("{:.1}", gpu.util)).unwrap_or_default();
-            println!("{time},{:.1},{:.1},{:.1},{gpu}", s.cpu, monitor.pdh.value(busy).unwrap(), s.ram_pct());
+            let u = monitor.pdh.value(utility).unwrap();
+            let b = monitor.pdh.value(busy).unwrap();
+            assert_eq!(s.cpu, cpu_percent(if s.utility { u } else { b }));
+            println!("{time},{u:.1},{b:.1},{:.1},{gpu}", s.ram_pct());
         }
+    }
+
+    #[test]
+    fn missing_or_invalid_cpu_samples_leave_gaps() {
+        for value in [f64::NAN, f64::INFINITY, -1.] {
+            assert_eq!(cpu_percent(value), None);
+        }
+        assert_eq!(cpu_percent(0.), Some(0.));
+        assert_eq!(cpu_percent(104.), Some(100.));
+        let mut monitor = Monitor::new();
+        monitor.tick();
+        assert!(monitor.snap.cpu.is_none());
+        monitor.resume();
+        monitor.tick();
+        assert!(monitor.snap.cpu.is_none());
+        assert!(monitor.cpu_hist.back().unwrap().is_nan());
     }
 
     #[test]
