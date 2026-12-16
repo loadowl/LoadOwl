@@ -3,7 +3,9 @@ use crate::{
     features::{self, FAHRENHEIT, POWER, TEMPERATURE},
     metrics::Pdh,
 };
+mod thermal;
 mod view;
+pub(crate) use thermal::ThermalRow;
 pub use view::{Pin, Row};
 
 use std::{
@@ -21,6 +23,7 @@ use windows::{
 struct Readings {
     pub watts: Vec<(String, f64)>,
     pub temperatures: Vec<(String, f64)>,
+    gpu_max: Option<f64>,
     pub battery: String,
     raw: [Option<(i64, i64)>; 2],
 }
@@ -90,13 +93,26 @@ fn battery(r: &mut Readings) {
     }
 }
 
-fn gpu_temperature(id: LUID) -> Option<f64> {
+fn gpu_temperature(id: LUID, limit: &std::cell::OnceCell<Option<f64>>) -> Option<f64> {
     unsafe {
         let mut open = D3DKMT_OPENADAPTERFROMLUID {
             AdapterLuid: id,
             ..Default::default()
         };
         D3DKMTOpenAdapterFromLuid(&mut open).ok().ok()?;
+        // WDDM reports static adapter limits in tenths of a degree Celsius.
+        // Query once for this worker's adapter. Zero denotes an unknown limit.
+        limit.get_or_init(|| {
+            let mut caps = D3DKMT_ADAPTER_PERFDATACAPS::default();
+            let mut query = D3DKMT_QUERYADAPTERINFO {
+                hAdapter: open.hAdapter,
+                Type: KMTQAITYPE_ADAPTERPERFDATA_CAPS,
+                pPrivateDriverData: (&mut caps as *mut D3DKMT_ADAPTER_PERFDATACAPS).cast(),
+                PrivateDriverDataSize: size_of::<D3DKMT_ADAPTER_PERFDATACAPS>() as u32,
+            };
+            D3DKMTQueryAdapterInfo(&mut query).ok().ok()?;
+            thermal::gpu_max(caps.TemperatureMax)
+        });
         let mut data = D3DKMT_ADAPTER_PERFDATA::default();
         let mut query = D3DKMT_QUERYADAPTERINFO {
             hAdapter: open.hAdapter,
@@ -136,7 +152,7 @@ fn meter_rank(name: &str) -> usize {
         _ => 6,
     }
 }
-fn temperature(c: f64) -> String {
+pub(crate) fn temperature(c: f64) -> String {
     if features::enabled(FAHRENHEIT) {
         format!("{:.0}°F", c * 1.8 + 32.)
     } else {
@@ -201,6 +217,7 @@ impl Provider {
             })
         });
         let mut pdh = pdh;
+        let gpu_limit = std::cell::OnceCell::new();
         if let Some(p) = &pdh {
             p.collect();
             if !matches!(
@@ -216,9 +233,10 @@ impl Provider {
             match self {
                 Self::Battery => battery(&mut r),
                 Self::Gpu(id) => {
-                    if let Some(v) = gpu_temperature(id) {
+                    if let Some(v) = gpu_temperature(id, &gpu_limit) {
                         r.temperatures.push(("GPU · WDDM".into(), v));
                     }
+                    r.gpu_max = gpu_limit.get().copied().flatten();
                 }
                 Self::Energy | Self::Zones => {
                     if let (Some(p), Some(c)) = (&mut pdh, counter) {
@@ -279,6 +297,7 @@ struct Slot {
     data: Readings,
     at: Option<Instant>,
     started: Option<Instant>,
+    peaks: std::collections::BTreeMap<String, f64>,
 }
 impl Slot {
     fn stop(&mut self) {
@@ -308,16 +327,17 @@ impl Slot {
             });
         }
         let mut changed = false;
-        if let Some(worker) = &self.worker {
-            while let Ok((at, data)) = worker.samples.try_recv() {
-                self.at = Some(at);
-                self.data = if at.elapsed() < STALE {
-                    data
-                } else {
-                    Readings::default()
-                };
-                changed = true;
+        while let Some((at, data)) = self.worker.as_ref().and_then(|w| w.samples.try_recv().ok()) {
+            self.at = Some(at);
+            self.data = if at.elapsed() < STALE {
+                data
+            } else {
+                Readings::default()
+            };
+            if self.fresh() {
+                self.observe_temperatures();
             }
+            changed = true;
         }
         changed
     }
@@ -330,6 +350,7 @@ impl Slot {
     fn fresh(&self) -> bool {
         self.at.is_some_and(|t| t.elapsed() < STALE) && !self.timed_out()
     }
+    #[cfg(test)]
     fn age(&self) -> Option<u64> {
         self.at.map(|t| t.elapsed().as_secs())
     }
@@ -343,6 +364,7 @@ pub struct Hub {
     zones: Slot,
     agreement: Agreement,
     pins: view::Pins,
+    last_gpu: Option<LUID>,
 }
 impl Hub {
     pub fn reset(&mut self) {
@@ -375,6 +397,10 @@ impl Hub {
             .tick((power && features::provider(features::BATTERY)).then_some(Provider::Battery));
         self.zones
             .tick((temp && features::provider(features::ZONES)).then_some(Provider::Zones));
+        if id.is_some() && id != self.last_gpu {
+            self.gpu.peaks.clear();
+            self.last_gpu = id;
+        }
         self.gpu.tick(
             id.filter(|_| temp && features::provider(features::GPU_TEMP))
                 .map(Provider::Gpu),
@@ -418,6 +444,8 @@ impl Hub {
             changed: true,
         };
         self.gpu.data.temperatures.push(("GPU · WDDM".into(), 55.));
+        self.gpu.peaks.insert("GPU · WDDM".into(), 72.);
+        self.zones.peaks.insert(r"\_TZ.THRM".into(), 84.);
         self.zones.data.temperatures = vec![(r"\_TZ.THRM".into(), 70.), (r"\_TZ.TZ01".into(), 20.)];
     }
 }
@@ -571,6 +599,12 @@ mod tests {
             );
             for r in hub.rows(power) {
                 println!("{} {} {}", r.label, r.source, r.display());
+            }
+        }
+        for row in hub.dashboard_temperatures(&m.cpu_name) {
+            println!("{} current {:?} peak {:?} rated {:?}", row.label, row.current, row.peak, row.rated);
+            if let Some(now) = row.current {
+                assert!(row.peak.is_some_and(|peak| peak >= now));
             }
         }
         assert!(hub.age().is_some());

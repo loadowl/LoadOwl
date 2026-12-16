@@ -8,6 +8,15 @@
 
 # Preview verification
 
+## Dashboard temperatures
+
+**17 December 2026 · Windows 11 x64 · Development build**
+
+- All 41 local tests passed. Debug and release passed the 32 standard tests. Seven additional checks ran in release and two in debug. Clippy passed with warnings denied. The Windows comparison used 59 paired samples. Mean differences in percentage points were −0.002 for processor utility, +0.058 for busy time and +0.009 for RAM.
+- On the [verified ASUS firmware](HARDWARE.md#dashboard-temperatures) the dashboard showed 48°C for CPU · THRM alongside a Windows thermal counter of 48.1°C. Another sample showed 47°C current and 48°C peak. The Radeon driver exposed current temperature but returned no rated limit. The live dashboard measured 664 × 443 pixels with the C: widget on. The expanded table retained source and reading values with no age column.
+- The tests cover separate source peaks, expired samples, rejected limits, model matching, custom thresholds and temperature highlighting. A private desktop used synthetic hot readings to check warning and critical colors, Fahrenheit conversion and English and Vietnamese layouts.
+- A 60-second private desktop run with default settings recorded 0.0171% machine CPU and peak private memory of 7.44 MiB. Under concurrent development load, 30 opens through synchronous paint measured 15.99 ms median and 39.06 ms p95. A separate 30-open repeat measured 16.76 ms median and 27.43 ms p95. The unsigned 604,672-byte executable matched the staged checksum.
+
 ## Optional C: widget
 
 **17 December 2026 · Windows 11 x64 · Development build**
@@ -18,7 +27,8 @@
 - A hidden startup test reproduced a first-click Settings window that remained invisible. After the fix, the first click opened Settings on a fresh launch. The C: checkbox persisted across restart. A second launch exited with code zero and the original overlay remained responsive.
 - Local tests cover zero and inconsistent capacities, full, empty and multi-terabyte volumes, failed reads, refresh timing and clearing the cached sample. The private Windows desktop exercises the widget with and without hardware sensors and verifies that the expanded sensor view skips the disk query.
 - The Windows counter comparison matched 59 pairs within 500 ms. The mean differences in percentage points were +0.011 for processor utility, +0.020 for busy time and −0.008 for RAM. This compares independent counter samples. The visible Task Manager check remains open.
-- The [first Windows CI run](https://github.com/loadowl/loadowl/actions/runs/49879824050) covered the dashboard layout. Check the latest [Windows CI run](https://github.com/loadowl/loadowl/actions/workflows/ci.yml) for the opt-in setting and startup fix.
+- The [C: preview build](https://github.com/loadowl/loadowl/actions/runs/49881554959) passed hosted CI. With the user's saved preferences and a two-minute warmup, the running executable averaged 0.0404% machine CPU over 900 seconds. Peak private memory was 11.75 MiB. None of 180 polls found a TCP or UDP endpoint. Windows recorded 15 write operations totaling 252 bytes across all I/O types. The counters cannot distinguish file writes from other I/O. This measurement predates the temperature table.
+- The [first Windows CI run](https://github.com/loadowl/loadowl/actions/runs/49879824050) covered the dashboard layout. The next build added the opt-in setting and startup fix.
 
 ## Compact dashboard and taskbar settings
 

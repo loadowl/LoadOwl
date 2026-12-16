@@ -21,7 +21,8 @@ LoadOwl keeps CPU, GPU, memory, power and temperature in view while you work. Cl
 
 - **One sampler for all taskbars.** Show the same measurements everywhere or give each display its own metrics, position, spacing, skin and thresholds. LoadOwl hides the bar on a fullscreen display.
 - **C: disk space.** Enable **General → Disk space (C:)** to see used and available space below RAM. Process count and uptime sit beside battery, power and temperature under **System & hardware**.
-- **See the source at a glance.** For example, **APU 47W** shows chip power and **GPU° 55°C** shows graphics temperature. Open **More sensors** for the original meters, sample ages and GPU engine activity. A dash means a reading is pending or unavailable.
+- **See the source at a glance.** For example, **APU 47W** shows chip power and **GPU° 55°C** shows graphics temperature. Open **More sensors** for the original meters, sources and GPU engine activity. A dash means a reading is pending or unavailable.
+- **CPU and GPU temperatures.** Compare the latest sample, the peak since launch and the rated maximum on the dashboard. [Check hardware coverage](docs/HARDWARE.md#dashboard-temperatures) for which readings are available.
 - **Optional app ranking.** See which apps use the most CPU, memory, GPU or I/O. [Follow a sample CPU spike](docs/GUIDE.md#investigate-a-cpu-spike).
 - **Local preferences.** Keep 60 graph samples in memory. Exit to discard them. English and Vietnamese are available.
 
@@ -56,12 +57,12 @@ Open **Sensors** to choose from Windows battery, Energy Meter, GPU temperature a
 
 The Phase 0 check ran for 15 minutes. The two preview checks shown here each ran for 60 seconds with default collectors on a private desktop on the same laptop. The latest preview used default preferences with the optional disk widget off. Each popup measurement covers 30 opens through synchronous paint.
 
-| Metric | Phase 0 | Phase G | C: widget preview | Target |
+| Metric | Phase 0 | Phase G | Temperature preview | Target |
 | --- | ---: | ---: | ---: | ---: |
-| Average machine CPU | 0.0091% | 0.0114% | 0.0146% | <1% |
-| Peak private memory | 7.99 MiB | 8.11 MiB | 7.50 MiB | <40 MiB |
-| Popup opening p95 | 8.37 ms | 11.91 ms | 10.80 ms | <200 ms |
-| Executable size | 235.5 KiB | 642 KiB | 576.5 KiB | — |
+| Average machine CPU | 0.0091% | 0.0114% | 0.0171% | <1% |
+| Peak private memory | 7.99 MiB | 8.11 MiB | 7.44 MiB | <40 MiB |
+| Popup opening p95 | 8.37 ms | 11.91 ms | 39.06 ms | <200 ms |
+| Executable size | 235.5 KiB | 642 KiB | 590.5 KiB | — |
 
 [Phase 0 measurements](docs/PHASE-0.md#first-performance-baseline) · [Preview checks and limits](docs/VERIFICATION.md) · [Windows CI](https://github.com/loadowl/loadowl/actions/workflows/ci.yml)
 

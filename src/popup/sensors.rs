@@ -3,7 +3,8 @@
 use super::*;
 use crate::{
     features::{enabled, POWER, SENSORS, TEMPERATURE},
-    sensors::{Pin, Row},
+    overlay::displays::Limits,
+    sensors::{temperature, Pin, Row, ThermalRow},
 };
 use std::cell::RefCell;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -66,7 +67,7 @@ fn button(d: &Doc, x: i32, w: i32, text: &str, action: Action) {
     );
     target(d, x, d.y, w, h, action);
 }
-pub(super) fn summary(d: &mut Doc, m: &Monitor) {
+pub(super) fn summary(d: &mut Doc, m: &Monitor, limits: Limits) {
     let hub = &m.sensors;
     if enabled(POWER)
         && crate::features::provider(crate::features::BATTERY)
@@ -74,23 +75,92 @@ pub(super) fn summary(d: &mut Doc, m: &Monitor) {
     {
         d.line(tr!("Battery", "Pin"), hub.battery_text());
     }
-    for power in [true, false] {
-        if !enabled(if power { POWER } else { TEMPERATURE }) {
-            continue;
-        }
-        if let Some(row) = hub.selected(power) {
+    if enabled(POWER) {
+        if let Some(row) = hub.selected(true) {
             d.line(&hub.dashboard_label(&row), &row.display());
         } else {
-            d.line(
-                if power {
-                    tr!("Power", "Công suất")
-                } else {
-                    tr!("Temperature", "Nhiệt độ")
-                },
-                "—",
-            );
+            d.line(tr!("Power", "Công suất"), "—");
         }
     }
+    if enabled(TEMPERATURE) {
+        let rows = hub.dashboard_temperatures(&m.cpu_name);
+        if !rows.is_empty() {
+            thermal_table(d, &rows, limits);
+        }
+    }
+}
+
+// Display highlights only. An unknown device limit must stay unknown.
+fn heat_level(celsius: f64, rated: Option<f64>, limits: Limits) -> u8 {
+    if limits.warning != 0 {
+        return limits.level(celsius * 9.);
+    }
+    let scale = rated.unwrap_or(100.);
+    u8::from(celsius >= scale * 0.80) + u8::from(celsius >= scale * 0.90)
+}
+
+fn thermal_table(d: &mut Doc, rows: &[ThermalRow], limits: Limits) {
+    let right = d.x + d.w;
+    let ends = [right - d.p(143.), right - d.p(84.), right];
+    d.y += d.p(5.);
+    d.c.font(&d.body);
+    d.c.text(d.x, d.y, tr!("Temperature", "Nhiệt độ"), d.colors.dim);
+    for (x, heading) in ends.into_iter().zip([
+        tr!("Current", "Hiện tại"),
+        tr!("Peak", "Đỉnh"),
+        tr!("Rated max", "Giới hạn"),
+    ]) {
+        d.c.text_right(x, d.y, heading, d.colors.dim);
+    }
+    d.y += d.p(20.);
+    for row in rows {
+        d.c.text_fit(d.x, d.y, d.p(94.), d.p(18.), &row.label, d.colors.text);
+        for (i, value) in [row.current, row.peak, row.rated].into_iter().enumerate() {
+            let Some(c) = value else {
+                d.c.text_right(ends[i], d.y, "—", d.colors.dim);
+                continue;
+            };
+            let level = if i == 2 {
+                0
+            } else {
+                heat_level(c, row.rated, limits)
+            };
+            let text = temperature(c);
+            let color = if i == 2 {
+                d.colors.dim
+            } else {
+                d.colors.load_color(level)
+            };
+            d.c.text_right(ends[i], d.y, &text, color);
+            if level > 0 {
+                let w = d.c.measure(&text).0;
+                d.c.fill(
+                    ends[i] - w,
+                    d.y + d.p(16.),
+                    w,
+                    d.p(level as f32).max(1),
+                    color,
+                );
+            }
+        }
+        d.y += d.p(20.);
+    }
+}
+
+#[test]
+fn alerts_use_celsius_and_respect_display_overrides() {
+    let auto = Limits::default();
+    assert_eq!(heat_level(75., Some(100.), auto), 0);
+    assert_eq!(heat_level(80., Some(100.), auto), 1);
+    assert_eq!(heat_level(90., Some(100.), auto), 2);
+    assert_eq!(heat_level(81., Some(90.), auto), 2);
+    assert_eq!(heat_level(79., None, auto), 0);
+    let custom = Limits {
+        warning: 50 * 9,
+        critical: 70 * 9,
+    };
+    assert_eq!(heat_level(70., None, custom), 2);
+    assert_eq!(heat_level(60., Some(100.), custom), 1);
 }
 
 fn has_details(m: &Monitor) -> bool {
@@ -211,7 +281,6 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
             }
             .into(),
             source: tr!("Automatic", "Tự động"),
-            age: current.and_then(|r| r.age),
             value: if auto {
                 current.and_then(|r| r.value)
             } else {
@@ -299,14 +368,12 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
     );
     d.y += d.p(10.);
     let x = d.x;
-    let source = x + d.p(300.);
-    let age = x + d.p(456.);
+    let source = x + d.p(338.);
     let right = x + d.w - d.p(9.);
     d.c.font(&d.title);
     for (pos, label) in [
         (x + d.p(9.), tr!("Sensor", "Cảm biến")),
         (source, tr!("Source", "Nguồn")),
-        (age, tr!("Age", "Tuổi")),
     ] {
         d.c.text(pos, d.y, label, d.colors.text);
     }
@@ -324,10 +391,8 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
         if row.chosen {
             d.c.text(x + d.p(8.), y, "✓", d.colors.accent);
         }
-        d.c.text_fit(x + d.p(28.), y, d.p(264.), row_h, &row.label, d.colors.text);
+        d.c.text_fit(x + d.p(28.), y, d.p(302.), row_h, &row.label, d.colors.text);
         d.c.text_fit(source, y, d.p(145.), row_h, row.source, d.colors.dim);
-        let elapsed = row.age.map_or("—".into(), |s| format!("{s} s"));
-        d.c.text_fit(age, y, d.p(57.), row_h, &elapsed, d.colors.dim);
         if row.value.is_some() {
             d.c.text_right(right, y, &row.display(), d.colors.text);
         } else {

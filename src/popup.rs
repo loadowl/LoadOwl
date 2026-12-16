@@ -189,7 +189,8 @@ unsafe fn paint(hwnd: HWND) {
 
 /// Draw all content and return the height needed. Call with a 1px-tall canvas to measure.
 fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
-    let colors = overlay::palette(ANCHOR.get());
+    let profile = overlay::profile(ANCHOR.get());
+    let colors = Palette::resolve(profile);
     let snap = &m.snap;
     c.fill(0, 0, c.w, c.h, colors.bg);
     let pad = px(PAD, s);
@@ -206,13 +207,19 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
     } else {
         tr!("CPU · Busy", "CPU · Bận")
     };
-    d.header(cpu, &snap.cpu.map(status).unwrap_or_else(|| "—".into()), colors.accent);
+    if let Some(value) = snap.cpu {
+        let level = profile.limits[0].level(value as f64);
+        d.header(cpu, &load_status(value, level), colors.load_color(level));
+    } else {
+        d.header(cpu, "—", colors.dim);
+    }
     let ghz = if snap.cpu_mhz > 0.0 {
         format!("{:.2} GHz", snap.cpu_mhz / 1000.0)
     } else {
         String::new()
     };
-    d.line(&m.cpu_name, &ghz);
+    let cpu_name = m.cpu_name.split_once(" w/ Radeon").map_or(m.cpu_name.as_str(), |v| v.0);
+    d.line(cpu_name, &ghz);
     d.spark(&m.cpu_hist, colors.accent, None);
     if !snap.cores.is_empty() {
         d.cores(&snap.cores);
@@ -294,7 +301,7 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
             system_details(&mut d);
         }
         if sensors {
-            sensors::summary(&mut d, m);
+            sensors::summary(&mut d, m, profile.limits[5]);
         }
     }
     // Reserve one aligned action row below both columns, including network
@@ -439,9 +446,13 @@ impl Drop for Doc<'_> {
 }
 
 fn status(v: f32) -> String {
-    let label = if v >= 85.0 {
+    load_status(v, u8::from(v >= 60.) + u8::from(v >= 85.))
+}
+
+fn load_status(v: f32, level: u8) -> String {
+    let label = if level == 2 {
         tr!("High", "Cao")
-    } else if v >= 60.0 {
+    } else if level == 1 {
         tr!("Elevated", "Tăng")
     } else {
         return pct(v);

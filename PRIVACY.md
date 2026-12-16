@@ -17,6 +17,8 @@ CPU core bars are off by default. Enabling them in **General → Advanced** adds
 
 Power and temperature are on by default. Windows supplies battery, energy, GPU and thermal-zone readings when supported. Disable either category in **General** or individual Windows readers in **Sensors**. Hiding a reading on one taskbar only changes its visibility.
 
+The temperature table keeps peaks in memory until exit. LoadOwl checks the local board model and BIOS version to identify verified CPU thermal zones. It does not save or transmit those identifiers.
+
 Network speeds are off by default. When enabled, one local worker reads Windows interface byte counters, adapter names, connection state and routing tables. It sends no probes, opens no network listener and reads no packet contents. Rates stay in memory. A manual choice saves the Windows interface GUID in `NetworkAdapter`. Choosing Automatic removes that preference. Turning off the feature stops the worker and clears the readings while retaining the adapter choice.
 
 App ranking is off by default. While the Apps tab is open, a local worker reads executable names and resource counters. It uses process IDs and start times internally to calculate rates and avoid combining unrelated samples when Windows reuses an ID. Only totals grouped by executable name reach the table. Leaving Apps discards those totals and stops the worker. LoadOwl saves no search terms, command lines or activity history.

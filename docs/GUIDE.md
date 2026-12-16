@@ -21,7 +21,7 @@ Start the [portable build](../README.md#build-from-source). Look beside the noti
 
 Turn on **Settings → General → Disk space (C:)** to replace the System section below RAM with a capacity widget. This option starts off. The bar and percentage show the fraction used. The two rows show used, total and available space in GiB for your Windows account. LoadOwl checks on opening and every ten seconds while the dashboard is in view. If C: is missing, inaccessible or not a fixed drive, the widget shows a dash. It never substitutes another drive.
 
-With disk space enabled, **System & hardware** groups process count and uptime with battery status and the selected power and temperature readings. With both sensor categories turned off, **System** still shows process count and uptime.
+With disk space enabled, **System & hardware** groups process count and uptime with battery status, selected power and the temperature table. With both sensor categories turned off, **System** still shows process count and uptime.
 
 ## Choose what runs
 
@@ -66,7 +66,7 @@ If a selected screen disappears, LoadOwl keeps the saved choice. Connecting thro
 
 ![Default metrics and percentage thresholds on the primary display](settings-metrics.png)
 
-Most changes take effect immediately. Expand **Taskbar → Advanced thresholds**. For each reading, enter both limits with the warning below the critical level. Choose **Save thresholds** or press **Enter** before changing tabs or displays. Clear both boxes to turn off highlighting for a reading. **Restore thresholds** resets all six pairs for that display and keeps your metric selection. Power and temperature highlighting starts off. These thresholds only affect taskbar colors and underlines.
+Most changes take effect immediately. Expand **Taskbar → Advanced thresholds**. For each reading, enter both limits with the warning below the critical level. Choose **Save thresholds** or press **Enter** before changing tabs or displays. Clear both boxes to turn off highlighting for a reading. **Restore thresholds** resets all six pairs for that display and keeps your metric selection. Power and temperature highlighting starts off. The dashboard also uses the display’s CPU and temperature thresholds. Changing these limits affects highlighting only.
 
 ## Show network speeds
 
@@ -84,7 +84,17 @@ Open **Settings → General**, enable **Network speeds** to reveal the adapter p
 
 In **Sensors**, each selector lists the original channels from the enabled providers. **Automatic** chooses a reading for you. The checkboxes control the Windows battery, energy meters, WDDM GPU temperature and ACPI thermal zones independently. Turning off a provider stops its reader. Hiding a metric under **Taskbar** only changes that taskbar.
 
-The dashboard shows battery status when available and one reading for each enabled sensor category. It follows the same sources as the taskbar.
+The dashboard shows battery status, the selected power reading and separate CPU and GPU temperatures when enabled. Choosing a taskbar source leaves the dashboard temperature table in place. A selected ACPI zone appears separately unless it already supplies the CPU row.
+
+| Temperature | Meaning |
+| --- | --- |
+| Current | Latest fresh reading. A dash means missing, unavailable or expired. |
+| Peak | Highest observed sample for that source since launch. Sampling runs about every three seconds and can miss brief spikes. Changing GPU adapters resets the GPU peak. |
+| Rated max | A published limit for the exact CPU model or the maximum reported by the graphics driver. A dash means no verified limit. |
+
+**CPU · THRM** identifies a CPU-related firmware zone on [verified hardware](HARDWARE.md#dashboard-temperatures). The CPU limit applies to the processor junction. A firmware zone can lag or differ from junction temperature.
+
+CPU load uses the display’s warning and critical colors, starting at 60% and 85% by default. With no custom temperature limits, **Current** and **Peak** are highlighted at 80% and 90% of the rated maximum in Celsius. Where the rating is unknown, the visual thresholds are 80°C and 90°C. These are display preferences only. **Taskbar → Advanced thresholds** overrides them for the selected display. Switching to Fahrenheit preserves the same limits.
 
 | Taskbar label | Reading |
 | --- | --- |
@@ -94,13 +104,11 @@ The dashboard shows battery status when available and one reading for each enabl
 | GPU°, ZONE | GPU temperature or a thermal zone. Automatic temperature prefers the GPU, then the hottest available zone. A zone may cover several devices. |
 | PWR, TEMP | Generic labels when the source has no short name or no reading is available. |
 
-LoadOwl does not report a CPU die temperature. The selected thermal zone appears as **Thermal zone** on the dashboard. Open **More sensors** for individual zone names and readings.
-
-Choose **More sensors** or press **Enter** in the popup to see GPU Copy and Compute activity, original sensor names, sources, sample ages and values. A dot marks the source in use when selection is automatic. Click a row or use the arrow keys and **Enter** to pin it across all displays. **Page Up** and **Page Down** move between pages. Choose **Automatic** for that category to reset it. **Esc** returns to the summary, then closes the popup. A missing pinned source stays selected and displays a dash.
+Choose **More sensors** or press **Enter** in the popup to see GPU Copy and Compute activity, original sensor names, sources and values. A dot marks the source in use when selection is automatic. Click a row or use the arrow keys and **Enter** to pin it across all displays. **Page Up** and **Page Down** move between pages. Choose **Automatic** for that category to reset it. **Esc** returns to the summary, then closes the popup. A missing pinned source stays selected and displays a dash.
 
 APU and socket meters remain separate in **More sensors**. If you pin Socket Power and the raw readings match for five consecutive samples with changing power, its dashboard label includes APU until they diverge. Component readings can overlap. Adding them can overstate consumption.
 
-<img src="inventory.png" width="664" alt="First sensor page showing source, age and watts for separate APU and socket meters">
+<img src="inventory.png" width="664" alt="First sensor page showing sources and watts for separate APU and socket meters">
 
 [Default sensor settings](settings-sensors.png) · [Supported hardware and limitations](HARDWARE.md)
 

@@ -513,13 +513,18 @@ fn enum_adapters() -> Vec<Adapter> {
 }
 
 fn cpu_name() -> String {
+    hardware_string(w!("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0"), w!("ProcessorNameString"))
+        .unwrap_or_else(|| "CPU".into())
+}
+
+pub(crate) fn hardware_string(key: PCWSTR, name: PCWSTR) -> Option<String> {
     let mut buf = [0u16; 128];
     let mut size = (buf.len() * 2) as u32;
     let r = unsafe {
         RegGetValueW(
             HKEY_LOCAL_MACHINE,
-            w!("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0"),
-            w!("ProcessorNameString"),
+            key,
+            name,
             RRF_RT_REG_SZ,
             None,
             Some(buf.as_mut_ptr() as _),
@@ -527,10 +532,10 @@ fn cpu_name() -> String {
         )
     };
     if r != ERROR_SUCCESS {
-        return "CPU".into();
+        return None;
     }
     let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
-    String::from_utf16_lossy(&buf[..len]).trim().to_string()
+    Some(String::from_utf16_lossy(&buf[..len]).trim().to_string())
 }
 
 #[cfg(test)]

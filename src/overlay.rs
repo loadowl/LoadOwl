@@ -114,8 +114,8 @@ pub fn reload_displays() {
     displays::invalidate();
 }
 
-pub(crate) fn palette(anchor: HWND) -> Palette {
-    Palette::resolve(bars::find(anchor).map(|bar| bar.profile).unwrap_or_default())
+pub(crate) fn profile(anchor: HWND) -> Profile {
+    bars::find(anchor).map(|bar| bar.profile).unwrap_or_default()
 }
 
 unsafe fn create(tray: HWND, id: u64) -> Result<bars::Bar> {

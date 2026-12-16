@@ -37,6 +37,14 @@ These checks used the same account on 16 December 2026.
 
 Automatic temperature selection tries GPU temperature first, then a labeled zone. Battery discharge has priority for automatic power. A pinned source stays selected when unavailable. See [the sensor guide](GUIDE.md#read-the-sensor-panel).
 
+## Dashboard temperatures
+
+On 17 December 2026 we checked the ASUS ProArt PX13 HN7306EAC with BIOS HN7306EAC.310. The firmware’s ACPI table links the THRM zone’s `_TMP` method to `RTMP`, which reads the embedded controller’s `ECPU` field. The zone also lists the processors under `_PSL`. LoadOwl identifies this board and firmware version and uses the Windows thermal-zone counter for **CPU · THRM**. It does not read the embedded controller directly or treat the hottest zone on other machines as CPU temperature.
+
+The **Current** and **Peak** numbers for this row reflect the firmware zone. AMD lists a [100°C maximum operating junction temperature for the Ryzen AI Max+ 395](https://www.amd.com/en/support/downloads/drivers.html/processors/ryzen/ryzen-ai-max-series/amd-ryzen-ai-max-plus-395.html). The two measurements may differ. Other CPU models show a dash until their ratings are verified.
+
+The GPU row uses WDDM for the main adapter. LoadOwl reads [TemperatureMax from the adapter capabilities](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/d3dkmthk/ns-d3dkmthk-_d3dkmt_adapter_perfdatacaps) once when the GPU reader starts. The tested Radeon 8060S returned zero, so its rated maximum stays blank (—). The CPU rating is never substituted.
+
 ## Help expand coverage
 
 Intel systems, discrete NVIDIA cards, additional AMD designs, a second physical desktop and machines without a battery still need independent coverage. Windows on ARM and 32-bit Windows are outside this build target.

@@ -19,7 +19,7 @@ This is the proposed first portable preview. The source still reports `0.1.0-dev
 - Enable **General → Disk space (C:)** to see capacity below RAM. Process count and uptime move next to the hardware readings.
 - Choose position, spacing, skin and readings in **Taskbar**. Expand **Advanced thresholds** to change warning colors per reading. New profiles use Midnight Navy.
 - Opt into download and upload rates for one network adapter. Follow the default route or pin a particular adapter.
-- Open Settings or exit LoadOwl directly from the dashboard.
+- Compare current, peak and rated temperatures, then open Settings or exit LoadOwl directly from the dashboard.
 - Enable app ranking to compare grouped resource totals. [Try the walkthrough](GUIDE.md#investigate-a-cpu-spike).
 - Choose from Windows power and temperature sources. Older pins for unsupported sources revert to Automatic.
 
@@ -42,7 +42,7 @@ Keep the executable in a permanent folder and run it as a standard user. Right-c
 
 ## Known limits
 
-- Sensor availability varies by device and driver. On the tested ASUS laptop, Windows exposed CPU package watts, GPU temperature and ACPI zones. CPU die temperature is unavailable. [Hardware coverage](HARDWARE.md)
+- Sensor availability varies by device and driver. On the tested ASUS laptop, Windows exposed CPU package watts, GPU temperature and ACPI zones. The CPU-linked THRM zone on verified firmware can differ from the die temperature. [Hardware coverage](HARDWARE.md)
 - The overlay needs available taskbar space. A crowded or fullscreen screen can hide it. Physical hot-plug, primary-display changes and sleep still need dedicated testing.
 - Some resource counters are inaccessible under a standard account. App grouping uses the executable name. Per-process transfers can include non-disk I/O.
 - The build has no saved timeline, agent endpoint or per-app battery attribution.
