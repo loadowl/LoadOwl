@@ -1,3 +1,10 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/brand/wordmark-on-dark.svg">
+  <img alt="LoadOwl" width="184" src="../assets/brand/wordmark-on-light.svg">
+</picture>
+
+**Your PC's vitals, right on the taskbar.**
+
 # LoadOwl · Beszel agent review and proposed delivery plan
 
 **16 December 2026 · Checkpoint E implemented · Review before checkpoint F**
@@ -84,7 +91,7 @@ New and reset displays use Midnight Navy with Owl Amber labels and Warm Ivory te
 
 The [native Settings panel](../README.md#settings-and-activity) now has General, Displays, Metrics and Sensors tabs alongside the optional activity views. The menu and Settings share display profiles and sensor selections. Taskbar visibility, placement, spacing, preview, reset, skin, accents and metric thresholds are per display. Sign-in startup, language, unit, source and provider choices apply across displays.
 
-The [verification steps](DEVELOPMENT.md#phase-d-checks) cover upgrades, independent monitor choices, menu synchronization, keyboard navigation, both languages and source availability. This checkpoint covers the four existing Windows readers. Additional hardware providers remain in F.
+The [verification steps](DEVELOPMENT.md#phase-d-checks) cover upgrades, independent monitor choices, menu synchronization, keyboard navigation, both languages and source availability. This checkpoint covers the four existing Windows readers. [Phase F](#f--optional-hardware-providers) adds two opt-in inputs.
 
 ### E · Optional network speeds
 
@@ -102,4 +109,6 @@ Neither external publisher was running on this laptop. The live test verified ab
 
 ### G · Branded documentation and final checks
 
-Apply the selected brand and tagline to the README and docs. Replace inherited screenshots with current, privacy-safe examples of taskbars, the popup, the menu, Settings and inspection. Publish a hardware compatibility table with tested models, source, privileges, limitations and date. Repeat performance and privacy checks, verify CI and record physical tests separately from simulations. These address the [Taskbar Pulse feedback](https://www.reddit.com/r/vibecoding/comments/1xxvzdm/taskbar_pulse_a_300_kb_native_taskbar_widget_for/).
+The [README](../README.md) and [illustrated guide](GUIDE.md) show the current taskbars, popup, shortcut menu, settings and read-only inspection views using sample data. [Hardware compatibility](HARDWARE.md) separates observations from simulations. The [pre-release checks](VERIFICATION.md) cover overhead, privacy, portability and open hardware tests. [Preview notes](PREVIEW.md) are for review. No tag or release has been created.
+
+These address the [Taskbar Pulse feedback](https://www.reddit.com/r/vibecoding/comments/1xxvzdm/taskbar_pulse_a_300_kb_native_taskbar_widget_for/).

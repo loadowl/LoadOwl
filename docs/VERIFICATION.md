@@ -1,0 +1,87 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/brand/wordmark-on-dark.svg">
+  <img alt="LoadOwl" width="184" src="../assets/brand/wordmark-on-light.svg">
+</picture>
+
+**Your PC's vitals, right on the taskbar.**
+
+
+# Preview verification
+
+**16 December 2026 · Windows 11 x64 · 0.1.0-dev · Awaiting maintainer review**
+
+[Hardware tested](HARDWARE.md) · [Preview notes](PREVIEW.md) · [Release checklist](PLAN.md#release-checklist) · [Windows CI](https://github.com/loadowl/loadowl/actions/workflows/ci.yml)
+
+This checkpoint covers the current portable build. No version tag, GitHub release or public download exists for this preview. The application code is unchanged since [635f34c](https://github.com/loadowl/loadowl/commit/635f34c). The work here updates documentation, verification and packaging.
+
+## What passed
+
+| Check | Result |
+| --- | --- |
+| Build | Stable Rust 1.99.1 MSVC on Windows x64. Clippy with warnings denied, locked debug and release tests, offline release build with cached dependencies. |
+| Test coverage | 32 standard tests in each local profile. 10 additional release tests ran locally and the remaining Explorer overlay test ran on the hosted VM. This covers 43 distinct tests. |
+| Taskbars | Both network-enabled densities fit on the laptop at 96 DPI. The hosted Explorer test found one visible overlay and three shared samples across three ticks. The [earlier physical test](PHASE-1.md) covers three displays. |
+| Activity | All 321 service names from Windows Service Control Manager matched `Get-Service`, including 160 stopped services. One startup configuration was inaccessible. A separate sample returned 500 CPU rates, 55 GPU rates, 161 service links and two physical disk counters. Counts vary with system activity. |
+| Sensors and network | Live Wi-Fi counters, sampler restart and Windows power and temperature checks passed. APU and Socket Power merged on the fifth changing match. The detailed panel retained both. External publisher data and disconnect scenarios used test inputs. |
+| Artwork and documentation | All eight embedded icon images from 16 through 256 pixels matched their source PNGs by SHA-256. The common controls manifest was present. Checked Markdown links within the repository and all 17 app screenshots. The images use native controls and sample values on a private Windows desktop. |
+
+### Disposable Windows runner
+
+The [Windows CI rehearsal](https://github.com/loadowl/loadowl/actions/runs/49862651810) built from a clean checkout. A fresh standard account passed first launch, duplicate exit, restart from a user-owned folder, preservation of simulated legacy preferences and removal. The private desktop exercise covered menu interaction, startup opt-in, exit and endpoint checks. A separate test restarted Explorer and checked overlay recovery on the disposable VM.
+
+Three [kernel traces](../.github/scripts/Test-Privacy.ps1) covered 22 seconds each, including startup. File and network controls fired in each trace. Named pipes are counted separately from other writes.
+
+| Configuration | New files | Other file writes | Named pipe writes | Network events |
+| --- | ---: | ---: | ---: | ---: |
+| Defaults | 0 | 0 | 0 | 0 |
+| Network speeds on | 0 | 0 | 0 | 0 |
+| Both CPU inputs on, no publishers | 0 | 0 | 0 | 0 |
+
+These traces cover the LoadOwl process during the observed intervals. They exclude registry settings and the behavior of separate hardware applications. See [privacy](../PRIVACY.md) for stored preferences.
+
+## Footprint
+
+The reference machine was the [ASUS ProArt PX13](HARDWARE.md) on AC with the Standard power plan. Process CPU is a percentage of the whole machine across 32 logical processors. These are measurements on one machine with other applications running.
+
+| Scenario | Average CPU | Peak private memory | Duration |
+| --- | ---: | ---: | ---: |
+| [Phase 0](PHASE-0.md#first-performance-baseline), one overlay | 0.0091% | 7.99 MiB | 900 s |
+| Current release test host, private desktop | 0.0114% | 8.11 MiB | 60.1 s |
+| Running desktop session, one taskbar | 0.0696% | 13.71 MiB | 900 s |
+
+The private desktop used one stand-in taskbar, five warmup ticks and the default collectors. Across 30 opens, the popup took **8.72 ms median and 11.91 ms p95** through synchronous paint. Physical display latency is excluded. The first measured shared interval was 878 ms and the next eight ranged from 990 to 1,011 ms.
+
+[Measure-LoadOwl.ps1](../scripts/Measure-LoadOwl.ps1) sampled the already running Phase F executable once a second after two minutes of warmup. It used busy time, native sensors, a manually selected power meter and enabled activity tabs. Network speeds and external hardware readers were off. This was an active desktop session during development. Across 900 samples the process used 20.03125 CPU seconds and averaged 10.77 MiB private memory. None of 180 endpoint polls found TCP or UDP activity for the process. Polls can miss short connections. The process counters recorded 14 write operations totaling 247 bytes across all I/O, including devices and pipes. Those counters cannot attribute writes to files.
+
+The observed values fall below the proposed 1% CPU, 40 MiB private memory and 200 ms p95 limits. The runs use different features, displays and sampling periods. They cannot establish a controlled regression rate.
+
+## Compare readings with Windows
+
+[Compare-Counters.ps1](../scripts/Compare-Counters.ps1) captured 60 samples from each reader. It paired 59 LoadOwl observations with the closest Windows reading within 500 ms. These figures measure the whole system, including other applications.
+
+| Metric | LoadOwl mean | Windows counter mean |
+| --- | ---: | ---: |
+| CPU busy time, default | 20.603% | 20.386% |
+| Processor utility, optional | 16.049% | 15.905% |
+| Physical RAM in use | 42.234% | 42.216% |
+
+The two CPU modes measure different quantities. Matching averages help check sampling and conversion. They do not validate every instant or the exact values visible in Task Manager.
+
+## Packaging rehearsal
+
+[Stage-Portable.ps1](../scripts/Stage-Portable.ps1) produced an unsigned x64 executable of **657,408 bytes (642 KiB)**, a detached SHA-256 file, the unchanged upstream MIT license and third-party notices covering 15 locked dependencies. The version check accepted a matching test string and rejected a mismatch. No tag was pushed. [Reproduce the build](DEVELOPMENT.md#stage-a-local-preview) and [check the staged files](PREVIEW.md#files-and-verification).
+
+The following SHA-256 identifies this local development copy only. A separately built preview must be checked against its own published checksum.
+
+```text
+d665b002f51e443f8db3032d90c984338f3e0a0cd2444434f4917701f535d0d4
+```
+
+## Before a public preview
+
+- Compare a stable workload with visible Task Manager totals. The local window was minimized and its totals were inaccessible to the standard-user test. Repeat the two-minute warmup and 15-minute controlled idle test on a laptop, a separate desktop and two active displays.
+- Use a dedicated offline session for disconnected startup. This run kept the workstation connected. Repeat physical docking, primary display changes, contrast themes, sleep, resume and AC removal on a test setup. Simulations cover only part of this matrix.
+- Compare optional CPU channels against live publishers on supported hardware. Confirm the reported source and unit through provider shutdown and recovery. See [remaining hardware coverage](HARDWARE.md#optional-sources-and-simulated-cases).
+- Review the [proposed notes](PREVIEW.md), repository visibility, signing decision and version. After approval, rebuild and retest the exact version, rehearse rollback, verify the draft assets on a clean machine and follow the [publication checklist](PLAN.md#prepare-and-publish). A signed-out download check requires public availability.
+
+The [1.0 acceptance tests](PRD.md) for saved history, agent access and extended daily use belong to later milestones.

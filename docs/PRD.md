@@ -1,3 +1,10 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/brand/wordmark-on-dark.svg">
+  <img alt="LoadOwl" width="184" src="../assets/brand/wordmark-on-light.svg">
+</picture>
+
+**Your PC's vitals, right on the taskbar.**
+
 # LoadOwl product requirements
 
 **Draft 1 · 16 December 2026 · Windows 11 x64 · MIT**
@@ -72,7 +79,7 @@ Budgets are acceptance targets. The first measurements belong in the phase 0 tes
 
 ## Phase 3 · Thermals, power and battery
 
-**Delivered early in Phase 2.** Native power, battery status, supported GPU temperatures and thermal zones are on by default. Additional providers, unplugged energy integration and app impact remain in this phase and require opt-in.
+**Delivered early in Phase 2.** Native power, battery status, supported GPU temperatures and thermal zones are on by default. Phase F added separate opt-ins for [local CPU providers](HARDWARE.md). Unplugged energy integration and app impact remain planned.
 
 **User story.** I can distinguish a hot component, a power-hungry app and ordinary charging.
 

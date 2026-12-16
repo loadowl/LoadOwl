@@ -1,0 +1,50 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/brand/wordmark-on-dark.svg">
+  <img alt="LoadOwl" width="184" src="../assets/brand/wordmark-on-light.svg">
+</picture>
+
+**Your PC's vitals, right on the taskbar.**
+
+# Portable preview notes
+
+**Draft for review · Windows 11 x64 · Unsigned · No public download yet**
+
+This is the proposed first portable preview. The source still reports `0.1.0-dev`. A release version and tag have not been selected.
+
+<img src="speeds.png" width="578" alt="LoadOwl with the optional network rates visible">
+
+## What you can try
+
+- Watch CPU, GPU, VRAM, memory, power and temperature across selected taskbars. Click for recent graphs and the sensor list.
+- Choose a side, spacing, skin and thresholds for each display. New profiles use Midnight Navy.
+- Opt into download and upload rates for one network adapter. Follow the default route or pin a particular adapter.
+- Explore app rankings, individual processes and shared Windows service hosts in read-only views. [Try the walkthrough](GUIDE.md#investigate-a-cpu-spike).
+- Use native Windows power and temperature sources. Optionally read supported CPU channels from an existing LibreHardwareMonitor or HWiNFO session.
+
+## Files and verification
+
+The portable package contains `loadowl.exe`, `loadowl.exe.sha256`, `LICENSE` and `THIRD-PARTY.txt`. Keep the notices with the executable. Run these commands in PowerShell from the folder containing the files.
+
+```powershell
+$expected = (Get-Content -Raw -LiteralPath .\loadowl.exe.sha256).Trim()
+$actual = (Get-FileHash -LiteralPath .\loadowl.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($expected -cne "$actual  loadowl.exe") { throw 'Checksum mismatch' }
+Get-AuthenticodeSignature -LiteralPath .\loadowl.exe | Select-Object Status
+```
+
+Use a checksum from the approved release. Compare the signature status separately. The local development build is unsigned. No public release checksum exists yet.
+
+## First run
+
+Keep the executable in a permanent folder and run it as a standard user. Right-click the numbers and open **Settings and activity**. Start at sign-in, network speeds, inspection and external CPU providers are off by default. Preferences stay in the current Windows account. [Privacy and removal](../PRIVACY.md)
+
+## Known limits
+
+- Sensor availability varies by device and driver. On the tested ASUS laptop, Windows exposed CPU package watts, GPU temperature and ACPI zones. A live CPU die comparison with an external provider is pending. [Hardware coverage](HARDWARE.md)
+- The overlay needs available taskbar space. A crowded or fullscreen screen can hide it. Physical hot-plug, primary-display changes and sleep still need dedicated testing.
+- Some process counters and service configurations are inaccessible under a standard account. App grouping uses the executable name. Per-process transfers can include non-disk I/O.
+- The build has no saved timeline, agent endpoint or per-app battery attribution.
+
+[Upgrade, roll back or remove](GUIDE.md#upgrade-roll-back-or-remove) · [Report issues](https://github.com/loadowl/loadowl/issues)
+
+Based on [Taskbar Monitor by Lâm Kiều](https://github.com/kieusonlam/taskbar-monitor). Distributed under the [MIT license](../LICENSE).

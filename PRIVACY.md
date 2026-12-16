@@ -1,3 +1,10 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/brand/wordmark-on-dark.svg">
+  <img alt="LoadOwl" width="184" src="assets/brand/wordmark-on-light.svg">
+</picture>
+
+**Your PC's vitals, right on the taskbar.**
+
 # LoadOwl privacy
 
 ## Current development build

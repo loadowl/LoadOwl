@@ -1,8 +1,21 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../assets/brand/wordmark-on-dark.svg">
+  <img alt="LoadOwl" width="184" src="../assets/brand/wordmark-on-light.svg">
+</picture>
+
+**Your PC's vitals, right on the taskbar.**
+
 # LoadOwl delivery plan
 
 **Proposed on 16 December 2026** · [Phased requirements](PRD.md) · [Development notes](DEVELOPMENT.md) · [Privacy](../PRIVACY.md)
 
 Ship a useful portable Windows 11 x64 monitor early. Launch 1.0 when a user can investigate a past slowdown, identify a likely cause and keep the evidence on their machine. The dates below are planning targets for one maintainer with access to a second display and a test laptop. Move the dates if a release check fails.
+
+## Preview review
+
+[Current verification](VERIFICATION.md) · [Proposed release notes](PREVIEW.md) · [Tested hardware](HARDWARE.md) · [User guide](GUIDE.md)
+
+Checkpoint G covers the current portable development build. The numbered product phases below extend through 1.0. Dates are planning targets. The project still needs a version decision and maintainer approval before a release.
 
 ## Milestones
 
@@ -42,15 +55,15 @@ The maintainer owns code, review and release decisions. Testers supply opt-in co
 - [ ] Test an offline session. Check outgoing connections, saved files and registry changes with history and MCP off, then on when available.
 - [ ] Compare idle CPU, memory, disk writes and refresh timing with the baseline. Resolve regressions or document an approved budget change.
 - [ ] Fix all blockers involving data exposure, data loss, misleading readings, startup crashes or inaccessible controls. List lesser limitations in release notes.
-- [ ] Review dependency licenses, upstream attribution, privacy text, screenshots and English and Vietnamese strings.
+- [x] Review dependency licenses, upstream attribution, privacy text, screenshots and English and Vietnamese controls. Recheck the release build after version changes.
 - [ ] Set the intended Cargo version and lockfile together. Test the exact commit and choose a matching version tag. Reserve stable tags for stable builds.
 
 ### Prepare and publish
 
-- [ ] Push only the approved release tag. The [workflow](../.github/workflows/release.yml) tests, builds and creates a draft with `loadowl.exe`, its SHA-256 file and the MIT license.
+- [ ] Push only the approved release tag. The [workflow](../.github/workflows/release.yml) tests, builds and creates a draft with `loadowl.exe`, its SHA-256 file, the MIT license and third-party notices.
 - [ ] Write release notes covering changes, supported hardware, unsigned or signed status, known issues, upgrade, rollback and where to report bugs. Mark previews as prereleases.
 - [ ] Check the draft assets on a clean machine. Compare `Get-FileHash .\loadowl.exe -Algorithm SHA256` with the detached checksum. Verify signature status separately.
-- [ ] Add a taskbar screenshot, a short diagnosis walkthrough using synthetic data and clear privacy controls. Remove identifying details. Include credit and MIT notice with distributions.
+- [x] Add a taskbar screenshot, a short diagnosis walkthrough using synthetic data and clear privacy controls. Remove identifying details. Include credit and MIT notice with distributions.
 - [ ] Publish manually. Verify the public release page and asset download while signed out. Repeat the hash check, run the downloaded build, then update the README download link. Announce only after verification.
 
 ### First week and rollback
