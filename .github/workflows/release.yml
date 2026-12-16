@@ -27,19 +27,38 @@ jobs:
           LOADOWL_RUNNER: ${{ runner.environment }}
         run: ./.github/scripts/Test-FreshAccount.ps1
 
-      - name: Create draft release
+      - name: Create or refresh draft release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
           $assets = 'loadowl.exe', 'loadowl.exe.sha256', 'LICENSE', 'THIRD-PARTY.txt' |
             ForEach-Object { Join-Path 'target/portable' $_ }
+          $tag = $env:GITHUB_REF_NAME
+          $notes = Join-Path 'docs/releases' "$tag.md"
+          $commit = gh api "repos/{owner}/{repo}/commits/$tag" --jq '.sha'
+          if ($LASTEXITCODE -or $commit -cne $env:GITHUB_SHA) { throw 'Release tag moved.' }
+          $releases = gh release list --limit 100 --json tagName,isDraft
+          if ($LASTEXITCODE) { throw 'Cannot check existing releases.' }
+          $existing = @($releases | ConvertFrom-Json | Where-Object tagName -ceq $tag)
+          if ($existing.Count) {
+            if ($existing.Count -ne 1 -or $existing[0].isDraft -ne $true) {
+              throw 'Only a single unpublished draft can be refreshed.'
+            }
+            gh release upload $tag @assets --clobber
+            if ($LASTEXITCODE) { throw 'Draft upload failed.' }
+            if (Test-Path -LiteralPath $notes -PathType Leaf) {
+              gh release edit $tag --draft --notes-file $notes
+              if ($LASTEXITCODE) { throw 'Draft notes update failed.' }
+            }
+            return
+          }
+
           $options = @('--draft', '--verify-tag')
-          $notes = Join-Path 'docs/releases' "$env:GITHUB_REF_NAME.md"
           if (Test-Path -LiteralPath $notes -PathType Leaf) {
             $options += @('--notes-file', $notes)
           } else {
             $options += '--generate-notes'
           }
-          if ($env:GITHUB_REF_NAME.Contains('-')) { $options += '--prerelease' }
-          gh release create $env:GITHUB_REF_NAME @assets --title "LoadOwl $env:GITHUB_REF_NAME" @options
+          if ($tag.Contains('-')) { $options += '--prerelease' }
+          gh release create $tag @assets --title "LoadOwl $tag" @options

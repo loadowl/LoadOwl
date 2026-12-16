@@ -31,11 +31,11 @@ On vertical taskbars, LoadOwl uses Windows UI Automation to find free space. It 
 
 To remove LoadOwl, turn off startup, select **Exit** and delete the executable. To reset preferences, remove only the `LoadOwl` preferences key above while the app is closed. Resetting preferences also resets the startup default. The original Taskbar Monitor uses separate settings.
 
-## Optional GitHub actions
+## Optional updates and external links
 
 **Settings → About → Check for updates** makes a single HTTPS request for public LoadOwl releases at `api.github.com`. GitHub receives the request IP address and a generic LoadOwl user agent. LoadOwl compares versions on your PC. It sends no installed version, account token, settings, hardware details or readings. The result stays in memory until you exit. There are no background checks, automatic downloads or automatic installations.
 
-The other About buttons open GitHub in your default browser, where your usual browser sign-in and privacy settings apply. Feedback and bug reports begin as editable drafts with generic prompts. You decide what to share and when to submit. Opening the repository does not star it for you.
+The other About buttons open GitHub or the author’s website, `azadshaikh.com`, in your default browser. Your usual browser sign-in and privacy settings apply. Opening About alone makes no requests. Feedback and bug reports begin as editable drafts with generic prompts. You decide what to share and when to submit. Opening the repository does not star it for you.
 
 ## Planned features
 

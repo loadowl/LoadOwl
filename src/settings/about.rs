@@ -20,7 +20,11 @@ const LINE2: usize = 610;
 const STAR_TITLE: usize = 611;
 const INVITE: usize = 612;
 const STAR: usize = 613;
-pub(super) const CONTROLS: std::ops::RangeInclusive<usize> = HERO..=STAR;
+const LINE3: usize = 614;
+const AUTHOR: usize = 615;
+const WEBSITE: usize = 616;
+const PROFILE: usize = 617;
+pub(super) const CONTROLS: std::ops::RangeInclusive<usize> = HERO..=PROFILE;
 
 #[derive(Default)]
 struct State {
@@ -35,8 +39,8 @@ pub(super) unsafe fn create() -> Result<()> {
     for id in CONTROLS {
         let (class, style) = match id {
             HERO => (w!("STATIC"), WINDOW_STYLE(0x0d)), // SS_OWNERDRAW
-            LINE1 | LINE2 => (w!("STATIC"), WINDOW_STYLE(0x10)), // SS_ETCHEDHORZ
-            QUERY | RELEASES | FEEDBACK | BUG | ISSUES | STAR => (w!("BUTTON"), WS_TABSTOP),
+            LINE1 | LINE2 | LINE3 => (w!("STATIC"), WINDOW_STYLE(0x10)), // SS_ETCHEDHORZ
+            QUERY | RELEASES | FEEDBACK | BUG | ISSUES | STAR | WEBSITE | PROFILE => (w!("BUTTON"), WS_TABSTOP),
             _ => (w!("STATIC"), WINDOW_STYLE(0x80)), // SS_NOPREFIX
         };
         add(id, class, "", style)?;
@@ -45,7 +49,7 @@ pub(super) unsafe fn create() -> Result<()> {
 }
 
 pub(super) fn heading(id: usize) -> bool {
-    matches!(id, UPDATES | COMMUNITY | STAR_TITLE)
+    matches!(id, UPDATES | COMMUNITY | STAR_TITLE | AUTHOR)
 }
 
 pub(super) unsafe fn draw(item: &DRAWITEMSTRUCT) {
@@ -94,27 +98,38 @@ pub(super) unsafe fn draw(item: &DRAWITEMSTRUCT) {
     }
 }
 
-pub(super) unsafe fn layout(width: i32) {
+pub(super) unsafe fn layout(width: i32, height: i32) {
     let left = scale(24);
     let place = |id, x, y, w, h| {
         let _ = MoveWindow(control(id), left + x, scale(y), w, scale(h), true);
     };
     place(HERO, 0, 72, width, 88);
-    place(UPDATES, 0, 181, width - scale(212), 24);
-    place(MESSAGE, 0, 210, width - scale(212), 62);
+    // Compress the gaps at minimum window height, keeping buttons at full size.
+    let gap = if height < scale(586) { 9 } else { 18 };
     let right = width - scale(194);
-    place(QUERY, right, 178, scale(194), 35);
-    place(RELEASES, right, 220, scale(194), 35);
-    place(LINE1, 0, 274, width, 2);
-    place(COMMUNITY, 0, 294, width, 25);
+    let updates = 160 + gap;
+    place(UPDATES, 0, updates + 3, width - scale(212), 24);
+    place(MESSAGE, 0, updates + 30, width - scale(212), 48);
+    place(QUERY, right, updates, scale(194), 35);
+    place(RELEASES, right, updates + 42, scale(194), 35);
+    let community = updates + 78 + 2 * gap;
+    place(LINE1, 0, community - gap, width, 2);
+    place(COMMUNITY, 0, community, width, 25);
     let step = (width + scale(10)) / 3;
+    let buttons = community + 25 + gap / 2;
     for (i, id) in [FEEDBACK, BUG, ISSUES].into_iter().enumerate() {
-        place(id, i as i32 * step, 330, step - scale(10), 37);
+        place(id, i as i32 * step, buttons, step - scale(10), 37);
     }
-    place(LINE2, 0, 388, width, 2);
-    place(STAR_TITLE, 0, 408, width - scale(212), 24);
-    place(INVITE, 0, 434, width - scale(212), 40);
-    place(STAR, right, 414, scale(194), 38);
+    let star = buttons + 37 + 2 * gap;
+    place(LINE2, 0, star - gap, width, 2);
+    place(STAR_TITLE, 0, star, width - scale(212), 24);
+    place(INVITE, 0, star + 26, width - scale(212), 24);
+    place(STAR, right, star + 6, scale(194), 38);
+    let author = star + 50 + 2 * gap;
+    place(LINE3, 0, author - gap, width, 2);
+    place(AUTHOR, 0, author + 7, step - scale(10), 25);
+    place(WEBSITE, step, author, step - scale(10), 37);
+    place(PROFILE, 2 * step, author, step - scale(10), 37);
 }
 
 pub(super) unsafe fn show_page(active: bool) {
@@ -144,12 +159,18 @@ pub(super) unsafe fn show_page(active: bool) {
             "Gắn sao cho dự án để mọi người dễ tìm thấy hơn."
         ),
     );
+    label(
+        AUTHOR,
+        &format!("{}: {}", tr!("Author", "Tác giả"), env!("CARGO_PKG_AUTHORS")),
+    );
+    label(WEBSITE, "azadshaikh.com");
+    label(PROFILE, "GitHub · @azadshaikh");
     label(STAR, tr!("☆  Star on Git&Hub", "☆  Gắn sao trên Git&Hub"));
     label(
         STATUS,
         tr!(
-            "Checks are manual. No readings are sent. GitHub links open in your browser.",
-            "Chỉ kiểm tra khi bạn yêu cầu. Không gửi chỉ số. Liên kết GitHub mở trong trình duyệt."
+            "Checks are manual. No readings are sent. Links open in your browser.",
+            "Chỉ kiểm tra khi bạn yêu cầu. Không gửi chỉ số. Liên kết mở trong trình duyệt."
         ),
     );
     render();
@@ -214,7 +235,7 @@ pub(super) unsafe fn poll() {
     }
 }
 
-// Only open known project URLs. No logs, hardware information or settings in the forms.
+// Only open fixed project and author URLs. No logs, hardware information or settings in the forms.
 fn url(id: usize) -> Option<&'static str> {
     Some(match id {
         RELEASES => concat!(env!("CARGO_PKG_REPOSITORY"),"/releases"),
@@ -222,6 +243,8 @@ fn url(id: usize) -> Option<&'static str> {
         FEEDBACK => concat!(env!("CARGO_PKG_REPOSITORY"),"/issues/new?title=%5BFeedback%5D%20&body=What%20would%20make%20LoadOwl%20more%20useful%20to%20you%3F%0A%0A"),
         BUG => concat!(env!("CARGO_PKG_REPOSITORY"),"/issues/new?title=%5BBug%5D%20&body=Steps%20to%20reproduce%0A%0AExpected%20result%0A%0AActual%20result%0A%0A"),
         STAR => env!("CARGO_PKG_REPOSITORY"),
+        WEBSITE => "https://azadshaikh.com",
+        PROFILE => "https://github.com/azadshaikh",
         _ => return None,
     })
 }
@@ -253,8 +276,8 @@ pub(super) unsafe fn click(id: usize) {
             label(
                 STATUS,
                 tr!(
-                    "Couldn’t open your browser. Visit github.com/loadowl/LoadOwl.",
-                    "Không thể mở trình duyệt. Truy cập github.com/loadowl/LoadOwl."
+                    "Couldn’t open the link. Check your default browser.",
+                    "Không thể mở liên kết. Kiểm tra trình duyệt mặc định."
                 ),
             );
         }
@@ -274,6 +297,12 @@ pub(super) unsafe fn exercise() {
             .starts_with("https://github.com/loadowl/LoadOwl"));
     }
     assert_ne!(url(FEEDBACK), url(BUG));
+    for id in [AUTHOR, WEBSITE, PROFILE] {
+        assert!(IsWindowVisible(control(id)).as_bool());
+    }
+    assert_eq!(url(WEBSITE), Some("https://azadshaikh.com"));
+    assert_eq!(url(PROFILE), Some("https://github.com/azadshaikh"));
+    assert!(url(AUTHOR).is_none());
     let enabled =
         || windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(control(QUERY)).as_bool();
     assert!(enabled());

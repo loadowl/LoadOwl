@@ -165,13 +165,14 @@ Suppose the taskbar shows **43% CPU** while you export a document. The one-minut
 
 Open **Settings → About** to see the installed version. Choose **Check for updates** to compare it with recent public releases. Stable builds skip prereleases. Preview builds also check for newer previews. If an update is available, choose **View** to open [GitHub Releases](https://github.com/loadowl/LoadOwl/releases) and review the notes before downloading. Nothing installs automatically.
 
-![LoadOwl About with version, manual update check, feedback and GitHub links](settings-about.png)
+![LoadOwl About with version, manual update check, feedback and author links](settings-about.png)
 
 If the check cannot access the public feed, open **GitHub Releases** in your browser. Private previews require a GitHub account with repository access. An unavailable feed does not tell you whether your copy is current.
 
 - **Browse issues** lets you look for existing reports.
 - **Share feedback** and **Report an issue** open different drafts on GitHub. Review the text and remove sensitive details before submitting.
 - **Star on GitHub** opens the repository. Select **Star** there if you want to support the project.
+- **Author** links to [Azad Shaikh’s website](https://azadshaikh.com) and [GitHub profile](https://github.com/azadshaikh).
 
 ## Upgrade, roll back or remove
 

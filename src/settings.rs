@@ -335,7 +335,7 @@ unsafe fn layout() {
         );
     }
     preferences::layout(width, step);
-    about::layout(width);
+    about::layout(width, r.bottom);
     place(SEARCH, scale(24), scale(155), width, scale(28));
     place(LIST, scale(24), scale(195), width, r.bottom - scale(257));
     let footer = scale(if page() == 0 && step == 30 { 35 } else { 48 });
