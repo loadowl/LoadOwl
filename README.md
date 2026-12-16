@@ -1,86 +1,60 @@
-# Taskbar Monitor
+# LoadOwl
 
-Shows CPU, GPU, VRAM and RAM usage right on the Windows taskbar. Click it for details.
+**See what your Windows 11 machine is doing without opening Task Manager.**
 
-![Metrics bar on the taskbar](docs/taskbar.png)
+LoadOwl puts CPU, GPU, video memory and RAM usage on the taskbar. Click the numbers to see the last minute of activity. Right-click to choose what stays visible. The app runs locally without an account, telemetry or automatic update checks.
 
-![Detail panel](docs/popup.png)
+**Development build · Windows 11 x64 · Rust · [MIT](LICENSE)**
 
-## Features
+[Build from source](#build-from-source) · [Roadmap](docs/PLAN.md) · [Product requirements](docs/PRD.md) · [Privacy](PRIVACY.md)
 
-- **Lightweight**: a single ~350 KB exe using about 6 MB of RAM. No installer, no admin rights, no driver.
-- **Same numbers as Task Manager**: CPU and GPU come from Performance Counters (PDH). Works with NVIDIA, AMD and Intel graphics, including multi-GPU laptops.
-- **Detail panel**: per-thread CPU load, clock speed, RAM and commit charge, 3D / Copy / Video load per GPU, VRAM, and 60-second history graphs.
-- Choose which metrics appear on the bar (CPU, GPU, VRAM, RAM) from the right-click menu. CPU, GPU and RAM are shown by default.
-- Place the bar next to the notification area (default) or at the left edge of the taskbar, which is empty when the taskbar icons are centered.
-- Values ≥ 60% turn yellow, ≥ 85% turn red.
-- Hides automatically while a game or video is fullscreen.
-- Stays up to date: through the Microsoft Store, or from GitHub Releases for the manual download.
+![Taskbar overlay showing resource usage](docs/taskbar.png)
 
-The interface is available in English and Vietnamese. It follows the Windows display language by default and can be changed from the right-click menu.
+## What works today
 
-## Install
+- A one-second refresh on the primary taskbar. Show any combination of CPU, GPU, VRAM and RAM.
+- A detail panel with per-thread CPU load, clock speed, memory, process counts, uptime and per-adapter GPU graphs.
+- In-memory graphs for the last 60 samples. Yellow starts at 60% usage and red at 85%.
+- A choice of positions near the notification area or at the left edge when taskbar icons are centered.
+- Fullscreen hiding, optional start at sign-in and English or Vietnamese menus.
 
-From the [Microsoft Store](https://apps.microsoft.com/detail/9MVC9WD60H1S), or with winget:
+![Detail panel with CPU, memory and GPU charts](docs/popup.png)
 
-```
-winget install 9MVC9WD60H1S --source msstore
-```
+The screenshots show the interface inherited from [Taskbar Monitor](https://github.com/kieusonlam/taskbar-monitor). LoadOwl is an independent project in development. There is no LoadOwl installer or stable release yet.
 
-Or manually:
+## What's coming
 
-1. Download `taskbar-monitor.exe` from [Releases](https://github.com/kieusonlam/taskbar-monitor/releases/latest).
-2. Put it in a permanent folder, e.g. `%LOCALAPPDATA%\Programs\TaskbarMonitor\`, and run it.
-3. Right-click the bar and choose **Start with Windows**.
+The goal is to answer questions like *“What made the fans spin up during my call?”* even after the spike has passed.
 
-The exe is not code-signed yet, so SmartScreen may warn on first run: click **More info**, then **Run anyway**.
+| Planned milestone | What you'll be able to do |
+| --- | --- |
+| Display and skins | Pick taskbars on multiple monitors, match Windows light or dark mode, and adjust colors and spacing. |
+| Apps and services | Sort running apps by resource use and inspect running, stopped and shared-host Windows services. |
+| Power and temperature | See supported sensor readings and battery discharge. Compare apps by estimated energy impact when evidence is available. |
+| Local history | Revisit a slowdown, inspect the processes active at that time, and pause or delete saved history. |
+| Local MCP | Let a trusted local agent query live and historical readings through an optional read-only interface. |
+| Guided fixes | Review likely causes and open the relevant Windows controls. Reversible tuning actions are planned after 1.0. |
 
-## Usage
-
-| Action | Result |
-|---|---|
-| Left-click the bar | Open / close the detail panel |
-| Esc or click elsewhere | Close the detail panel |
-| Right-click the bar | Menu: check for updates, metrics shown on the taskbar, position, start with Windows, language, exit |
-
-![Right-click menu](docs/menu.png)
-
-## Updates
-
-The Microsoft Store version is updated by the Store. The rest of this section applies to the manual download.
-
-The app checks for a new release 15 seconds after starting and then once a day. When one is available, a blue dot appears in the corner of the bar; right-click and choose **Update to vX.Y.Z**, and the app downloads the new exe, swaps it in and restarts.
-
-Headless update, for scripts or deploying to many machines:
-
-```
-taskbar-monitor.exe --update
-```
-
-Exit code: `0` already up to date, `10` updated, `1` error.
+See the [delivery plan](docs/PLAN.md) for release scope and the [phased PRD](docs/PRD.md) for acceptance tests. Sensor availability will depend on hardware. Persistent history, service inspection and MCP are **not available yet**.
 
 ## Build from source
 
-Requires Rust with the MSVC toolchain:
+Use Windows 11 x64 with stable Rust for MSVC, Visual Studio C++ Build Tools and a Windows SDK. In PowerShell, run
 
+```powershell
+git clone https://github.com/loadowl/loadowl.git
+Set-Location loadowl
+cargo test --locked
+cargo build --release --locked
+.\target\release\loadowl.exe
 ```
-cargo build --release
-```
 
-The binary is written to `target\release\taskbar-monitor.exe`.
+Click the bar to open the panel. Press **Esc** or click elsewhere to close it. Right-click the bar for settings or **Exit**. Exit before replacing the executable. If you enable **Start with Windows**, keep the executable in a permanent location.
 
-## Releasing
+The app stores preferences separately from Taskbar Monitor. Both overlays can occupy the same spot, so use one at a time. See [development notes](docs/DEVELOPMENT.md) for local setup and upstream synchronization.
 
-1. Bump `version` in `Cargo.toml` and commit.
-2. Push a matching tag: `git tag v0.2.0 && git push origin v0.2.0`.
-3. GitHub Actions builds the exe and publishes the release. Installed copies pick it up within a day.
+## Credit and license
 
-## Limitations
+LoadOwl is based on **[Taskbar Monitor by Lâm Kiều (@kieusonlam)](https://github.com/kieusonlam/taskbar-monitor)**. The original project provided the Win32 taskbar overlay, performance counters, GDI charts, popup and localization. We retained its [Git history](https://github.com/kieusonlam/taskbar-monitor/commit/e540ca1503c6f8cf6d845a14ad8360880537eb18) and original copyright notice.
 
-- Windows 11 no longer allows embedding into the taskbar, so the bar is a separate window placed over the taskbar. It only appears on the primary monitor's taskbar.
-- The left position is only available with centered taskbar icons (with left-aligned icons the Start button is there). If the Widgets button is shown, the bar leaves room for it at a fixed width.
-- No temperatures yet: reading CPU temperature requires a kernel driver.
-
-## License
-
-[MIT](LICENSE)
+LoadOwl is open source under the [MIT License](LICENSE). Please report LoadOwl issues [here](https://github.com/loadowl/loadowl/issues) without including private system data.

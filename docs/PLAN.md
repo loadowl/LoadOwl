@@ -1,0 +1,65 @@
+# LoadOwl delivery plan
+
+**Proposed on 16 December 2026** · [Phased requirements](PRD.md) · [Development notes](DEVELOPMENT.md) · [Privacy](../PRIVACY.md)
+
+Ship a useful portable Windows 11 x64 monitor early. Launch 1.0 when a user can investigate a past slowdown, identify a likely cause and keep the evidence on their machine. The dates below are planning targets for one maintainer with access to a second display and a test laptop. Move the dates if a release check fails.
+
+## Milestones
+
+| Phase | Target | Deliverable | Evidence needed to advance |
+| --- | --- | --- | --- |
+| 0 · Foundation | Dec 16–18, 2026 | Independent source build, MIT credit, offline defaults | Locked build and tests, clean Windows smoke test, privacy check |
+| 1 · Taskbar | Dec 21, 2026–Jan 8, 2027 | **0.1 preview** with per-display bars and skins | Two mixed-DPI displays, docking, fullscreen and Explorer recovery pass |
+| 2 · Investigation | Jan 11–22 | **0.2 alpha** with app and service inspection | Controlled load and shared-service scenarios reproduce correctly |
+| 3 · Sensors | Jan 25–Feb 5 | **0.3 alpha** with thermals, power and battery impact | Laptop and desktop evidence, sensor source and confidence labels |
+| 4 · History | Feb 8–19 | **0.4 beta** with opt-in local timeline | Reconstruct yesterday’s spike, validate retention, deletion and recovery |
+| 5 · Agent access | Feb 22–Mar 5 | **0.5 beta** with optional read-only MCP | Offline client agrees with the UI, permissions and result limits tested |
+| 6 · Release candidate | Mar 8–19 | **1.0 RC** with guided troubleshooting and final packaging | Seven consecutive days of dogfooding, clean install and rollback |
+| 7 · Public launch | Mar 22, 2027 | **1.0** on GitHub Releases | Verify the public download and checksums on a fresh machine |
+| 8 · Follow-up | Mar 23–Apr 5 | Stabilization and **1.1** proposal | Triage user reports, decide which reversible controls merit development |
+
+Dates after January are in 2027. Only the foundation is in progress. Each release needs a maintainer decision. No milestone implies an automatic publication.
+
+## First work queue
+
+| Order | Task | Finish condition |
+| --- | --- | --- |
+| 1 | Record the initial baseline | Save OS build, CPU, GPU, display layout, idle usage, memory and refresh timing on a laptop and desktop. Keep results local until sanitized. |
+| 2 | Establish Windows CI | Run locked tests, Clippy and a release build on pull requests. Record or fix inherited warnings. |
+| 3 | Split the sampling clock from the primary overlay | Simulate two windows and assert one global sample per second. |
+| 4 | Add the display inventory and placement model | Test negative coordinates, taskbar availability, scaling and monitor removal with fixtures. |
+| 5 | Ship the skin and placement settings together | Validate the first preview against the phase 1 matrix. |
+| 6 | Prototype power and thermal sources in parallel with display work | Record available sensors, units, access requirements and missing values before committing to supported hardware. |
+
+The maintainer owns code, review and release decisions. Testers supply opt-in compatibility reports. The sensor prototype may run early, but application energy estimates depend on process identity from phase 2. History and MCP consume the same validated samples as the UI.
+
+## Release checklist
+
+### Before tagging
+
+- [ ] Clear every phase acceptance test in the [PRD](PRD.md). Attach reproducible steps, environment, expected and observed results to the milestone.
+- [ ] Build from a clean checkout on Windows x64. Test fresh start, restart, startup opt-in, upgrade, exit and removal without admin rights.
+- [ ] Test an offline session. Check outgoing connections, saved files and registry changes with history and MCP off, then on when available.
+- [ ] Compare idle CPU, memory, disk writes and refresh timing with the baseline. Resolve regressions or document an approved budget change.
+- [ ] Fix all blockers involving data exposure, data loss, misleading readings, startup crashes or inaccessible controls. List lesser limitations in release notes.
+- [ ] Review dependency licenses, upstream attribution, privacy text, screenshots and English and Vietnamese strings.
+- [ ] Set the intended Cargo version and lockfile together. Test the exact commit and choose a matching version tag. Reserve stable tags for stable builds.
+
+### Prepare and publish
+
+- [ ] Push only the approved release tag. The [workflow](../.github/workflows/release.yml) tests, builds and creates a draft with `loadowl.exe`, its SHA-256 file and the MIT license.
+- [ ] Write release notes covering changes, supported hardware, unsigned or signed status, known issues, upgrade, rollback and where to report bugs. Mark previews as prereleases.
+- [ ] Check the draft assets on a clean machine. Compare `Get-FileHash .\loadowl.exe -Algorithm SHA256` with the detached checksum. Verify signature status separately.
+- [ ] Add a taskbar screenshot, a short diagnosis walkthrough using synthetic data and clear privacy controls. Remove identifying details. Include credit and MIT notice with distributions.
+- [ ] Publish manually. Verify the public release page and asset download while signed out. Repeat the hash check, run the downloaded build, then update the README download link. Announce only after verification.
+
+### First week and rollback
+
+- [ ] Check issues at 24 hours, 72 hours and seven days. Track reproduced defects, affected devices, successful clean installs and opt-in feedback without telemetry.
+- [ ] For a serious regression, pause promotion, mark the affected version in the README and release notes, and direct users to the last known-good build. For the first release, provide removal instructions.
+- [ ] Exit LoadOwl before replacing the binary. Preserve user history. If an older version cannot read the database, leave it untouched and start in memory-only mode. Never silently downgrade a schema.
+- [ ] Publish a corrected version under a new tag. Re-run the failed scenario and the clean install check.
+
+## Deferred decisions
+
+The initial distribution is a portable executable. Store packaging needs a separate LoadOwl identity. Decide on signing, WinGet and additional architectures after validating the portable release. A driver, cloud dashboard, remote agent endpoint and unattended system changes are outside 1.0.
