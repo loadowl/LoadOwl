@@ -50,6 +50,7 @@ pub fn tick() {
     });
     // A taskbar can disappear between discovery and window creation. Retry next tick.
     let _ = overlay::sync();
+    overlay::welcome::tick();
     popup::refresh();
     settings::refresh();
 }
@@ -93,6 +94,7 @@ fn run() -> std::result::Result<(), (&'static str, windows::core::Error)> {
         else {
             return Ok(());
         };
+        overlay::welcome::initialize();
         i18n::init();
 
         let mut monitor = Monitor::new();

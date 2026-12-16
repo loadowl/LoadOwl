@@ -17,6 +17,19 @@
 
 <img src="menu.png" width="185" alt="View dashboard, Settings, Show on taskbar, Appearance and Exit">
 
+### Find the widget
+
+**Preview feature.** The welcome tip is available in [builds from source](../README.md#build-from-source) after `v0.1.0-beta.1`.
+
+On first launch, a welcome tip points to one visible widget for ten seconds. If the taskbar is hidden, the tip waits until a widget can appear. Two gentle pulses highlight the readings unless Windows animations are disabled or high contrast is active. Click the tip to dismiss it, or use the widget immediately. Existing profiles skip the introduction.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="welcome-dark.png">
+  <img src="welcome-light.png" width="360" alt="Welcome tip pointing to the taskbar readings with shortcuts for the dashboard and Settings">
+</picture>
+
+To see the tip again, select **Settings → About → Show welcome tip**.
+
 ## Read the dashboard
 
 Turn on **Settings → General → Disk space (C:)** to replace the System section below RAM with a capacity widget. This option starts off. The bar and percentage show the fraction used. The two rows show used, total and available space in GiB for your Windows account. LoadOwl checks on opening and every ten seconds while the dashboard is in view. If C: is missing, inaccessible or not a fixed drive, the widget shows a dash. It never substitutes another drive.

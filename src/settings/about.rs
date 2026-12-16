@@ -24,7 +24,8 @@ const LINE3: usize = 614;
 const AUTHOR: usize = 615;
 const WEBSITE: usize = 616;
 const PROFILE: usize = 617;
-pub(super) const CONTROLS: std::ops::RangeInclusive<usize> = HERO..=PROFILE;
+const WELCOME: usize = 618;
+pub(super) const CONTROLS: std::ops::RangeInclusive<usize> = HERO..=WELCOME;
 
 #[derive(Default)]
 struct State {
@@ -40,7 +41,7 @@ pub(super) unsafe fn create() -> Result<()> {
         let (class, style) = match id {
             HERO => (w!("STATIC"), WINDOW_STYLE(0x0d)), // SS_OWNERDRAW
             LINE1 | LINE2 | LINE3 => (w!("STATIC"), WINDOW_STYLE(0x10)), // SS_ETCHEDHORZ
-            QUERY | RELEASES | FEEDBACK | BUG | ISSUES | STAR | WEBSITE | PROFILE => (w!("BUTTON"), WS_TABSTOP),
+            QUERY | RELEASES | FEEDBACK | BUG | ISSUES | STAR | WEBSITE | PROFILE | WELCOME => (w!("BUTTON"), WS_TABSTOP),
             _ => (w!("STATIC"), WINDOW_STYLE(0x80)), // SS_NOPREFIX
         };
         add(id, class, "", style)?;
@@ -123,8 +124,9 @@ pub(super) unsafe fn layout(width: i32, height: i32) {
     let star = buttons + 37 + 2 * gap;
     place(LINE2, 0, star - gap, width, 2);
     place(STAR_TITLE, 0, star, width - scale(212), 24);
-    place(INVITE, 0, star + 26, width - scale(212), 24);
+    place(INVITE, 0, star + 25, width - scale(212), 25);
     place(STAR, right, star + 6, scale(194), 38);
+    let _ = MoveWindow(control(WELCOME), left + right, height - scale(54), scale(194), scale(35), true);
     let author = star + 50 + 2 * gap;
     place(LINE3, 0, author - gap, width, 2);
     place(AUTHOR, 0, author + 7, step - scale(10), 25);
@@ -165,12 +167,13 @@ pub(super) unsafe fn show_page(active: bool) {
     );
     label(WEBSITE, "azadshaikh.com");
     label(PROFILE, "GitHub · @azadshaikh");
+    label(WELCOME, tr!("Show &welcome tip", "Xem lại hướng dẫn"));
     label(STAR, tr!("☆  Star on Git&Hub", "☆  Gắn sao trên Git&Hub"));
     label(
         STATUS,
         tr!(
             "Checks are manual. No readings are sent. Links open in your browser.",
-            "Chỉ kiểm tra khi bạn yêu cầu. Không gửi chỉ số. Liên kết mở trong trình duyệt."
+            "Kiểm tra thủ công. Không gửi chỉ số. Liên kết mở trong trình duyệt."
         ),
     );
     render();
@@ -250,7 +253,16 @@ fn url(id: usize) -> Option<&'static str> {
 }
 
 pub(super) unsafe fn click(id: usize) {
-    if id == QUERY {
+    if id == WELCOME {
+        if !crate::overlay::welcome::replay(WINDOW.get()) {
+            label(STATUS, tr!(
+                "The widget is hidden. Make room on the taskbar and try again.",
+                "Tiện ích đang ẩn. Hãy tạo khoảng trống trên thanh tác vụ rồi thử lại."
+            ));
+        } else {
+            show_page(true);
+        }
+    } else if id == QUERY {
         STATE.with_borrow_mut(|s| {
             if s.pending.is_some() {
                 return;
@@ -290,6 +302,8 @@ pub(super) unsafe fn exercise() {
     assert!(!IsWindowVisible(control(TITLE)).as_bool());
     assert!(STATE.with_borrow(|s| s.pending.is_none() && s.result.is_none()));
     assert!(url(QUERY).is_none());
+    assert!(IsWindowVisible(control(WELCOME)).as_bool());
+    assert!(url(WELCOME).is_none());
     for id in [RELEASES, FEEDBACK, BUG, ISSUES, STAR] {
         assert!(IsWindowVisible(control(id)).as_bool());
         assert!(url(id)

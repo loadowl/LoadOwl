@@ -110,12 +110,28 @@ impl Layer {
     }
 
     pub fn present(
-        self,
+        mut self,
         hwnd: HWND,
         bg: COLORREF,
         solid: bool,
         scale: f32,
     ) -> windows::core::Result<()> {
+        let width = self.canvas.w as usize;
+        blend_background(self.pixels()?, width, bg, solid, scale);
+        self.show(hwnd, 255)
+    }
+
+    pub(crate) fn pixels(&mut self) -> windows::core::Result<&mut [u32]> {
+        // Finish GDI operations before accessing this layer's DIB directly.
+        unsafe {
+            GdiFlush().ok()?;
+            Ok(std::slice::from_raw_parts_mut(
+                self.pixels, self.canvas.w as usize * self.canvas.h as usize,
+            ))
+        }
+    }
+
+    pub(crate) fn show(&self, hwnd: HWND, opacity: u8) -> windows::core::Result<()> {
         use windows::Win32::UI::WindowsAndMessaging::{UpdateLayeredWindow, ULW_ALPHA};
         let size = SIZE {
             cx: self.canvas.w,
@@ -124,16 +140,10 @@ impl Layer {
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
             BlendFlags: 0,
-            SourceConstantAlpha: 255,
+            SourceConstantAlpha: opacity,
             AlphaFormat: AC_SRC_ALPHA as u8,
         };
         unsafe {
-            // GDI writes RGB and leaves alpha undefined. Finish drawing before
-            // touching the DIB directly. The bitmap is owned until the blit ends.
-            GdiFlush().ok()?;
-            let pixels =
-                std::slice::from_raw_parts_mut(self.pixels, size.cx as usize * size.cy as usize);
-            blend_background(pixels, size.cx as usize, bg, solid, scale);
             UpdateLayeredWindow(
                 hwnd,
                 None,
@@ -149,7 +159,7 @@ impl Layer {
     }
 }
 
-fn premultiplied(tint: u32, alpha: u32) -> u32 {
+pub(crate) fn premultiplied(tint: u32, alpha: u32) -> u32 {
     let channel = |shift: u32| (((tint >> shift) & 255) * alpha + 127) / 255;
     (alpha << 24) | (channel(16) << 16) | (channel(8) << 8) | channel(0)
 }
@@ -258,6 +268,16 @@ impl Canvas {
             SelectObject(dc, bmp.into());
             SetBkMode(dc, TRANSPARENT);
             Self { dc, bmp, w, h }
+        }
+    }
+
+    pub(crate) fn owl(&self, x: i32, y: i32, size: i32) {
+        use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, DrawIconEx, DI_NORMAL};
+        unsafe {
+            if let Ok(icon) = crate::icon::load(size) {
+                let _ = DrawIconEx(self.dc, x, y, icon, size, size, 0, None, DI_NORMAL);
+                let _ = DestroyIcon(icon);
+            }
         }
     }
 

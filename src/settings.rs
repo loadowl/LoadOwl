@@ -339,7 +339,8 @@ unsafe fn layout() {
     place(SEARCH, scale(24), scale(155), width, scale(28));
     place(LIST, scale(24), scale(195), width, r.bottom - scale(257));
     let footer = scale(if page() == 0 && step == 30 { 35 } else { 48 });
-    place(STATUS, scale(24), r.bottom - footer, width, footer);
+    let status_width = if page() == ABOUT { width - scale(208) } else { width };
+    place(STATUS, scale(24), r.bottom - footer, status_width, footer);
 }
 
 unsafe fn setup() {

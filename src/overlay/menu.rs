@@ -147,6 +147,7 @@ pub(crate) unsafe fn keyboard_menu() {
 }
 
 pub(super) unsafe fn context_menu(hwnd: HWND, keyboard: bool) {
+    welcome::dismiss();
     if PREVIEW.get().is_some() {
         return;
     }

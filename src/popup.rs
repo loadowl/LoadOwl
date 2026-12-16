@@ -78,6 +78,7 @@ pub fn detach(bar: HWND) {
 }
 
 pub fn toggle(bar: HWND) {
+    overlay::welcome::dismiss();
     let p = POPUP.get();
     unsafe {
         if ANCHOR.get() == bar {

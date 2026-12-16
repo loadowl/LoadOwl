@@ -194,6 +194,7 @@ pub(crate) unsafe fn dashboard_settings(hwnd: HWND) {
 }
 
 pub(crate) unsafe fn quit() {
+    welcome::dismiss();
     let _ = KillTimer(Some(host()), popup::TIMER_TICK);
     for bar in bars::current() {
         let _ = DestroyWindow(bar.hwnd);
@@ -211,6 +212,7 @@ fn message(text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
     unsafe { MessageBoxW(Some(host()), &HSTRING::from(text), w!("LoadOwl"), flags) }
 }
 
+pub(crate) mod welcome;
 mod vertical;
 mod widget;
 pub(crate) use widget::draw_bar;
@@ -512,7 +514,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
         }
         WM_APP_APPBAR if matches!(wp.0 as u32, ABN_FULLSCREENAPP | ABN_POSCHANGED) => update_position(hwnd),
+        WM_SHOWWINDOW if wp.0 == 0 => welcome::detach(hwnd),
+        WM_MOVE | WM_SIZE => welcome::detach(hwnd),
         WM_DESTROY => {
+            welcome::detach(hwnd);
             appbar(hwnd, ABM_REMOVE);
             if let Some(bar) = bars::find(hwnd) {
                 bar.geometry.stop();

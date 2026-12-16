@@ -44,7 +44,7 @@ fn system_contrast() -> bool {
     }
 }
 
-fn system_accent() -> COLORREF {
+pub(super) fn system_accent() -> COLORREF {
     let mut color = 0;
     unsafe {
         if DwmGetColorizationColor(&mut color, &mut BOOL(0)).is_ok() {

@@ -147,6 +147,7 @@ unsafe fn exercise_session() {
     }
     assert_eq!(load_shown(), DEFAULT_SHOWN);
     assert!(!autostart::enabled());
+    welcome::initialize();
     autostart::initialize();
     assert!(autostart::enabled());
     i18n::init();
@@ -186,6 +187,7 @@ unsafe fn exercise_session() {
         assert_eq!((fresh.profile.skin,fresh.profile.accent),(0,4));
     }
     let bar = bars[0].hwnd;
+    welcome::exercise(primary, bar);
     crate::icon::verify(bar);
     crate::icon::verify(panel);
     assert!(!IsWindowVisible(panel).as_bool());
