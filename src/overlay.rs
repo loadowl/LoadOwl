@@ -58,13 +58,13 @@ const MA_NOACTIVATE: isize = 3;
 /// Appbar notifications from the shell. wParam: ABN_* code.
 const WM_APP_APPBAR: u32 = WM_APP + 4;
 
-const LABELS: [&str; 4] = ["CPU", "GPU", "VRAM", "RAM"];
+const LABELS: [&str; 6] = ["CPU", "GPU", "VRAM", "RAM", "PWR", "TEMP"];
 const ID_SHOW: usize = 120; // + index into LABELS
 const ID_POS_RIGHT: usize = 130;
 const ID_POS_LEFT: usize = 131;
 
 /// One bit per entry of LABELS. Existing global choices seed new display profiles.
-const DEFAULT_SHOWN: u32 = 0b1011;
+const DEFAULT_SHOWN: u32 = 0b11_1011;
 const SETTINGS_KEY: PCWSTR = w!("Software\\LoadOwl");
 const SHOWN_VALUE: PCWSTR = w!("Metrics");
 /// Where the bar sits on the taskbar: 0 = right, next to the notification area; 1 = left edge.
@@ -75,7 +75,7 @@ thread_local! {
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
 }
 
-fn read_dword(key: PCWSTR, name: PCWSTR) -> Option<u32> {
+pub(crate) fn read_dword(key: PCWSTR, name: PCWSTR) -> Option<u32> {
     let mut v = 0u32;
     let mut size = 4u32;
     let r = unsafe {
@@ -92,7 +92,7 @@ fn read_dword(key: PCWSTR, name: PCWSTR) -> Option<u32> {
     (r == ERROR_SUCCESS).then_some(v)
 }
 
-fn write_setting(key: PCWSTR, name: PCWSTR, v: u32) {
+pub(crate) fn write_setting(key: PCWSTR, name: PCWSTR, v: u32) {
     unsafe {
         let _ = RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_DWORD.0, Some(&v as *const u32 as _), 4);
     }
@@ -165,7 +165,7 @@ unsafe fn create(tray: HWND, id: u64) -> Result<bars::Bar> {
     TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
     appbar(hwnd, ABM_NEW);
     let profile = Profile::load(id);
-    Ok(bars::Bar { hwnd, tray, detached, id, profile, paint_compact: profile.compact })
+    Ok(bars::Bar { hwnd, tray, detached, id, profile, paint_metrics: profile.metrics, paint_compact: profile.compact })
 }
 
 /// Registered as an appbar (without reserving any screen space) only to get ABN_FULLSCREENAPP the
@@ -203,8 +203,8 @@ struct Layout {
     pad: i32,
     gap_label: i32,
     gap_item: i32,
-    label_w: [i32; 4],
-    value_w: i32,
+    label_w: [i32; 6],
+    value_w: [i32; 6],
     width: i32,
 }
 
@@ -218,14 +218,14 @@ fn layout(scale: f32, profile: Profile) -> Layout {
     c.font(&f);
     let p = |v| px(v, scale);
     let label_w = LABELS.map(|l| c.measure(l).0);
-    // Value slots are sized for "100%" so the bar doesn't change width as numbers change
-    let value_w = c.measure("100%").0;
+    // Fixed slots prevent jitter as percentages, watts and temperatures change.
+    let value_w = ["100%", "100%", "100%", "100%", "9999W", "399°F"].map(|v| c.measure(v).0);
     let (pad, gap_label, gap_item) =
         if profile.compact { (p(7.0), p(3.0), p(8.0)) } else { (p(12.0), p(6.0), p(16.0)) };
     let n = (0..LABELS.len()).filter(|&i| profile.shown(i)).count() as i32;
     let width = 2 * pad
-        + (0..LABELS.len()).filter(|&i| profile.shown(i)).map(|i| label_w[i]).sum::<i32>()
-        + n * (gap_label + value_w)
+        + (0..LABELS.len()).filter(|&i| profile.shown(i)).map(|i| label_w[i] + value_w[i]).sum::<i32>()
+        + n * gap_label
         + (n - 1) * gap_item;
     Layout { pad, gap_label, gap_item, label_w, value_w, width }
 }
@@ -253,7 +253,12 @@ pub fn update_position(hwnd: HWND) {
                 rect = target_rect(tray, profile);
             }
         }
-        bars::set_compact(hwnd, profile.compact);
+        if rect.is_none() && profile.metrics & 48 != 0 && profile.metrics & 15 != 0 {
+            // Retain a way to open settings on a narrow taskbar. Sensor details remain in the panel.
+            profile.metrics &= 15;
+            rect = target_rect(tray, profile);
+        }
+        bars::set_layout(hwnd, profile.compact, profile.metrics);
         let Some((x, y, w, h)) = rect else {
             if visible {
                 popup::detach(hwnd);
@@ -434,7 +439,7 @@ unsafe fn paint(hwnd: HWND) {
     let mut rc = RECT::default();
     let _ = GetClientRect(hwnd, &mut rc);
     let scale = GetDpiForWindow(hwnd) as f32 / 96.0;
-    let profile = bars::find(hwnd).map(|b| Profile { compact: b.paint_compact, ..b.profile }).unwrap_or_default();
+    let profile = bars::find(hwnd).map(|b| Profile { compact: b.paint_compact, metrics: b.paint_metrics, ..b.profile }).unwrap_or_default();
     let l = layout(scale, profile);
     let colors = Palette::resolve(profile);
 
@@ -458,14 +463,20 @@ unsafe fn paint(hwnd: HWND) {
     let mut x = l.pad;
     for (i, label) in LABELS.iter().enumerate().filter(|&(i, _)| profile.shown(i)) {
         c.text(x, y, label, if profile.accent == 4 { colors.dim } else { colors.accent });
-        x += l.label_w[i] + l.gap_label + l.value_w;
+        x += l.label_w[i] + l.gap_label + l.value_w[i];
+        if i >= 4 {
+            let value = with_monitor(|m| m.sensors.short(i == 4)).unwrap_or_else(||"–".into());
+            c.text_right(x, y, &value, colors.text);
+            x += l.gap_item;
+            continue;
+        }
         match vals[i] {
             Some(v) => {
                 let ink = colors.load_color(v);
                 c.text_right(x, y, &format!("{v:.0}%"), ink);
                 if v >= 60.0 {
                     let line = px(if v >= 85.0 { 3.0 } else { 1.0 }, scale).max(1);
-                    c.fill(x - l.value_w, y + c.measure("0").1, l.value_w, line, ink);
+                    c.fill(x - l.value_w[i], y + c.measure("0").1, l.value_w[i], line, ink);
                 }
             }
             None => c.text_right(x, y, "–", colors.dim),

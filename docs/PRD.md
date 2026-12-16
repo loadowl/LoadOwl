@@ -21,6 +21,7 @@ The primary users are Windows laptop owners, people working across several displ
 ## Release rules
 
 - **Local processing.** No accounts, telemetry, remote inference, automatic downloads or network listener. Monitoring works offline as an ordinary Windows user. No mandatory driver or background Windows service.
+- **Feature defaults.** Retain existing settings. Enable power and temperature by default. Expose every other new feature as a separate opt-in in Settings. A fresh profile or upgrade must never start optional collection silently.
 - **Opt-in persistence.** Default to a 60-sample memory buffer. Saving history, recording app identities and allowing agent queries are separate choices. Startup is also optional.
 - **Evidence quality.** Each reading carries a timestamp, unit, source and status. Distinguish measured, estimated, unavailable, stale and access denied. Do not turn missing data into zero. Show coverage when ranking apps and avoid claims of proven causality.
 - **Low overhead.** Proposed budgets on a documented reference laptop and desktop are average CPU below 1% of total machine capacity and private memory under 40 MiB for the default collapsed view. After a two-minute warmup, sample for 15 minutes at idle, then repeat with two displays and separately with history enabled. Record median and 95th-percentile UI latency. Aim for panel opening under 200 ms at the 95th percentile over 30 opens. Report hardware, Windows build, power mode and feature settings.
@@ -58,6 +59,8 @@ Budgets are acceptance targets. The first measurements belong in the phase 0 tes
 
 ## Phase 2 · Processes and services
 
+**Implemented · 16 December 2026.** See the [verification record](PHASE-2.md). App ranking, process inspection and service inspection are independent choices. The live view distinguishes process I/O from system-wide physical disk rates. Disk-only attribution per process remains a measurement limitation.
+
 **User story.** I can tell which app is using resources and which services share its host process.
 
 - Provide searchable, sortable app and process views with CPU, working set, disk read/write rates and GPU when available. Allow grouping by app and expanding into process instances.
@@ -68,6 +71,8 @@ Budgets are acceptance targets. The first measurements belong in the phase 0 tes
 **Exit test.** Start and stop a controlled CPU workload. Verify its rise and fall and compare service listings against Windows Services under the same account. Test a shared host, stopped service, missing counters, access denial, rapid process exit and simulated PID reuse.
 
 ## Phase 3 · Thermals, power and battery
+
+**Delivered early in Phase 2.** Native power, battery status, supported GPU temperatures and thermal zones are on by default. Additional providers, unplugged energy integration and app impact remain in this phase and require opt-in.
 
 **User story.** I can distinguish a hot component, a power-hungry app and ordinary charging.
 

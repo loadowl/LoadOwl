@@ -36,7 +36,7 @@ pub fn round_corners(hwnd: HWND, pref: DWM_WINDOW_CORNER_PREFERENCE) {
     }
 }
 
-pub struct Font(HFONT);
+pub struct Font(pub(crate) HFONT);
 
 impl Font {
     pub fn new(px: i32, weight: i32) -> Self {

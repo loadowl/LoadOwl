@@ -6,6 +6,7 @@ pub(super) const ID_ACCENT: usize = 170;
 pub(super) const ID_WARN: usize = 180;
 pub(super) const ID_INSET: usize = 190;
 pub(super) const ID_RESET: usize = 200;
+pub(super) const ID_SETTINGS: usize = 202;
 const ID_DETAILS: usize = 201;
 pub(super) const ID_DISPLAY: usize = 300;
 
@@ -36,13 +37,21 @@ pub(super) unsafe fn build_menu(bar: bars::Bar, screens: &[Display]) -> Result<H
         ID_DETAILS,
         tr!("&View details", "&Xem chi tiết"),
     );
+    item(
+        menu,
+        MF_STRING,
+        ID_SETTINGS,
+        tr!("&Settings and activity…", "&Cài đặt và hoạt động…"),
+    );
     item(menu, MF_SEPARATOR, 0, "");
     let check = |on: bool| if on { MF_CHECKED } else { MF_UNCHECKED };
     if let Ok(sub) = CreatePopupMenu() {
-        let last = profile.metrics.count_ones() == 1;
+        let last = profile.effective().count_ones() == 1;
         for (i, label) in LABELS.iter().enumerate() {
             // The last metric left can't be turned off, or the bar would be empty
-            let grayed = if last && profile.shown(i) {
+            let grayed = if (last && profile.shown(i))
+                || (i >= 4 && !crate::features::enabled(1 << (i - 4)))
+            {
                 MF_GRAYED
             } else {
                 MF_ENABLED
@@ -323,7 +332,7 @@ fn changed(mut p: Profile, id: usize) -> Option<Profile> {
         ID_RESET => p = Profile::default(),
         ID_POS_LEFT => p.left = true,
         ID_POS_RIGHT => p.left = false,
-        _ if in_group(ID_SHOW, 4) => {
+        _ if in_group(ID_SHOW, LABELS.len()) => {
             p.metrics ^= 1 << (id - ID_SHOW);
             if p.metrics == 0 {
                 return None;
@@ -395,6 +404,7 @@ pub(super) unsafe fn handle_command(hwnd: HWND, command: usize) {
             }
         }
         ID_DETAILS => popup::toggle(hwnd),
+        ID_SETTINGS => crate::settings::open(),
         id @ (ID_PRIMARY | ID_ALL) => {
             displays::mode(if id == ID_ALL {
                 displays::ALL

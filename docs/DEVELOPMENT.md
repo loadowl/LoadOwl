@@ -58,6 +58,19 @@ cargo test --locked -- --exact overlay::tests::connected_taskbars --ignored --no
 
 See the [Phase 1 verification record](PHASE-1.md) for live, hosted and simulated checks. Never run the hosted Explorer restart script on a personal machine.
 
+## Activity and sensors
+
+The default suite opens the real native settings window on a private desktop. Run the following local checks separately on Windows. They inspect live system data, briefly exercise one CPU thread and print the results to the console.
+
+```powershell
+cargo test --locked --release inspect::tests -- --ignored --nocapture --test-threads=1
+cargo test --locked --release -- --exact sensors::tests::local_readings --ignored --nocapture
+```
+
+The service test checks exact name equality against Windows PowerShell. If a service is installed or removed during the two snapshots, repeat under stable conditions. Hardware counters vary by driver. See [Phase 2](PHASE-2.md) for measurement boundaries.
+
+`Features` under the existing LoadOwl user key is a DWORD. Bits 0 and 1 enable power and temperature, 2 through 4 enable apps, processes and services, and 5 selects Fahrenheit. A missing value defaults to 3. Add future features as opt-in bits, expose them in Settings and test that fresh profiles and upgrades leave their collectors idle.
+
 ## Before merging
 
 Run the tests and release build. Exercise the popup, fullscreen hiding, both positions, Start and Quick Settings and both languages. Check the single-instance behavior. Capture only the relevant app windows with private details removed. Follow the [release checklist](PLAN.md#release-checklist) before tagging.

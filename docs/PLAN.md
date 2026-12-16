@@ -10,8 +10,8 @@ Ship a useful portable Windows 11 x64 monitor early. Launch 1.0 when a user can 
 | --- | --- | --- | --- |
 | 0 · Foundation | Dec 16–18, 2026 | Independent source build, MIT credit, offline defaults | [Windows checks, measurements and limits](PHASE-0.md) |
 | 1 · Taskbar | Dec 21, 2026–Jan 8, 2027 | Per-display bars and skins implemented for **0.1 preview** | [Phase 1 verification and remaining hardware coverage](PHASE-1.md) |
-| 2 · Investigation | Jan 11–22 | **0.2 alpha** with app and service inspection | Controlled load and shared-service scenarios reproduce correctly |
-| 3 · Sensors | Jan 25–Feb 5 | **0.3 alpha** with thermals, power and battery impact | Laptop and desktop evidence, sensor source and confidence labels |
+| 2 · Investigation | Jan 11–22 | Implemented for **0.2 alpha** with opt-in inspection and native sensors | [Phase 2 checks and limitations](PHASE-2.md) |
+| 3 · Sensors | Jan 25–Feb 5 | **0.3 alpha** with expanded sensors and optional battery impact | Laptop and desktop evidence, sensor source and confidence labels |
 | 4 · History | Feb 8–19 | **0.4 beta** with opt-in local timeline | Reconstruct yesterday’s spike, validate retention, deletion and recovery |
 | 5 · Agent access | Feb 22–Mar 5 | **0.5 beta** with optional read-only MCP | Offline client agrees with the UI, permissions and result limits tested |
 | 6 · Release candidate | Mar 8–19 | **1.0 RC** with guided troubleshooting and final packaging | Seven consecutive days of dogfooding, clean install and rollback |
@@ -29,9 +29,9 @@ Dates after January are in 2027. Each release needs a maintainer decision. No mi
 | 3 | Shared sampling and primary or all taskbars · implemented | [Three-display check](DEVELOPMENT.md#multiple-taskbars) and automated tests confirm one sample per tick. |
 | 4 | Individual selection, placement and skins · implemented | [Phase 1 results](PHASE-1.md) include placement, keyboard navigation, preview, reset and profile recovery. |
 | 5 | Prepare the first preview | Repeat disruptive scenarios on dedicated hardware and complete the release checklist. |
-| 6 | Prototype power and thermal sources in parallel with display work | Record available sensors, units, access requirements and missing values before committing to supported hardware. |
+| 6 | Expand the [native sensor checks](PHASE-2.md) | Verify additional laptop and desktop providers and test unplugged energy intervals. |
 
-The maintainer owns code, review and release decisions. Testers supply opt-in compatibility reports. The sensor prototype may run early, but application energy estimates depend on process identity from phase 2. History and MCP consume the same validated samples as the UI.
+The maintainer owns code, review and release decisions. Testers supply opt-in compatibility reports. Power and temperature ship enabled alongside existing taskbar features. All other additions require opt-in from Settings. Application energy estimates depend on process identity from Phase 2. History and MCP consume the same validated samples as the UI.
 
 ## Release checklist
 

@@ -84,11 +84,13 @@ struct Adapter {
     name: String,
     /// "0x00000000_0x0000d1e3", matches PDH instance names
     luid: String,
+    id: windows::Win32::Foundation::LUID,
     vram_total: u64,
     seen_engines: [bool; ENGINE_LABELS.len()],
 }
 
 pub struct Monitor {
+    pub sensors: crate::sensors::Hub,
     pdh: Pdh,
     adapters: Vec<Adapter>,
     pub cpu_name: String,
@@ -105,6 +107,7 @@ impl Monitor {
         let n = adapters.len();
         Self {
             pdh: Pdh::new(),
+            sensors: Default::default(),
             adapters,
             cpu_name: cpu_name(),
             snap: Snapshot::default(),
@@ -233,6 +236,7 @@ impl Monitor {
             push(&mut self.gpu_hist[i], g.util);
             push(&mut self.vram_hist[i], g.vram_pct());
         }
+        self.sensors.tick(s.main_gpu.and_then(|i| self.adapters.get(i)).map(|a| a.id));
         self.snap = s;
     }
 }
@@ -255,7 +259,7 @@ fn engine_kind(ty: &str) -> Option<usize> {
     }
 }
 
-struct Pdh {
+pub(crate) struct Pdh {
     query: PDH_HQUERY,
     cpu: Option<PDH_HCOUNTER>,
     cores: Option<PDH_HCOUNTER>,
@@ -272,34 +276,49 @@ struct Pdh {
 const FMT: PDH_FMT = PDH_FMT(PDH_FMT_DOUBLE.0 | 0x8000);
 
 impl Pdh {
-    fn new() -> Self {
+    pub fn empty() -> Self {
         let mut query = PDH_HQUERY::default();
         unsafe { PdhOpenQueryW(PCWSTR::null(), 0, &mut query) };
-        let add = |path: PCWSTR| {
-            let mut c = PDH_HCOUNTER::default();
-            (unsafe { PdhAddEnglishCounterW(query, path, 0, &mut c) } == 0).then_some(c)
-        };
-        let pdh = Self {
+        Self {
             query,
-            // Utility reflects processor performance. Task Manager can display busy time
-            // instead. Keep the distinction explicit in the baseline comparison.
-            cpu: add(w!("\\Processor Information(_Total)\\% Processor Utility"))
-                .or_else(|| add(w!("\\Processor Information(_Total)\\% Processor Time"))),
-            cores: add(w!("\\Processor Information(*)\\% Processor Utility"))
-                .or_else(|| add(w!("\\Processor Information(*)\\% Processor Time"))),
-            freq: add(w!("\\Processor Information(_Total)\\Processor Frequency")),
-            perf: add(w!("\\Processor Information(_Total)\\% Processor Performance")),
-            gpu_engine: add(w!("\\GPU Engine(*)\\Utilization Percentage")),
-            gpu_dedicated: add(w!("\\GPU Adapter Memory(*)\\Dedicated Usage")),
-            gpu_shared: add(w!("\\GPU Adapter Memory(*)\\Shared Usage")),
+            cpu: None,
+            cores: None,
+            freq: None,
+            perf: None,
+            gpu_engine: None,
+            gpu_dedicated: None,
+            gpu_shared: None,
             buf: Vec::new(),
-        };
+        }
+    }
+    pub fn add(&self, path: PCWSTR) -> Option<PDH_HCOUNTER> {
+        let mut c = PDH_HCOUNTER::default();
+        (unsafe { PdhAddEnglishCounterW(self.query, path, 0, &mut c) } == 0).then_some(c)
+    }
+    pub fn collect(&self) -> bool {
+        unsafe { PdhCollectQueryData(self.query) == 0 }
+    }
+    fn new() -> Self {
+        let mut pdh = Self::empty();
+        // Utility reflects processor performance. Task Manager can display busy time
+        // instead. Keep the distinction explicit in the baseline comparison.
+        pdh.cpu = pdh
+            .add(w!("\\Processor Information(_Total)\\% Processor Utility"))
+            .or_else(|| pdh.add(w!("\\Processor Information(_Total)\\% Processor Time")));
+        pdh.cores = pdh
+            .add(w!("\\Processor Information(*)\\% Processor Utility"))
+            .or_else(|| pdh.add(w!("\\Processor Information(*)\\% Processor Time")));
+        pdh.freq = pdh.add(w!("\\Processor Information(_Total)\\Processor Frequency"));
+        pdh.perf = pdh.add(w!("\\Processor Information(_Total)\\% Processor Performance"));
+        pdh.gpu_engine = pdh.add(w!("\\GPU Engine(*)\\Utilization Percentage"));
+        pdh.gpu_dedicated = pdh.add(w!("\\GPU Adapter Memory(*)\\Dedicated Usage"));
+        pdh.gpu_shared = pdh.add(w!("\\GPU Adapter Memory(*)\\Shared Usage"));
         // Rate counters need two samples; take the first now so the first tick already has values
-        unsafe { PdhCollectQueryData(query) };
+        pdh.collect();
         pdh
     }
 
-    fn value(&self, c: PDH_HCOUNTER) -> Option<f64> {
+    pub fn value(&self, c: PDH_HCOUNTER) -> Option<f64> {
         let mut v = PDH_FMT_COUNTERVALUE::default();
         let st = unsafe { PdhGetFormattedCounterValue(c, FMT, None, &mut v) };
         if st != 0 || v.CStatus > 1 {
@@ -309,7 +328,7 @@ impl Pdh {
     }
 
     /// Call `f(instance name, value)` for each instance of a wildcard counter.
-    fn each(&mut self, c: PDH_HCOUNTER, mut f: impl FnMut(&str, f64)) {
+    pub fn each(&mut self, c: PDH_HCOUNTER, mut f: impl FnMut(&str, f64)) {
         // The instance count can grow between the two calls (a new process starts using the GPU), so retry a few times
         for _ in 0..3 {
             let (mut size, mut count) = (0u32, 0u32);
@@ -373,6 +392,7 @@ fn enum_adapters() -> Vec<Adapter> {
         out.push(Adapter {
             name: String::from_utf16_lossy(&d.Description[..len]).trim().to_string(),
             luid,
+            id: d.AdapterLuid,
             vram_total: d.DedicatedVideoMemory as u64,
             seen_engines: Default::default(),
         });

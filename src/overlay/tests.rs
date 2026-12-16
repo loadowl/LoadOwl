@@ -210,9 +210,11 @@ unsafe fn exercise_session() {
     assert!(!fullscreen::active(primary));
 
     let menu = build_menu(bars[0], &displays::inventory()).unwrap();
-    assert_eq!(GetMenuItemCount(Some(menu)), 13);
-    assert_eq!(GetMenuItemID(menu, 12), ID_EXIT as u32);
+    assert_eq!(GetMenuItemCount(Some(menu)), 14);
+    assert_eq!(GetMenuItemID(menu, 13), ID_EXIT as u32);
     DestroyMenu(menu).unwrap();
+    handle_command(bar, ID_SETTINGS);
+    crate::settings::exercise();
 
     handle_command(bar, ID_AUTOSTART);
     assert!(autostart::enabled());
@@ -250,7 +252,7 @@ unsafe fn exercise_session() {
     );
 
     handle_command(bar, ID_SHOW + 2);
-    assert_eq!(Profile::load(1).metrics, 0b1111);
+    assert_eq!(Profile::load(1).metrics, 0b11_1111);
     handle_command(bar, ID_POS_LEFT);
     assert!(Profile::load(1).left);
     handle_command(bar, ID_POS_RIGHT);
@@ -296,7 +298,7 @@ unsafe fn exercise_session() {
         handle_command(other, cmd);
     }
     let custom = Profile {
-        metrics: 0b0110,
+        metrics: 0b11_0110,
         left: true,
         inset: 2,
         skin: 2,
@@ -306,12 +308,12 @@ unsafe fn exercise_session() {
     };
     assert_eq!(Profile::load(2), custom);
     assert_eq!(bars::find(other).unwrap().profile, custom);
-    assert_eq!(Profile::load(1).metrics, 0b1111);
+    assert_eq!(Profile::load(1).metrics, 0b11_1111);
     assert!(!Profile::load(1).left);
     assert_eq!(Profile::load(1).skin, 0);
     handle_command(other, ID_RESET);
     assert_eq!(Profile::load(2), Profile::default());
-    assert_eq!(Profile::load(1).metrics, 0b1111);
+    assert_eq!(Profile::load(1).metrics, 0b11_1111);
     custom.save(2);
     let screens = displays::inventory();
     displays::toggle(&screens, 1);
@@ -610,8 +612,8 @@ fn connected_taskbars() {
             let mut rect = RECT::default();
             GetWindowRect(bar.hwnd, &mut rect).unwrap();
             println!(
-                "{} DPI, visible={visible}, bounds={rect:?}",
-                GetDpiForWindow(tray)
+                "{} DPI, visible={visible}, fullscreen={}, fits={}, bounds={rect:?}",
+                GetDpiForWindow(tray), fullscreen::active(tray), target_rect(tray, bar.profile).is_some()
             );
             if fullscreen::active(tray) {
                 assert!(!visible);

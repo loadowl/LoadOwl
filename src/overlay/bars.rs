@@ -11,6 +11,7 @@ pub(super) struct Bar {
     pub id: u64,
     pub profile: Profile,
     pub paint_compact: bool,
+    pub paint_metrics: u32,
 }
 
 thread_local! {
@@ -50,10 +51,11 @@ pub(super) unsafe fn taskbars(all: bool) -> Vec<HWND> {
     trays
 }
 
-pub(super) fn set_compact(hwnd: HWND, compact: bool) {
+pub(super) fn set_layout(hwnd: HWND, compact: bool, metrics: u32) {
     BARS.with(|bars| {
         if let Some(bar) = bars.borrow_mut().iter_mut().find(|b| b.hwnd == hwnd) {
             bar.paint_compact = compact;
+            bar.paint_metrics = metrics;
         }
     });
 }

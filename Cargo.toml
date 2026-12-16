@@ -11,6 +11,12 @@ edition = "2021"
 version = "0.62"
 features = [
     "ApplicationModel",
+    "System_Diagnostics",
+    "Win32_System_Com",
+    "Wdk_Graphics_Direct3D",
+    "Win32_System_Power",
+    "Win32_System_Services",
+    "Win32_UI_Controls",
     "Foundation",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",

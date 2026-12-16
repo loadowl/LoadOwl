@@ -202,7 +202,7 @@ impl Profile {
         let choice = |name, max| get(name).filter(|v| *v <= max).unwrap_or_default();
         Self {
             metrics: get(SHOWN_VALUE)
-                .filter(|v| (1..16).contains(v))
+                .filter(|v| (1..64).contains(v))
                 .unwrap_or_else(load_shown),
             left: get(POSITION_VALUE).or_else(|| read_dword(SETTINGS_KEY, POSITION_VALUE))
                 == Some(1),
@@ -229,8 +229,17 @@ impl Profile {
         }
     }
 
+    pub fn effective(self) -> u32 {
+        let flags = crate::features::flags() & crate::features::SENSORS;
+        let bits = self.metrics & (15 | (flags << 4));
+        if bits == 0 {
+            1
+        } else {
+            bits
+        }
+    }
     pub fn shown(self, i: usize) -> bool {
-        self.metrics & (1 << i) != 0
+        self.effective() & (1 << i) != 0
     }
 }
 

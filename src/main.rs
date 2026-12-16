@@ -5,6 +5,10 @@ mod i18n;
 
 mod autostart;
 mod gdi;
+mod inspect;
+mod settings;
+mod features;
+mod sensors;
 mod metrics;
 mod overlay;
 mod package;
@@ -45,6 +49,7 @@ pub fn tick() {
     // A taskbar can disappear between discovery and window creation. Retry next tick.
     let _ = overlay::sync();
     popup::refresh();
+    settings::refresh();
 }
 
 /// The taskbar reclaims the top of the z-order on foreground changes, and also on its own (e.g. when
@@ -106,6 +111,7 @@ fn run() -> std::result::Result<(), (&'static str, windows::core::Error)> {
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+            if settings::dialog(&msg) { continue; }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }

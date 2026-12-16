@@ -226,6 +226,14 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
         d.line(tr!("Shared memory", "Bộ nhớ dùng chung"), &format!("{} GB", gb(g.shared_used)));
         d.spark(&m.gpu_hist[i], colors.gpu, Some((&m.vram_hist[i], colors.vram)));
     }
+    if crate::features::enabled(crate::features::SENSORS) {
+        d.divider();
+        let age = m.sensors.age().map(|s| format!("{s} s")).unwrap_or_default();
+        d.header(tr!("Hardware sensors", "Cảm biến"), &age, colors.accent);
+        for (name, value) in m.sensors.lines() {
+            d.line(&name, &value);
+        }
+    }
     let right_h = d.y;
 
     let h = left_h.max(right_h) + pad;
