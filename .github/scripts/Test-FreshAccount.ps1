@@ -20,13 +20,25 @@ function Test-StartupEntry {
 }
 if (Test-StartupEntry) { exit 12 }
 $exe = Join-Path $PSScriptRoot 'loadowl.exe'
-$first = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
+function Start-Portable {
+    # ShellExecute can delegate to the logged-in shell instead of our new account.
+    $info = [Diagnostics.ProcessStartInfo]::new($exe)
+    $info.UseShellExecute = $false
+    $info.CreateNoWindow = $true
+    $info.WindowStyle = 'Hidden'
+    $info.WorkingDirectory = $PSScriptRoot
+    [Diagnostics.Process]::Start($info)
+}
+$first = Start-Portable
 try {
     $rows = netstat.exe -ano
     if ($LASTEXITCODE -ne 0 -or $rows -match ('^\s*(TCP|UDP)\s.*\s' + $first.Id + '\s*$')) { exit 20 }
     Start-Sleep -Seconds 4
-    if ($first.HasExited) { exit 13 }
-    $second = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
+    if ($first.HasExited) {
+        if ($first.ExitCode -ne 0) { exit $first.ExitCode }
+        exit 13
+    }
+    $second = Start-Portable
     try {
         if (!$second.WaitForExit(5000) -or $second.ExitCode -ne 0) { exit 14 }
         # Observe past the upstream updater's original 15-second startup delay.
@@ -59,7 +71,11 @@ try {
     $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
     $child = Start-Process -FilePath "$PSHOME\pwsh.exe" -Credential $credential -LoadUserProfile -WindowStyle Hidden -WorkingDirectory $folder -ArgumentList '-NoProfile','-NonInteractive','-File',('"' + $test + '"') -PassThru
     if (!$child.WaitForExit(90000)) { throw 'Standard-user smoke test timed out.' }
-    if ($child.ExitCode -ne 0) { throw "Standard-user smoke test failed at code $($child.ExitCode)." }
+    if ($child.ExitCode -ne 0) {
+        Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000; StartTime=$child.StartTime} -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'loadowl\.exe' } | Select-Object -First 1 -ExpandProperty Message
+        throw ("Standard-user smoke test failed at code {0} (0x{0:X8})." -f $child.ExitCode)
+    }
     Write-Output 'Fresh standard profile passed launch, duplicate exit, startup defaults and endpoint checks.'
 } finally {
     Remove-LocalUser -SID $user.SID

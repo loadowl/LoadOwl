@@ -281,7 +281,8 @@ impl Pdh {
         };
         let pdh = Self {
             query,
-            // "% Processor Utility" is what Task Manager shows; fall back to "% Processor Time" on older systems
+            // Utility reflects processor performance. Task Manager can display busy time
+            // instead. Keep the distinction explicit in the baseline comparison.
             cpu: add(w!("\\Processor Information(_Total)\\% Processor Utility"))
                 .or_else(|| add(w!("\\Processor Information(_Total)\\% Processor Time"))),
             cores: add(w!("\\Processor Information(*)\\% Processor Utility"))
@@ -344,6 +345,14 @@ impl Pdh {
     }
 }
 
+impl Drop for Pdh {
+    fn drop(&mut self) {
+        if !self.query.is_invalid() {
+            unsafe { PdhCloseQuery(self.query) };
+        }
+    }
+}
+
 fn enum_adapters() -> Vec<Adapter> {
     let mut out: Vec<Adapter> = Vec::new();
     let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else {
@@ -395,6 +404,29 @@ fn cpu_name() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Explicit local QA only. The GUI never writes or exports these readings.
+    #[test]
+    #[ignore = "manual comparison with the Task Manager performance page"]
+    fn compare_task_manager() {
+        use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+        let mut monitor = Monitor::new();
+        let mut busy = PDH_HCOUNTER::default();
+        let path = w!("\\Processor Information(_Total)\\% Processor Time");
+        assert_eq!(unsafe { PdhAddEnglishCounterW(monitor.pdh.query, path, 0, &mut busy) }, 0);
+        monitor.tick();
+        let clock = Instant::now();
+        println!("unix_ms,loadowl_cpu_pct,busy_time_pct,ram_pct,gpu_pct");
+        for second in 1..=60 {
+            std::thread::sleep(Duration::from_secs(second).saturating_sub(clock.elapsed()));
+            monitor.tick();
+            let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
+            let s = &monitor.snap;
+            let gpu = s.main_gpu().map(|gpu| format!("{:.1}", gpu.util)).unwrap_or_default();
+            println!("{time},{:.1},{:.1},{:.1},{gpu}", s.cpu, monitor.pdh.value(busy).unwrap(), s.ram_pct());
+        }
+    }
 
     #[test]
     fn history_keeps_the_last_minute_in_order() {
