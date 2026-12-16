@@ -8,6 +8,9 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:LOADOWL_RUNNER -ne 'github-hosted' -
 $folder = Join-Path $env:PUBLIC "LoadOwl-smoke-$([guid]::NewGuid().ToString('N'))"
 $null = New-Item -ItemType Directory -Path $folder
 Copy-Item -LiteralPath 'target/release/loadowl.exe' -Destination $folder
+$suite = @(Get-ChildItem -LiteralPath 'target/debug/deps' -Filter 'loadowl-*.exe')
+if ($suite.Count -ne 1) { throw 'Expected one Windows test harness from cargo test.' }
+Copy-Item -LiteralPath $suite[0].FullName -Destination (Join-Path $folder 'session.exe')
 $test = Join-Path $folder 'smoke.ps1'
 @'
 $ErrorActionPreference = 'Stop'
@@ -63,6 +66,31 @@ try {
 } finally {
     if (!$first.HasExited) { $first.Kill(); $first.WaitForExit() }
 }
+# Exercise menu handlers on a private desktop under this same non-admin token.
+# Use the test child directly so endpoint polling follows the process owning the UI.
+$env:LOADOWL_ISOLATED_CHILD = '1'
+$env:LOADOWL_MEASURE_UI = '1'
+$info = [Diagnostics.ProcessStartInfo]::new((Join-Path $PSScriptRoot 'session.exe'))
+$info.UseShellExecute = $false
+$info.CreateNoWindow = $true
+$info.RedirectStandardError = $true
+$info.Arguments = '--exact overlay::tests::isolated_windows_session --nocapture'
+$ui = [Diagnostics.Process]::Start($info)
+try {
+    $polls = 0
+    while (!$ui.WaitForExit(200)) {
+        $rows = netstat.exe -ano
+        if ($LASTEXITCODE -or $rows -match ('^\s*(TCP|UDP)\s.*\s' + $ui.Id + '\s*$')) { exit 21 }
+        $polls++
+    }
+    if ($ui.ExitCode -ne 0 -or !$polls) {
+        [Console]::Error.WriteLine($ui.StandardError.ReadToEnd())
+        exit 22
+    }
+    if ((Test-StartupEntry) -or (Test-Path 'HKCU:\Software\LoadOwl')) { exit 23 }
+} finally {
+    if (!$ui.HasExited) { $ui.Kill(); $ui.WaitForExit() }
+}
 exit 0
 '@ | Set-Content -LiteralPath $test -Encoding utf8
 
@@ -84,7 +112,7 @@ try {
             Where-Object { $_.Message -match 'loadowl\.exe' } | Select-Object -First 1 -ExpandProperty Message
         throw ("Standard-user smoke test failed at code {0} (0x{0:X8})." -f $child.ExitCode)
     }
-    Write-Output 'Fresh standard profile passed launch, duplicate exit, startup defaults and endpoint checks.'
+    Write-Output 'Fresh standard profile passed launch, duplicate exit, startup toggle, menus, exit and endpoint checks.'
 } finally {
     Remove-LocalUser -SID $user.SID
 }
