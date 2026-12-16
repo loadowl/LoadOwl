@@ -403,9 +403,8 @@ unsafe fn paint(hwnd: HWND) {
     let _ = EndPaint(hwnd, &ps);
 }
 
-unsafe fn context_menu(hwnd: HWND) {
-    popup::close();
-    let Ok(menu) = CreatePopupMenu() else { return };
+unsafe fn build_menu() -> Result<HMENU> {
+    let menu = CreatePopupMenu()?;
     let item = |m: HMENU, flags: MENU_ITEM_FLAGS, id: usize, text: &str| {
         let _ = AppendMenuW(m, flags, id, &HSTRING::from(text));
     };
@@ -439,6 +438,12 @@ unsafe fn context_menu(hwnd: HWND) {
     }
     item(menu, MF_SEPARATOR, 0, "");
     item(menu, MF_STRING, ID_EXIT, tr!("Exit", "Thoát"));
+    Ok(menu)
+}
+
+unsafe fn context_menu(hwnd: HWND) {
+    popup::close();
+    let Ok(menu) = build_menu() else { return };
     let mut pt = POINT::default();
     let _ = GetCursorPos(&mut pt);
     // Open above the bar: the menu is in the ordinary band, so the taskbar may be drawn over it
@@ -456,7 +461,11 @@ unsafe fn context_menu(hwnd: HWND) {
         None,
     );
     let _ = DestroyMenu(menu);
-    match cmd.0 as usize {
+    handle_command(hwnd, cmd.0 as usize);
+}
+
+unsafe fn handle_command(hwnd: HWND, command: usize) {
+    match command {
         ID_AUTOSTART => {
             if !autostart::set(!autostart::enabled()) {
                 let text = tr!(
@@ -517,3 +526,6 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     }
     LRESULT(0)
 }
+
+#[cfg(test)]
+mod tests;

@@ -12,7 +12,7 @@ mod popup;
 
 use std::cell::{Cell, RefCell};
 
-use windows::core::{w, Result};
+use windows::core::{w, Result, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::InvalidateRect;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -65,8 +65,8 @@ unsafe extern "system" fn on_win_event(_: HWINEVENTHOOK, event: u32, hwnd: HWND,
 }
 
 /// Keep the mutex open for the lifetime of the process.
-unsafe fn single_instance() -> Result<Option<HANDLE>> {
-    let h = CreateMutexW(None, true, w!("Local\\LoadOwl.SingleInstance"))?;
+unsafe fn single_instance(name: PCWSTR) -> Result<Option<HANDLE>> {
+    let h = CreateMutexW(None, true, name)?;
     if GetLastError() == ERROR_ALREADY_EXISTS {
         let _ = CloseHandle(h);
         return Ok(None);
@@ -78,7 +78,7 @@ fn main() -> Result<()> {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
-        let Some(_instance) = single_instance()? else {
+        let Some(_instance) = single_instance(w!("Local\\LoadOwl.SingleInstance"))? else {
             return Ok(());
         };
         i18n::init();

@@ -1,0 +1,42 @@
+name: Windows CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Verify toolchain and upstream notice
+        shell: pwsh
+        run: |
+          rustc -Vv
+          if (-not (Select-String -LiteralPath LICENSE -SimpleMatch 'Copyright (c) 2026 Lâm Kiều')) {
+            throw 'Missing original MIT attribution'
+          }
+
+      - name: Lint all targets
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Run Windows tests
+        run: cargo test --locked
+
+      - name: Build portable release
+        run: cargo build --locked --release
+
+      - name: Smoke test on a fresh standard account
+        shell: pwsh
+        env:
+          LOADOWL_RUNNER: ${{ runner.environment }}
+        run: ./.github/scripts/Test-FreshAccount.ps1

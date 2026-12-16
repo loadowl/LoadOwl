@@ -1,0 +1,66 @@
+# Only for disposable GitHub-hosted Windows runners. Never change a developer's accounts.
+$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:LOADOWL_RUNNER -ne 'github-hosted' -or !$IsWindows) {
+    throw 'This test requires an ephemeral GitHub-hosted Windows runner.'
+}
+
+# Copy only the portable executable and test into a directory readable by Users.
+$folder = Join-Path $env:PUBLIC "LoadOwl-smoke-$([guid]::NewGuid().ToString('N'))"
+$null = New-Item -ItemType Directory -Path $folder
+Copy-Item -LiteralPath 'target/release/loadowl.exe' -Destination $folder
+$test = Join-Path $folder 'smoke.ps1'
+@'
+$ErrorActionPreference = 'Stop'
+$principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { exit 10 }
+if (Test-Path 'HKCU:\Software\LoadOwl') { exit 11 }
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+function Test-StartupEntry {
+    (Test-Path $run) -and ((Get-Item -LiteralPath $run).GetValueNames() -contains 'LoadOwl')
+}
+if (Test-StartupEntry) { exit 12 }
+$exe = Join-Path $PSScriptRoot 'loadowl.exe'
+$first = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
+try {
+    $rows = netstat.exe -ano
+    if ($LASTEXITCODE -ne 0 -or $rows -match ('^\s*(TCP|UDP)\s.*\s' + $first.Id + '\s*$')) { exit 20 }
+    Start-Sleep -Seconds 4
+    if ($first.HasExited) { exit 13 }
+    $second = Start-Process -FilePath $exe -WindowStyle Hidden -PassThru
+    try {
+        if (!$second.WaitForExit(5000) -or $second.ExitCode -ne 0) { exit 14 }
+        # Observe past the upstream updater's original 15-second startup delay.
+        foreach ($i in 1..15) {
+            if ($first.HasExited) { exit 15 }
+            $rows = netstat.exe -ano
+            if ($LASTEXITCODE -ne 0) { exit 16 }
+            if ($rows -match ('^\s*(TCP|UDP)\s.*\s' + $first.Id + '\s*$')) { exit 17 }
+            Start-Sleep -Seconds 1
+        }
+        if ($first.HasExited -or (Test-StartupEntry)) { exit 18 }
+        if (Test-Path 'HKCU:\Software\LoadOwl') { exit 19 }
+    } finally {
+        if (!$second.HasExited) { $second.Kill(); $second.WaitForExit() }
+    }
+} finally {
+    if (!$first.HasExited) { $first.Kill(); $first.WaitForExit() }
+}
+exit 0
+'@ | Set-Content -LiteralPath $test -Encoding utf8
+
+$name = 'owl' + [guid]::NewGuid().ToString('N').Substring(0, 10)
+$password = ConvertTo-SecureString ([Security.Cryptography.RandomNumberGenerator]::GetHexString(40) + 'a!5') -AsPlainText -Force
+$user = New-LocalUser -Name $name -Password $password
+try {
+    $users = Get-LocalGroup -SID 'S-1-5-32-545'
+    if (-not (Get-LocalGroupMember -Group $users | Where-Object { $_.SID -eq $user.SID })) {
+        Add-LocalGroupMember -Group $users -Member $user
+    }
+    $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
+    $child = Start-Process -FilePath "$PSHOME\pwsh.exe" -Credential $credential -LoadUserProfile -WindowStyle Hidden -WorkingDirectory $folder -ArgumentList '-NoProfile','-NonInteractive','-File',('"' + $test + '"') -PassThru
+    if (!$child.WaitForExit(90000)) { throw 'Standard-user smoke test timed out.' }
+    if ($child.ExitCode -ne 0) { throw "Standard-user smoke test failed at code $($child.ExitCode)." }
+    Write-Output 'Fresh standard profile passed launch, duplicate exit, startup defaults and endpoint checks.'
+} finally {
+    Remove-LocalUser -SID $user.SID
+}

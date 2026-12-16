@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::ApplicationModel::{StartupTask, StartupTaskState};
-use windows::Win32::Foundation::ERROR_SUCCESS;
+use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
 use windows::Win32::System::Registry::*;
 
 use crate::package::packaged;
@@ -43,8 +43,10 @@ pub fn set(on: bool) -> bool {
     }
     unsafe {
         if !on {
-            let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, VALUE);
-            return true;
+            return matches!(
+                RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, VALUE),
+                ERROR_SUCCESS | ERROR_FILE_NOT_FOUND
+            );
         }
         let Some(exe) = exe_path() else { return false };
         let cmd: Vec<u16> = format!("\"{}\"", exe.display()).encode_utf16().chain([0]).collect();
