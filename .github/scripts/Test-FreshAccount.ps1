@@ -8,9 +8,13 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:LOADOWL_RUNNER -ne 'github-hosted' -
 $folder = Join-Path $env:PUBLIC "LoadOwl-smoke-$([guid]::NewGuid().ToString('N'))"
 $null = New-Item -ItemType Directory -Path $folder
 Copy-Item -LiteralPath 'target/release/loadowl.exe' -Destination $folder
-$suite = @(Get-ChildItem -LiteralPath 'target/debug/deps' -Filter 'loadowl-*.exe')
+$artifacts = cargo test --locked --offline --no-run --message-format=json
+if ($LASTEXITCODE) { throw 'Could not locate compiled tests.' }
+$suite = @($artifacts | ConvertFrom-Json | Where-Object {
+    $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'loadowl' -and $_.profile.test -and $_.executable
+})
 if ($suite.Count -ne 1) { throw 'Expected one Windows test harness from cargo test.' }
-Copy-Item -LiteralPath $suite[0].FullName -Destination (Join-Path $folder 'session.exe')
+Copy-Item -LiteralPath $suite[0].executable -Destination (Join-Path $folder 'session.exe')
 $test = Join-Path $folder 'smoke.ps1'
 @'
 $ErrorActionPreference = 'Stop'
