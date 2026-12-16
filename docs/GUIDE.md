@@ -9,7 +9,7 @@
 
 [Overview](../README.md) · [Hardware compatibility](HARDWARE.md) · [Privacy](../PRIVACY.md)
 
-Start the [portable build](../README.md#build-from-source). Look beside the notification area on each available taskbar. New profiles follow Windows with the Neutral accent, comfortable spacing and the Balanced layout. Screenshots here show the Windows UI with sample readings and fictional apps. Your sensors and available space will differ.
+[Download and start LoadOwl](../README.md#quick-start). Look beside the notification area on each available taskbar. New profiles follow Windows with the Neutral accent, comfortable spacing and the Balanced layout. Screenshots here show the Windows UI with sample readings and fictional apps. Your sensors and available space will differ.
 
 <img src="taskbar.png" width="314" alt="Default widget with CPU, GPU, RAM and device temperatures">
 

@@ -8,6 +8,13 @@
 
 # Preview verification
 
+## Public beta verification
+
+[LoadOwl v0.1.0-beta.1](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1) uses commit [2fb7fb2](https://github.com/loadowl/LoadOwl/commit/2fb7fb2d61c7f0ed7a34e93217725a63258f7593). [Windows CI](https://github.com/loadowl/LoadOwl/actions/runs/49914121607) and the [release workflow](https://github.com/loadowl/LoadOwl/actions/runs/49915064914) passed. The tagged binary passed a fresh-account test. The two CI monitoring traces recorded zero new files, writes and network events with network speeds off and on.
+
+- Checked the release page, release feed and four downloads without signing in. All four files matched GitHub’s digests. The unsigned Windows x64 executable was 704,000 bytes. Its [SHA-256](PREVIEW.md#files-and-verification) matched both the detached file and the release build log.
+- A running copy with the same hash displayed the taskbar widget, dashboard and About page. A second launch exited successfully. The manual update check reported “You’re up to date.”
+
 ## First beta
 
 **17 December 2026 · Windows 11 x64 · `0.1.0-beta.1`**
@@ -15,7 +22,7 @@
 - The 48 px Windows taskbar reference showed a 38 px hover surface. The light widget retains the half-opacity white tint. The dark tint and inactive tracks are lighter to distinguish them on gray taskbars. High contrast keeps a solid surface.
 - In a private Windows desktop test with simulated button bounds at 96 DPI, the side widget occupied x = 5–42 on the left and x = 1877–1914 on the right. Switching to bottom, top and bottom in one process placed the 38 px widget 5 px from both edges each time.
 - [Widget examples](GUIDE.md#widget-layouts) use the Windows renderer with sample data. The horizontal and vertical comparisons use simulated taskbar backgrounds. The tests cover full opacity for text and meters and rounded corners for the background.
-- Clippy passed with warnings denied. All 44 standard tests passed in debug and release. Connected layout and Explorer tests passed. The local portable widget measured 209 × 38 px at y = 1037 on a bottom taskbar spanning y = 1032–1079. See the [remaining physical checks](#before-a-public-preview).
+- Clippy passed with warnings denied. All 44 standard tests passed in debug and release. Connected layout and Explorer tests passed. The local portable widget measured 209 × 38 px at y = 1037 on a bottom taskbar spanning y = 1032–1079. See the [remaining physical checks](#remaining-hardware-checks).
 
 ## Responsive taskbars
 
@@ -174,10 +181,9 @@ The following SHA-256 identifies this local development copy only. A separately 
 d665b002f51e443f8db3032d90c984338f3e0a0cd2444434f4917701f535d0d4
 ```
 
-## Before a public preview
+## Remaining hardware checks
 
 - Compare a stable workload with visible Task Manager totals. The local window was minimized and its totals were inaccessible to the standard-user test. Repeat the two-minute warmup and 15-minute controlled idle test on a laptop, a separate desktop and two active displays.
 - Use a dedicated offline session for disconnected startup. This run kept the workstation connected. Repeat physical docking, primary display changes, contrast themes, sleep, resume and AC removal on a test setup. Simulations cover only part of this matrix.
-- Review the [beta notes](releases/v0.1.0-beta.1.md), repository visibility and signing decision. Verify the draft assets, rehearse rollback and follow the [publication checklist](PLAN.md#prepare-and-publish). A signed-out download check requires public availability.
 
 The [1.0 acceptance tests](PRD.md) for saved history, agent access and extended daily use belong to later milestones.

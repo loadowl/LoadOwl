@@ -13,7 +13,7 @@
 
 ## Product decision
 
-The first portable beta focuses on live readings in the Windows taskbar. A user can check CPU, GPU and memory load, inspect recent graphs, compare supported sensors and optionally rank active apps. The widget must work without saved history, a server or an account. See the [beta scope and open checks](PLAN.md#current-preview).
+The first portable beta focuses on live readings in the Windows taskbar. A user can check CPU, GPU and memory load, inspect recent graphs, compare supported sensors and optionally rank active apps. The widget must work without saved history, a server or an account. See the [beta scope and open checks](PLAN.md#current-beta).
 
 The following scenario guides longer-term work. A user hears the fans spin up during a call. Twenty minutes later, the machine is quiet. They should be able to select the time, see which resources changed and identify the apps most likely involved. If LoadOwl has no evidence for that period, it must say so.
 
@@ -55,7 +55,7 @@ Budgets are acceptance targets. Compare the [first measurements](PHASE-0.md#firs
 
 ## Phase 1 · Multiple displays and Windows skins
 
-**Implemented · updated 17 December 2026.** The [Phase 1 verification record](PHASE-1.md) covers the three-monitor run, hosted Explorer restart and simulated docking, scaling and primary-display changes. Repeat the physical hardware matrix before publishing the preview.
+**Implemented · updated 17 December 2026.** The [Phase 1 verification record](PHASE-1.md) covers the three-monitor run, hosted Explorer restart and simulated docking, scaling and primary-display changes. Repeat the [remaining hardware checks](VERIFICATION.md#remaining-hardware-checks) during the beta.
 
 **User story.** I dock my laptop and want a compact CPU and RAM view on the laptop, with GPU and VRAM on the external display.
 

@@ -5,11 +5,11 @@
 
 **Your PC's vitals, right on the taskbar.**
 
-# Portable preview notes
+# Portable beta
 
-**Draft for review · Windows 11 x64 · Unsigned · No public download yet**
+**Windows 11 x64 · Portable · Unsigned**
 
-The first portable beta [`0.1.0-beta.1`](releases/v0.1.0-beta.1.md) is awaiting review. The [roadmap](PLAN.md) tracks outstanding checks and the release decision.
+[Download LoadOwl v0.1.0-beta.1](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.1/loadowl.exe) · [Release notes and all files](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1) · [Roadmap](PLAN.md)
 
 <img src="speeds.png" width="426" alt="LoadOwl with the optional network rates visible">
 
@@ -35,7 +35,7 @@ if ($expected -cne "$actual  loadowl.exe") { throw 'Checksum mismatch' }
 Get-AuthenticodeSignature -LiteralPath .\loadowl.exe | Select-Object Status
 ```
 
-Use a checksum from the approved release. Compare the signature status separately. The beta build is unsigned. No public release checksum exists yet.
+The [checksum](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.1/loadowl.exe.sha256) for `v0.1.0-beta.1` is `63b8f9dfe6ccce165b009451039cd9509562db07bc24497056e1e1941a7ec553`. The signature check reports `NotSigned` for this beta.
 
 ## First run
 

@@ -6,7 +6,12 @@
 </h1>
 
 <p align="center"><strong>Your PC's vitals, right on the taskbar.</strong></p>
-<p align="center">Windows 11 x64 · Rust and Win32 · <a href="LICENSE">MIT</a> · v0.1.0-beta.1 · Awaiting review</p>
+<p align="center">Windows 11 x64 · Rust and Win32 · <a href="LICENSE">MIT</a> · Portable beta</p>
+
+<p align="center">
+  <strong><a href="https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.1/loadowl.exe">Download LoadOwl v0.1.0-beta.1 for Windows 11 x64</a></strong><br>
+  <a href="https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1">Release notes and all files</a> · <a href="https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.1/loadowl.exe.sha256">SHA-256</a> · <a href="#quick-start">Quick start</a>
+</p>
 
 <p align="center">
   <picture>
@@ -22,6 +27,12 @@ It runs as a standard Windows user. Monitoring works offline, without an account
 [Build from source](#build-from-source) · [Widget layouts](#widget-layouts) · [Settings](#settings) · [Sensors](#cpu-and-gpu-temperature) · [Network speeds](#show-network-speeds) · [App ranking](#app-ranking) · [Performance](#performance-baseline)
 
 [User guide](docs/GUIDE.md) · [Hardware compatibility](docs/HARDWARE.md) · [Privacy](PRIVACY.md) · [Roadmap](docs/PLAN.md)
+
+## Quick start
+
+1. Download [`loadowl.exe`](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.1/loadowl.exe), its [SHA-256 checksum](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.1/loadowl.exe.sha256), the [license](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.1/LICENSE) and [third-party notices](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.1/THIRD-PARTY.txt) into a permanent folder. This portable beta is unsigned. [Verify your download](docs/PREVIEW.md#files-and-verification) before running it.
+2. Run `loadowl.exe` as a standard Windows user. If LoadOwl is already running, choose **Exit LoadOwl** in the dashboard before replacing the file.
+3. Click the readings on the taskbar to open the dashboard, or right-click to open **Settings**. **Start with Windows** is on by default. Turn it off under **General** if you prefer to launch manually.
 
 ## What works today
 
@@ -218,7 +229,7 @@ The original baseline ran for 15 minutes. The [17 December preview](docs/VERIFIC
 
 ## Build from source
 
-The first portable beta is awaiting review. There is no published release or installer. To build it on Windows 11 x64, use stable Rust for MSVC, Visual Studio C++ Build Tools and the Windows SDK.
+To build LoadOwl on Windows 11 x64, use stable Rust for MSVC, Visual Studio C++ Build Tools and the Windows SDK.
 
 ```powershell
 git clone https://github.com/loadowl/LoadOwl.git
@@ -228,7 +239,7 @@ cargo build --release --locked
 .\target\release\loadowl.exe
 ```
 
-**Start with Windows is enabled by default.** Run the executable from its permanent location. If you move it later, disable startup first and re-enable it from the new location. Choose **Exit** before replacing an existing copy.
+If you move the executable after its first run, disable startup first and re-enable it from the new location.
 
 The [user guide](docs/GUIDE.md#upgrade-roll-back-or-remove) covers upgrades, removal and recovery. See [development notes](docs/DEVELOPMENT.md) for the toolchain and offline builds.
 
