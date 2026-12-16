@@ -117,6 +117,11 @@ impl Row {
             chosen: false,
         }
     }
+    pub fn external(&self) -> bool {
+        cpu::SOURCES
+            .iter()
+            .any(|s| self.pin.id.starts_with(s.prefix()))
+    }
     pub fn name(&self) -> &str {
         if self.label.eq_ignore_ascii_case("Apu Power") {
             "APU Power"
@@ -157,6 +162,11 @@ impl Hub {
         let mut add = |id: &str, label: String, source, slot: &Slot, v| {
             rows.push(Row::new(power, id.into(), label, source, slot, v));
         };
+        for (slot, source) in self.external.iter().zip(cpu::SOURCES) {
+            for c in slot.data.cpu.iter().filter(|c| c.power == power) {
+                add(&c.id, c.label.clone(), source.name(), slot, Some(c.value));
+            }
+        }
         if power {
             if features::provider(features::BATTERY) {
                 add(
@@ -198,6 +208,9 @@ impl Hub {
         }
         let choice = self.choice(power);
         if !choice.id.is_empty() && !rows.iter().any(|r| &r.pin == choice) {
+            let external = cpu::SOURCES
+                .into_iter()
+                .find(|s| choice.id.starts_with(s.prefix()));
             let name = choice
                 .id
                 .split_once('/')
@@ -205,32 +218,47 @@ impl Hub {
             rows.push(Row::new(
                 power,
                 choice.id.clone(),
-                name.into(),
-                match choice.id.as_str() {
-                    "gpu" => "WDDM",
-                    "battery" => "Windows",
-                    _ if power => "Energy Meter",
-                    _ => "ACPI",
+                if external.is_some() {
+                    tr!("Saved CPU sensor", "Cảm biến CPU đã lưu").into()
+                } else {
+                    name.into()
                 },
+                external.map_or_else(
+                    || match choice.id.as_str() {
+                        "gpu" => "WDDM",
+                        "battery" => "Windows",
+                        _ if power => "Energy Meter",
+                        _ => "ACPI",
+                    },
+                    cpu::Source::name,
+                ),
                 &Slot::default(),
                 None,
             ));
         }
+        let cpu = rows.iter().position(|r| r.external() && r.value.is_some());
         let active = if choice.id.is_empty() {
             if power {
-                rows.iter().position(|r| {
-                    r.value.is_some() && !r.label.to_ascii_lowercase().contains("_core")
-                })
-            } else {
                 rows.iter()
-                    .position(|r| r.pin.id == "gpu" && r.value.is_some())
+                    .position(|r| r.pin.id == "battery" && r.value.is_some())
+                    .or(cpu)
                     .or_else(|| {
-                        rows.iter()
-                            .enumerate()
-                            .filter_map(|(i, r)| Some((i, r.value?)))
-                            .max_by(|a, b| a.1.total_cmp(&b.1))
-                            .map(|x| x.0)
+                        rows.iter().position(|r| {
+                            r.value.is_some() && !r.label.to_ascii_lowercase().contains("_core")
+                        })
                     })
+            } else {
+                cpu.or_else(|| {
+                    rows.iter()
+                        .position(|r| r.pin.id == "gpu" && r.value.is_some())
+                })
+                .or_else(|| {
+                    rows.iter()
+                        .enumerate()
+                        .filter_map(|(i, r)| Some((i, r.value?)))
+                        .max_by(|a, b| a.1.total_cmp(&b.1))
+                        .map(|x| x.0)
+                })
             }
         } else {
             rows.iter().position(|r| &r.pin == choice)
@@ -272,8 +300,26 @@ impl Hub {
     }
     pub fn summary(&self, power: bool) -> Vec<Row> {
         let rows = self.rows(power);
+        // The summary has room for one package per category. All original
+        // readings, including additional sockets, stay in More sensors.
+        let package = rows
+            .iter()
+            .filter(|r| r.external() || (power && rapl_package(&r.label).is_some()))
+            .filter(|r| r.chosen || r.value.is_some())
+            .min_by_key(|r| (!r.chosen, !r.external()))
+            .map(|r| r.pin.clone());
         let mut summary = Vec::new();
         let mut append = |mut r: Row| {
+            if r.external() {
+                let provider = if r.source == "LibreHardwareMonitor" {
+                    "LHM"
+                } else {
+                    r.source
+                };
+                r.label = format!("{} · {provider}", r.label);
+            } else if let Some(socket) = rapl_package(&r.label) {
+                r.label = format!("CPU package #{socket} · RAPL");
+            }
             if r.source == "ACPI" {
                 r.label = zone_label(&r.label);
             }
@@ -298,7 +344,10 @@ impl Hub {
                     r.chosen = true;
                     r.label = "APU Power · Socket".into();
                 }
-                if r.chosen || (meter_rank(&r.label) <= 3 && r.value.is_some()) {
+                if r.chosen
+                    || package.as_ref() == Some(&r.pin)
+                    || (matches!(meter_rank(&r.label), 0 | 1 | 3 | 4) && r.value.is_some())
+                {
                     append(r);
                 }
             }
@@ -312,7 +361,11 @@ impl Hub {
                         .unwrap_or(std::cmp::Ordering::Equal)
                 });
             for r in &rows {
-                if r.chosen || r.source == "WDDM" || zone.is_some_and(|z| z.pin == r.pin) {
+                if r.chosen
+                    || package.as_ref() == Some(&r.pin)
+                    || r.source == "WDDM"
+                    || zone.is_some_and(|z| z.pin == r.pin)
+                {
                     append(r.clone());
                 }
             }

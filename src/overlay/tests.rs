@@ -830,6 +830,7 @@ fn connected_layouts() {
             let mut monitor = Monitor::new();
             monitor.tick();
             monitor.sensors.fixture();
+            monitor.sensors.cpu_fixture();
             monitor.network.fixture();
             let (width, summary, expanded) = popup::measure_sensors(&monitor, scale);
             let default = Profile::default();

@@ -136,6 +136,46 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     assert_eq!(page(), SOURCES);
     assert_eq!(index(SOURCE), 0);
     assert!(send(SOURCE, CB_GETCOUNT, 0, 0) > 15);
+    assert_eq!(load() & EXTERNAL, 0);
+    let inactive = || crate::with_monitor(|m| m.sensors.cpu_inactive()) == Some(true);
+    assert!(inactive());
+    for i in 0..2 {
+        assert_eq!(send(CPU_PROVIDER + i, BM_GETCHECK, 0, 0), 0);
+        assert_eq!(text(CPU_STATUS + i), "Off");
+    }
+    click(CPU_PROVIDER);
+    assert_eq!(load() & EXTERNAL, LIBRE);
+    crate::MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().sensors.cpu_fixture());
+    refresh();
+    assert!(text(CPU_STATUS).contains("42.7 W"));
+    assert!(text(READING + 1).contains("Tctl/Tdie"));
+    pick(SOURCE + 1, 1);
+    assert!(!crate::sensors::Hub::default().automatic(false));
+    click(CPU_PROVIDER);
+    assert!(inactive());
+    assert!(
+        text(READING + 1).contains("LibreHardwareMonitor")
+            && text(READING + 1).contains("Unavailable")
+    );
+    pick(SOURCE + 1, 0);
+    click(CPU_PROVIDER + 1);
+    assert_eq!(load() & EXTERNAL, HWINFO);
+    click(CPU_PROVIDER);
+    assert_eq!(load() & EXTERNAL, EXTERNAL);
+    click(NAV);
+    click(CHECK);
+    click(CHECK + 1);
+    assert!(inactive());
+    click(NAV + 3);
+    assert!(text(CPU_STATUS).contains("Disabled"));
+    click(CPU_PROVIDER);
+    click(CPU_PROVIDER + 1);
+    assert_eq!(load() & EXTERNAL, 0);
+    click(NAV);
+    click(CHECK);
+    click(CHECK + 1);
+    crate::MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().sensors.fixture());
+    click(NAV + 3);
     pick(SOURCE, 3);
     pick(SOURCE + 1, 1);
     let pins = crate::sensors::Hub::default();

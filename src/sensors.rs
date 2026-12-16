@@ -3,6 +3,9 @@ use crate::{
     features::{self, FAHRENHEIT, POWER, TEMPERATURE},
     metrics::Pdh,
 };
+mod cpu;
+mod hwinfo;
+mod libre;
 mod view;
 pub use view::{Pin, Row};
 
@@ -22,6 +25,7 @@ struct Readings {
     pub watts: Vec<(String, f64)>,
     pub temperatures: Vec<(String, f64)>,
     pub battery: String,
+    cpu: Vec<cpu::Channel>,
     raw: [Option<(i64, i64)>; 2],
 }
 
@@ -106,15 +110,22 @@ fn zone(raw: f64) -> Option<f64> {
     let c = raw / 10. - 273.15;
     (-50.0..=160.).contains(&c).then_some(c)
 }
+fn rapl_package(name: &str) -> Option<u32> {
+    name.to_ascii_lowercase()
+        .strip_prefix("rapl_package")?
+        .strip_suffix("_pkg")?
+        .parse()
+        .ok()
+}
 fn meter_rank(name: &str) -> usize {
     let n = name.to_ascii_lowercase();
     match n.as_str() {
         "apu power" => 0,
         "socket power" => 1,
-        "cpu power" => 2,
-        "gpu power" => 3,
-        "system power" => 4,
-        _ if n.ends_with("_pkg") => 5,
+        _ if rapl_package(&n).is_some() => 2,
+        "cpu power" => 3,
+        "gpu power" => 4,
+        "system power" => 5,
         _ => 6,
     }
 }
@@ -170,6 +181,7 @@ enum Provider {
     Battery,
     Zones,
     Gpu(LUID),
+    Cpu(cpu::Source, u32),
 }
 
 impl Provider {
@@ -196,6 +208,9 @@ impl Provider {
             let at = Instant::now();
             let mut r = Readings::default();
             match self {
+                Self::Cpu(source, mask) => {
+                    r.cpu = source.read(mask).unwrap_or_default();
+                }
                 Self::Battery => battery(&mut r),
                 Self::Gpu(id) => {
                     if let Some(v) = gpu_temperature(id) {
@@ -323,6 +338,7 @@ pub struct Hub {
     battery: Slot,
     gpu: Slot,
     zones: Slot,
+    external: [Slot; 2],
     agreement: Agreement,
     pins: view::Pins,
 }
@@ -336,11 +352,21 @@ impl Hub {
         ] {
             slot.stop();
         }
+        for slot in &mut self.external {
+            slot.stop();
+        }
         self.agreement = Agreement::default();
     }
     pub fn tick(&mut self, id: Option<LUID>) {
         let power = features::enabled(POWER);
         let temp = features::enabled(TEMPERATURE);
+        let mask = features::flags() & features::SENSORS;
+        for (slot, source) in self.external.iter_mut().zip(cpu::SOURCES) {
+            slot.tick(
+                (mask != 0 && features::enabled(source.bit()))
+                    .then_some(Provider::Cpu(source, mask)),
+            );
+        }
         if self.energy.timed_out() {
             self.agreement = Agreement::default();
         }
@@ -365,6 +391,7 @@ impl Hub {
     pub fn age(&self) -> Option<u64> {
         [&self.energy, &self.battery, &self.gpu, &self.zones]
             .into_iter()
+            .chain(self.external.iter().filter(|s| !s.data.cpu.is_empty()))
             .filter(|s| s.fresh())
             .filter_map(Slot::age)
             .max()
@@ -373,6 +400,35 @@ impl Hub {
 
 #[cfg(test)]
 impl Hub {
+    pub(crate) fn cpu_fixture(&mut self) {
+        let slot = &mut self.external[0];
+        slot.at = Some(Instant::now());
+        slot.data.cpu = vec![
+            cpu::Channel::parse(
+                TEMPERATURE,
+                TEMPERATURE,
+                0,
+                "lhm/amdcpu/0/temperature/0".into(),
+                "Core (Tctl/Tdie)",
+                62.,
+            )
+            .unwrap(),
+            cpu::Channel::parse(
+                POWER,
+                POWER,
+                0,
+                "lhm/amdcpu/0/power/0".into(),
+                "Package",
+                42.7,
+            )
+            .unwrap(),
+        ];
+    }
+    pub(crate) fn cpu_inactive(&self) -> bool {
+        self.external
+            .iter()
+            .all(|slot| slot.worker.is_none() && slot.data.cpu.is_empty())
+    }
     pub(crate) fn fixture(&mut self) {
         self.reset();
         let now = Some(Instant::now());
@@ -414,6 +470,43 @@ mod tests {
         assert_eq!(battery_rate(i32::MIN as u32), None);
         assert_eq!(battery_rate(0), None);
         assert_eq!(Hub::default().short(true), "–");
+    }
+
+    #[test]
+    fn cpu_package_priority_battery_and_stale_fallback() {
+        let mut h = Hub::default();
+        h.fixture();
+        h.pins = view::Pins::automatic();
+        h.energy.data.watts.push(("RAPL_Package0_PKG".into(), 45.1));
+        let selected = |h: &Hub, power| h.rows(power).into_iter().find(|r| r.chosen).unwrap();
+        assert_eq!(selected(&h, false).pin.id, "gpu");
+        assert_eq!(selected(&h, true).pin.id, "meter/Apu Power");
+        assert_eq!(
+            h.summary(true)
+                .iter()
+                .filter(|r| r.label.contains("RAPL"))
+                .count(),
+            1
+        );
+        assert_eq!(rapl_package("RAPL_Package13_PKG"), Some(13));
+        assert_eq!(rapl_package("RAPL_Package0_Core1_CORE"), None);
+        assert!(meter_rank("RAPL_Package0_PKG") < meter_rank("GPU Power"));
+        h.cpu_fixture();
+        assert_eq!(selected(&h, false).value, Some(62.));
+        assert_eq!(selected(&h, true).value, Some(42.7));
+        assert!(h.summary(true).iter().all(|r| !r.label.contains("RAPL")));
+        assert!(h.rows(true).iter().any(|r| r.label == "RAPL_Package0_PKG"));
+        h.battery.data.watts.push(("Battery draw".into(), 31.));
+        assert_eq!(selected(&h, true).pin.id, "battery");
+        h.external[0].at = Some(Instant::now() - STALE);
+        assert_eq!(selected(&h, false).pin.id, "gpu");
+        assert!(h
+            .rows(false)
+            .iter()
+            .filter(|r| r.external())
+            .all(|r| r.value.is_none()));
+        h.reset();
+        assert!(h.cpu_inactive());
     }
 
     fn sample(value: f64) -> Readings {

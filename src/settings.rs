@@ -118,8 +118,8 @@ fn options() -> [(&'static str, &'static str); 8] {
         (
             tr!("Temperature", "Nhiệt độ"),
             tr!(
-                "GPU and named thermal zones when supported",
-                "GPU và vùng nhiệt được hỗ trợ"
+                "CPU, GPU and thermal zones when supported",
+                "CPU, GPU và vùng nhiệt được hỗ trợ"
             ),
         ),
         (

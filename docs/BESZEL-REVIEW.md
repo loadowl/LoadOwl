@@ -94,7 +94,11 @@ The [verification steps](DEVELOPMENT.md#phase-d-checks) cover upgrades, independ
 
 ### F · Optional hardware providers
 
-Evaluate read-only manufacturer sources first. Compare CPU Tctl/Tdie or other documented package readings against the same source under idle and load. Test optional LibreHardwareMonitor integration separately. Consider existing HWiNFO shared memory as an optional external input subject to licensing and availability. Verify offline behavior, standard-user fallback, process exit and driver absence. No silent installs, automatic elevation or unsupported sensor claims.
+[Optional CPU readers](../README.md#optional-cpu-readings) support local LibreHardwareMonitor WMI and HWiNFO shared memory. Both start off. The existing Windows energy reader also identifies RAPL package power. The optional readers use their own workers and never install anything. See [verification instructions](DEVELOPMENT.md#phase-f-checks).
+
+On 2026-12-16 the ASUS ProArt PX13 with Ryzen AI MAX+ 395 exposed a Windows RAPL package meter. The standard user could not obtain a usable CPU temperature from manufacturer interfaces. ACPI zones remain separate. During two roughly nine-second windows the three LoadOwl readings averaged 12.62 W at baseline and 14.51 W under a two-thread workload. Windows Get-Counter readings ending in those windows averaged 12.47 W and 14.42 W respectively. Both clients used the same package meter with different sample intervals.
+
+Neither external publisher was running on this laptop. The live test verified absent-provider behavior and worker exit. Local test data covered supported CPU labels, unit conversion, a disappearing shared-memory publication and fallback. A physical temperature comparison and live third-party publisher checks remain unverified. The [Sensors example](settings-cpu.png) uses sample values.
 
 ### G · Branded documentation and final checks
 

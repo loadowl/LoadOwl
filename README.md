@@ -38,7 +38,7 @@ Right-click a bar and choose **Settings and activity**. The display you opened i
 | [General](docs/settings-general.png) | Enable features, select a network adapter, choose English, Vietnamese or the Windows language, and start LoadOwl at sign-in. |
 | [Displays](docs/settings-displays.png) | Choose which taskbars show the widget. Select a display to change its position, inset, spacing, skin, accent and threshold colors. Check the live preview or reset just that display. |
 | [Metrics](docs/settings-metrics.png) | Pick readings and thresholds for each display. Keep at least one reading visible. |
-| [Sensors](docs/settings-sensors.png) | Choose the power and temperature readings shared by all taskbars, switch units and enable or disable individual Windows providers. |
+| [Sensors](docs/settings-sensors.png) | Choose the power and temperature readings shared by all taskbars, switch units and manage Windows readers and optional CPU providers. |
 
 ![Displays and appearance with a live preview and sample sensor values](docs/settings-displays.png)
 
@@ -51,6 +51,7 @@ Most changes take effect immediately. On **Metrics**, enter both limits with the
 | Processor utility | Off | CPU busy time is the default. Enable processor utility for a speed-adjusted reading on the bar and in the CPU graphs. |
 | Power | On | See battery status and available power meters in watts. Click the bar to identify the source. |
 | Temperature | On | See GPU temperature or a reported thermal zone. Switch from °C to °F in Sensors. |
+| [CPU providers](docs/settings-cpu.png) | Off | Read CPU package power and supported package or die temperatures from an existing local provider. |
 | [Network speeds](docs/settings-network.png) | Off | Show download ↓ and upload ↑ for one adapter. Choose Automatic or pin a specific adapter. |
 | App ranking | Off | Rank executable names by CPU, working set, reads, writes or GPU. Select a column to sort. |
 | Process inspection | Off | Search individual processes by name or PID. With app ranking enabled, double-click an app to see its instances. |
@@ -68,11 +69,22 @@ Open **Settings and activity → General**, enable **Network speeds**, then choo
 
 In **Sensors**, each selector lists the original channels from the enabled providers. **Automatic** chooses a reading for you. The checkboxes control the Windows battery, energy meters, WDDM GPU temperature and ACPI thermal zones independently. Turning off a provider stops its reader. Hiding a metric under **Metrics** only changes that taskbar.
 
-Click the bar to see **Power** and **Temperature**. A small square marks the sources used on the taskbar. In automatic mode, **PWR** prefers battery draw while discharging, then a component meter. **TEMP** uses the main GPU when available, then the hottest reported thermal zone. An unavailable CPU package sensor shows a dash. A thermal zone can cover several devices.
+Click the bar to see **Power** and **Temperature**. A small square marks the sources used on the taskbar. In automatic mode, **PWR** prefers battery draw while discharging, then an enabled CPU package source, then a Windows component meter. **TEMP** prefers a supported CPU reading, then the main GPU, then the hottest reported thermal zone. An unavailable CPU package sensor shows a dash. A thermal zone can cover several devices.
 
 Choose **More sensors** or press **Enter** in the popup to see the original sensor names, sources, sample ages and values. Click a row or use the arrow keys and **Enter** to pin it across all displays. **Page Up** and **Page Down** move between pages. Choose **Automatic** for that category to reset it. **Esc** returns to the summary, then closes the popup. A missing pinned source stays selected and displays a dash.
 
 On hardware that reports identical APU and Socket Power, the summary combines them after five consecutive matches with changing power. Both remain in **More sensors** and separate again on the first difference. Component readings can overlap. Adding them can overstate consumption. Existing display layouts are preserved. On narrow bars, check the detail panel for sensor values.
+
+### Optional CPU readings
+
+Open **Settings and activity → Sensors**. Both checkboxes below are off on fresh installs and upgrades. LoadOwl never starts another monitor, requests elevation or installs drivers.
+
+- **LibreHardwareMonitor · WMI** reads CPU channels published by a running [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) instance with local WMI support.
+- **HWiNFO · shared memory** reads an existing local HWiNFO sensor session. Enable **Shared Memory Support** in HWiNFO if your [edition and license](https://www.hwinfo.com/licenses/) allow it. Sharing can expire.
+
+The status below each switch shows available values or explains when data is missing. With both enabled, Automatic tries LibreHardwareMonitor first for each reading. Select a specific sensor to override it. A missing automatic source falls back to the next available reading. Turning off Power or Temperature in General also applies to these readers.
+
+Windows energy meters can provide CPU package watts without either add-on. Look for **CPU package #0 · RAPL** in the popup and the original meter such as `RAPL_Package0_PKG` under **More sensors**. CPU Power, package power and battery draw measure different scopes. Keep them separate.
 
 Activity is live and local. Leaving the activity tabs or closing the window discards the inspection data. Windows can restrict access to some counters. A dash means a value is pending or unavailable. Process read and write rates include non-disk I/O. Physical disk totals appear separately when available. See the [inspection checks](docs/PHASE-2.md) and [sensor verification](docs/BESZEL-REVIEW.md#local-verification-of-checkpoint-b).
 

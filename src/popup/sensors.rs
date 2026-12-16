@@ -92,11 +92,11 @@ pub(super) fn summary(d: &mut Doc, m: &Monitor) {
             continue;
         }
         heading(d, power);
-        if !power {
+        let rows = hub.summary(power);
+        if !power && !rows.iter().any(Row::external) {
             d.line(tr!("CPU package", "Gói CPU"), "—");
         }
-        let rows = hub.summary(power);
-        if rows.is_empty() {
+        if power && rows.is_empty() {
             d.line(tr!("Power meter", "Đồng hồ điện"), "—");
         }
         for r in rows {
@@ -236,7 +236,12 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
             d.c.text(x + d.p(8.), y, "✓", d.colors.accent);
         }
         d.c.text_fit(x + d.p(28.), y, d.p(264.), row_h, &row.label, d.colors.text);
-        d.c.text_fit(source, y, d.p(145.), row_h, row.source, d.colors.dim);
+        let provider = if row.source == "LibreHardwareMonitor" {
+            "LHM · WMI"
+        } else {
+            row.source
+        };
+        d.c.text_fit(source, y, d.p(145.), row_h, provider, d.colors.dim);
         let elapsed = row.age.map_or("—".into(), |s| format!("{s} s"));
         d.c.text_fit(age, y, d.p(57.), row_h, &elapsed, d.colors.dim);
         if row.value.is_some() {
@@ -401,6 +406,9 @@ pub(crate) unsafe fn exercise_sensors(bar: HWND) {
         .unwrap()
     };
     verify_size();
+    MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().sensors.cpu_fixture());
+    verify_size();
+    MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().sensors.fixture());
     refresh();
     paint();
     click(0);
