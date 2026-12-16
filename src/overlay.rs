@@ -67,6 +67,8 @@ const EXPLORER_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\E
 
 thread_local! {
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
+    // An Explorer window in another logon context may reject ownership.
+    static REJECTED_OWNER: Cell<HWND> = Cell::new(HWND::default());
     static SHOWN: Cell<u32> = Cell::new(load_shown());
     static LEFT: Cell<bool> = Cell::new(read_dword(SETTINGS_KEY, POSITION_VALUE) == Some(1));
 }
@@ -130,7 +132,7 @@ pub unsafe fn create(hinst: HINSTANCE) -> Result<HWND> {
     };
     RegisterClassExW(&wc);
     let owner = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()).ok();
-    let hwnd = CreateWindowExW(
+    let make_window = |owner| CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
         CLASS,
         w!("LoadOwl"),
@@ -143,7 +145,16 @@ pub unsafe fn create(hinst: HINSTANCE) -> Result<HWND> {
         None,
         Some(hinst),
         None,
-    )?;
+    );
+    REJECTED_OWNER.set(HWND::default());
+    let hwnd = match make_window(owner) {
+        Err(e) if e.code() == E_ACCESSDENIED && owner.is_some() => {
+            let hwnd = make_window(None)?;
+            REJECTED_OWNER.set(owner.unwrap());
+            hwnd
+        }
+        result => result?,
+    };
     SetLayeredWindowAttributes(hwnd, COLORREF(0), 245, LWA_ALPHA)?;
     round_corners(hwnd, DWMWCP_ROUNDSMALL);
     TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
@@ -273,7 +284,7 @@ pub fn on_reorder(hwnd: HWND) {
 pub fn ensure_lifted(hwnd: HWND) {
     unsafe {
         let Ok(tray) = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) else { return };
-        if band(hwnd) == Some(1) && band(tray) == Some(1) && GetWindow(hwnd, GW_OWNER).is_err() {
+        if tray != REJECTED_OWNER.get() && band(hwnd) == Some(1) && band(tray) == Some(1) && GetWindow(hwnd, GW_OWNER).is_err() {
             // WM_DESTROY asks the UI thread to create a new one
             let _ = DestroyWindow(hwnd);
         }

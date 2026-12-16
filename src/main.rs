@@ -75,19 +75,20 @@ unsafe fn single_instance(name: PCWSTR) -> Result<Option<HANDLE>> {
 }
 
 fn main() {
-    if let Err(error) = run() {
+    if let Err((stage, error)) = run() {
         // GUI launches usually have no console. Preserve the HRESULT for the
         // caller without creating logs or displaying a blocking dialog.
-        eprintln!("LoadOwl startup failed: {error}");
+        eprintln!("LoadOwl startup failed during {stage}: {error}");
         std::process::exit(error.code().0);
     }
 }
 
-fn run() -> Result<()> {
+fn run() -> std::result::Result<(), (&'static str, windows::core::Error)> {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
-        let Some(_instance) = single_instance(w!("Local\\LoadOwl.SingleInstance"))? else {
+        let Some(_instance) = single_instance(w!("Local\\LoadOwl.SingleInstance"))
+            .map_err(|e| ("instance lock", e))? else {
             return Ok(());
         };
         i18n::init();
@@ -96,9 +97,9 @@ fn run() -> Result<()> {
         monitor.tick();
         MONITOR.with(|m| *m.borrow_mut() = Some(monitor));
 
-        let hinst: HINSTANCE = GetModuleHandleW(None)?.into();
-        POPUP.set(popup::create(hinst)?);
-        OVERLAY.set(overlay::create(hinst)?);
+        let hinst: HINSTANCE = GetModuleHandleW(None).map_err(|e| ("module lookup", e))?.into();
+        POPUP.set(popup::create(hinst).map_err(|e| ("detail window", e))?);
+        OVERLAY.set(overlay::create(hinst).map_err(|e| ("taskbar overlay", e))?);
         overlay::update_position(OVERLAY.get());
 
         let hooks = [EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_REORDER]
