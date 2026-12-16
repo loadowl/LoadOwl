@@ -11,6 +11,8 @@
 
 LoadOwl reads performance counters and hardware information locally. It holds up to 60 samples per graph in memory. Exiting the app discards those samples. It does not write a metrics database, contact an update server, or send analytics or crash reports.
 
+CPU core bars are off by default. Enabling them in **General → Advanced** adds a Windows counter for individual logical processors.
+
 Power and temperature are on by default. Windows supplies battery, energy, GPU and thermal-zone readings when supported. Disable either category in **General** or individual Windows readers in **Sensors**. Hiding a reading on one taskbar only changes its visibility.
 
 Network speeds are off by default. When enabled, one local worker reads Windows interface byte counters, adapter names, connection state and routing tables. It sends no probes, opens no network listener and reads no packet contents. Rates stay in memory. A manual choice saves the Windows interface GUID in `NetworkAdapter`. Choosing Automatic removes that preference. Turning off the feature stops the worker and clears the readings while retaining the adapter choice.

@@ -14,7 +14,6 @@ use crate::{
 };
 
 pub(super) const DISPLAYS: u32 = 100;
-pub(super) const METRICS: u32 = 101;
 pub(super) const SOURCES: u32 = 102;
 
 const LANGUAGE: usize = 500;
@@ -47,15 +46,19 @@ const ADAPTER: usize = 555;
 const ADAPTER_LABEL: usize = 556;
 const DOWNLOAD: usize = 557;
 const UPLOAD: usize = 558;
+pub(super) const ADVANCED: usize = 559;
+const LIMITS: usize = 560;
 const PROVIDERS: [u32; 4] = [BATTERY, ENERGY, GPU_TEMP, ZONES];
 const FIELDS: [usize; 7] = [MODE, POSITION, INSET, SKIN, SPACING, ACCENT, COLORS];
 
 pub(super) fn controls() -> std::ops::Range<usize> {
-    LANGUAGE..UPLOAD + 1
+    LANGUAGE..LIMITS + 1
 }
 
 #[derive(Default)]
 struct State {
+    advanced: bool,
+    limits: bool,
     screen: Option<u64>,
     screens: Vec<Display>,
     profile: Profile,
@@ -117,8 +120,10 @@ pub(super) unsafe fn create() -> Result<()> {
     text(LANG_LABEL)?;
     combo(LANGUAGE)?;
     check(START)?;
+    button(ADVANCED)?;
     text(SCREEN_LABEL)?;
     combo(SCREEN)?;
+    button(LIMITS)?;
     for (i, id) in FIELDS.into_iter().enumerate() {
         text(FIELD + i)?;
         combo(id)?;
@@ -132,7 +137,6 @@ pub(super) unsafe fn create() -> Result<()> {
         "",
         WINDOW_STYLE(0x0d /* SS_OWNERDRAW */),
     )?;
-    button(RESET)?;
     for i in 0..3 {
         text(COLUMN + i)?;
     }
@@ -150,6 +154,7 @@ pub(super) unsafe fn create() -> Result<()> {
     }
     check(DOWNLOAD)?;
     check(UPLOAD)?;
+    button(RESET)?;
     button(SAVE)?;
     button(DEFAULTS)?;
     for i in 0..2 {
@@ -235,13 +240,40 @@ pub(super) unsafe fn localize() {
 }
 
 pub(super) unsafe fn show_page(next: u32) {
+    let (advanced, limits) = STATE.with_borrow(|s| (s.advanced, s.limits));
+    label(
+        ADVANCED,
+        if advanced {
+            tr!("▾  Advanced", "▾  Nâng cao")
+        } else {
+            tr!("▸  Advanced", "▸  Nâng cao")
+        },
+    );
+    label(
+        LIMITS,
+        if limits {
+            tr!("▾  Advanced thresholds", "▾  Ngưỡng nâng cao")
+        } else {
+            tr!("▸  Advanced thresholds", "▸  Ngưỡng nâng cao")
+        },
+    );
+    for (i, flag) in OPTIONS.into_iter().enumerate() {
+        let visible = match flag {
+            FAHRENHEIT => next == SOURCES,
+            UTILITY | CORE_BARS => next == 0 && advanced,
+            _ => next == 0,
+        };
+        show(CHECK + i, visible);
+        show(NOTE + i, visible);
+    }
     for id in controls() {
         let visible = match id {
-            LANGUAGE..=START | ADAPTER | ADAPTER_LABEL => next == 0,
-            DOWNLOAD | UPLOAD => next == METRICS && enabled(NETWORK),
-            SCREEN..=SCREEN_LABEL => matches!(next, DISPLAYS | METRICS),
-            MODE..=RESET => next == DISPLAYS,
-            METRIC..=DEFAULTS => next == METRICS,
+            LANGUAGE..=START | ADVANCED => next == 0,
+            ADAPTER | ADAPTER_LABEL => next == 0 && enabled(NETWORK),
+            DOWNLOAD | UPLOAD => next == DISPLAYS && enabled(NETWORK) && !limits,
+            SCREEN..=SCREEN_LABEL | LIMITS | METRIC..WARNING | COLUMN => next == DISPLAYS,
+            MODE..=RESET => next == DISPLAYS && !limits,
+            WARNING..=DEFAULTS => next == DISPLAYS && limits,
             _ => next == SOURCES,
         };
         show(id, visible);
@@ -260,31 +292,46 @@ pub(super) unsafe fn layout(width: i32) {
         place(name, x, y + 3, caption - scale(4), 25);
         place(id, x + caption, y, w - caption, 240);
     };
-    field(ADAPTER_LABEL, ADAPTER, left, 338, width);
-    field(LANG_LABEL, LANGUAGE, left, 383, half);
-    place(START, right, 380, half, 30);
-    field(SCREEN_LABEL, SCREEN, left, 151, width);
+    let offset = if enabled(NETWORK) { 38 } else { 0 };
+    field(ADAPTER_LABEL, ADAPTER, left, 278, width);
+    field(LANG_LABEL, LANGUAGE, left, 283 + offset, half);
+    place(START, right, 280 + offset, half, 30);
+    place(ADVANCED, left, 329 + offset, scale(176), 32);
+    field(SCREEN_LABEL, SCREEN, left, 148, width - scale(228));
+    place(LIMITS, left + width - scale(216), 145, scale(216), 31);
     for (i, id) in FIELDS.into_iter().enumerate() {
         let x = if i == 0 || i % 2 == 1 { left } else { right };
-        field(FIELD + i, id, x, 192 + 41 * i.div_ceil(2) as i32, half);
+        field(FIELD + i, id, x, 186 + 34 * i.div_ceil(2) as i32, half);
     }
-    place(VISIBLE, right, 190, half, 30);
-    place(PREVIEW, left, 366, width, 42);
-    place(RESET, left, 424, scale(206), 32);
-    let step = width / 3;
-    for i in 0..3 {
-        place(COLUMN + i, left + i as i32 * step, 191, step, 24);
+    place(VISIBLE, right, 183, half, 30);
+    place(PREVIEW, left, 392, width, 38);
+    place(RESET, left, 438, scale(206), 30);
+    if STATE.with_borrow(|s| s.limits) {
+        let step = width / 3;
+        for i in 0..3 {
+            place(COLUMN + i, left + i as i32 * step, 190, step, 24);
+        }
+        for i in 0..6 {
+            let y = 217 + 33 * i as i32;
+            place(METRIC + i, left, y, step - scale(12), 26);
+            place(WARNING + i, left + step, y, step - scale(22), 25);
+            place(CRITICAL + i, left + 2 * step, y, step - scale(22), 25);
+        }
+        place(SAVE, left, 424, scale(180), 32);
+        place(DEFAULTS, left + scale(192), 424, scale(190), 32);
+    } else {
+        place(COLUMN, left, 319, width, 23);
+        let step = width / 4;
+        for (i, id) in (METRIC..WARNING).chain([DOWNLOAD, UPLOAD]).enumerate() {
+            place(
+                id,
+                left + (i % 4) as i32 * step,
+                341 + (i / 4) as i32 * 24,
+                step,
+                24,
+            );
+        }
     }
-    for i in 0..6 {
-        let y = 218 + (if enabled(NETWORK) { 30 } else { 35 }) * i as i32;
-        place(METRIC + i, left, y, step - scale(12), 26);
-        place(WARNING + i, left + step, y, step - scale(22), 25);
-        place(CRITICAL + i, left + 2 * step, y, step - scale(22), 25);
-    }
-    place(DOWNLOAD, left, 400, step, 26);
-    place(UPLOAD, left + step, 400, step, 26);
-    place(SAVE, left, 435, scale(180), 32);
-    place(DEFAULTS, left + scale(192), 435, scale(190), 32);
     for i in 0..2 {
         let y = 151 + 104 * i as i32;
         place(GROUP + i, left, y + 3, scale(182), 24);
@@ -362,7 +409,7 @@ unsafe fn display_page(reload_limits: bool) {
     }
     enable(RESET, id.is_some());
     enable(SCREEN, id.is_some());
-    if page() == METRICS {
+    {
         for (i, control) in [(6, DOWNLOAD), (7, UPLOAD)] {
             checked(control, profile.shown(i));
             enable(
@@ -411,10 +458,10 @@ unsafe fn display_page(reload_limits: bool) {
             "No taskbar here. Enable taskbars on all displays in Windows Settings.",
             "Không có thanh tác vụ. Bật thanh tác vụ trên mọi màn hình trong Windows."
         )
-    } else if page() == METRICS {
+    } else if STATE.with_borrow(|s| s.limits) {
         tr!(
-            "Show at least one metric. Enable sensors and network speeds in General.",
-            "Giữ ít nhất một chỉ số. Bật cảm biến và tốc độ mạng trong mục Chung."
+            "Save both limits or clear both fields. Warning must be lower than critical.",
+            "Nhập cả hai ngưỡng hoặc xóa cả hai ô. Ngưỡng cảnh báo phải nhỏ hơn ngưỡng nguy cấp."
         )
     } else if !centered {
         tr!(
@@ -520,7 +567,7 @@ pub(super) unsafe fn sync(reload_limits: bool) {
             choose(LANGUAGE, i18n::choice() as usize);
             checked(START, autostart::enabled());
         }
-        DISPLAYS | METRICS => display_page(reload_limits),
+        DISPLAYS => display_page(reload_limits),
         SOURCES => {
             for (i, bit) in PROVIDERS.into_iter().enumerate() {
                 checked(PROVIDER + i, provider(bit));
@@ -538,7 +585,7 @@ pub(super) unsafe fn sync(reload_limits: bool) {
 pub(super) unsafe fn refresh() {
     match page() {
         0 if enabled(NETWORK) => network(),
-        DISPLAYS | METRICS => {
+        DISPLAYS => {
             let screens = displays::inventory();
             let selected = active(&screens);
             if send(SCREEN, CB_GETDROPPEDSTATE, 0, 0) == 0
@@ -719,7 +766,11 @@ unsafe fn edit(id: usize, value: u32) {
 }
 
 pub(super) unsafe fn command(id: usize, code: u32) {
-    if code == EN_CHANGE && page() == METRICS && (WARNING..COLUMN).contains(&id) {
+    if code == EN_CHANGE
+        && page() == DISPLAYS
+        && STATE.with_borrow(|s| s.limits)
+        && (WARNING..COLUMN).contains(&id)
+    {
         label(
             STATUS,
             tr!(
@@ -746,6 +797,18 @@ pub(super) unsafe fn command(id: usize, code: u32) {
         return;
     };
     match id {
+        ADVANCED | LIMITS => {
+            STATE.with_borrow_mut(|s| {
+                if id == ADVANCED {
+                    s.advanced = !s.advanced;
+                } else {
+                    s.limits = !s.limits;
+                }
+            });
+            super::layout();
+            show_page(page());
+            sync(false);
+        }
         ADAPTER if enabled(NETWORK) => {
             if let Some(pin) = STATE.with_borrow(|s| s.adapters.get(value).map(|p| p.0)) {
                 let ok = crate::MONITOR

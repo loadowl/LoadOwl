@@ -52,11 +52,7 @@ pub struct Snapshot {
     pub cores: Vec<f32>,
     pub ram_used: u64,
     pub ram_total: u64,
-    pub commit_used: u64,
-    pub commit_limit: u64,
     pub processes: u32,
-    pub threads: u32,
-    pub handles: u32,
     pub uptime_s: u64,
     pub gpus: Vec<GpuStat>,
     /// Adapter shown on the taskbar bar: the one with the most dedicated VRAM
@@ -123,9 +119,18 @@ impl Monitor {
         }
     }
 
+    #[cfg(test)]
+    pub fn core_bars_active(&self) -> bool {
+        self.pdh.cores.is_some()
+    }
+
     pub fn apply_preferences(&mut self) {
         self.network.tick();
         let utility = crate::features::enabled(crate::features::UTILITY);
+        if self.pdh.core_bars != crate::features::enabled(crate::features::CORE_BARS) {
+            self.snap.cores.clear();
+            self.pdh.set_core_bars(utility);
+        }
         if self.snap.utility != utility {
             self.snap.cpu = None;
             self.snap.utility = utility;
@@ -205,12 +210,7 @@ impl Monitor {
             ..Default::default()
         };
         if unsafe { GetPerformanceInfo(&mut pi, pi.cb) }.is_ok() {
-            let page = pi.PageSize as u64;
-            s.commit_used = pi.CommitTotal as u64 * page;
-            s.commit_limit = pi.CommitLimit as u64 * page;
             s.processes = pi.ProcessCount;
-            s.threads = pi.ThreadCount;
-            s.handles = pi.HandleCount;
         }
         s.uptime_s = unsafe { GetTickCount64() } / 1000;
 
@@ -317,6 +317,7 @@ pub(crate) struct Pdh {
     query: PDH_HQUERY,
     cpu: Option<PDH_HCOUNTER>,
     utility: bool,
+    core_bars: bool,
     cores: Option<PDH_HCOUNTER>,
     freq: Option<PDH_HCOUNTER>,
     perf: Option<PDH_HCOUNTER>,
@@ -338,6 +339,7 @@ impl Pdh {
             query,
             cpu: None,
             utility: false,
+            core_bars: false,
             cores: None,
             freq: None,
             perf: None,
@@ -355,23 +357,29 @@ impl Pdh {
         unsafe { PdhCollectQueryData(self.query) == 0 }
     }
     fn set_cpu_mode(&mut self, utility: bool) {
-        for counter in [self.cpu.take(), self.cores.take()].into_iter().flatten() {
-            unsafe { PdhRemoveCounter(counter) };
+        if let Some(c) = self.cpu.take() {
+            unsafe { PdhRemoveCounter(c) };
         }
         self.utility = utility;
-        let (total, cores) = if utility {
-            (
-                w!("\\Processor Information(_Total)\\% Processor Utility"),
-                w!("\\Processor Information(*)\\% Processor Utility"),
-            )
+        self.cpu = self.add(if utility {
+            w!("\\Processor Information(_Total)\\% Processor Utility")
         } else {
-            (
-                w!("\\Processor Information(_Total)\\% Processor Time"),
-                w!("\\Processor Information(*)\\% Processor Time"),
-            )
-        };
-        self.cpu = self.add(total);
-        self.cores = self.add(cores);
+            w!("\\Processor Information(_Total)\\% Processor Time")
+        });
+        self.set_core_bars(utility);
+    }
+    fn set_core_bars(&mut self, utility: bool) {
+        if let Some(c) = self.cores.take() {
+            unsafe { PdhRemoveCounter(c) };
+        }
+        self.core_bars = crate::features::enabled(crate::features::CORE_BARS);
+        if self.core_bars {
+            self.cores = self.add(if utility {
+                w!("\\Processor Information(*)\\% Processor Utility")
+            } else {
+                w!("\\Processor Information(*)\\% Processor Time")
+            });
+        }
     }
     fn new() -> Self {
         let mut pdh = Self::empty();

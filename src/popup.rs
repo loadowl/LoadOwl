@@ -202,20 +202,16 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
         tr!("CPU · Busy", "CPU · Bận")
     };
     d.header(cpu, &snap.cpu.map(status).unwrap_or_else(|| "—".into()), colors.accent);
-    d.line(&m.cpu_name, "");
     let ghz = if snap.cpu_mhz > 0.0 {
         format!("{:.2} GHz", snap.cpu_mhz / 1000.0)
     } else {
         String::new()
     };
-    let n = snap.cores.len();
-    if n > 0 {
-        d.line(&tr!(format!("{n} threads"), format!("{n} luồng")), &ghz);
-    } else {
-        d.line("—", &ghz);
-    }
+    d.line(&m.cpu_name, &ghz);
     d.spark(&m.cpu_hist, colors.accent, None);
-    d.cores(&snap.cores);
+    if !snap.cores.is_empty() {
+        d.cores(&snap.cores);
+    }
     d.divider();
     d.header("RAM", &status(snap.ram_pct()), colors.ram);
     d.line(
@@ -226,16 +222,10 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
         tr!("Available", "Còn trống"),
         &format!("{} GB", gb(snap.ram_total.saturating_sub(snap.ram_used))),
     );
-    d.line(
-        tr!("Committed", "Bộ nhớ cam kết"),
-        &format!("{} / {} GB", gb(snap.commit_used), gb(snap.commit_limit)),
-    );
     d.spark(&m.ram_hist, colors.ram, None);
     d.divider();
     d.header(tr!("System", "Hệ thống"), "", colors.text);
     d.line(tr!("Processes", "Tiến trình"), &thousands(snap.processes as u64));
-    d.line(tr!("Threads", "Luồng"), &thousands(snap.threads as u64));
-    d.line(tr!("Handles", "Handle"), &thousands(snap.handles as u64));
     d.line(tr!("Up time", "Thời gian chạy"), &uptime(snap.uptime_s));
     if crate::features::enabled(crate::features::NETWORK) {
         d.divider();
@@ -265,7 +255,9 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
         d.header(&title, &status(g.util), colors.gpu);
         d.line(&g.name, "");
         for &(k, v) in &g.engines {
-            d.meter(ENGINE_LABELS[k], v, colors.gpu);
+            if k == 0 {
+                d.meter(ENGINE_LABELS[k], v, colors.gpu);
+            }
         }
         d.line("VRAM", &format!("{} / {} GB", gb(g.vram_used), gb(g.vram_total)));
         d.thin_bar(g.vram_pct(), colors.vram);
@@ -282,7 +274,7 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
     // Reserve one aligned action row below both columns, including network
     // speeds and multi-GPU layouts. The sensor controls are optional.
     d.y = (left_h + d.p(12.)).max(d.y + d.p(7.));
-    sensors::dashboard(&d, pad);
+    sensors::dashboard(&d, pad, m);
     let h = d.y + d.p(32.) + pad;
     // Column divider
     c.fill(

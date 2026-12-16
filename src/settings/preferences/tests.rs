@@ -38,10 +38,22 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     assert!(i18n::lang() == i18n::Lang::Vi);
     assert_eq!(text(TITLE), "Cài đặt chung");
     click(NAV + 1);
-    assert!(text(TITLE).contains("Màn hình"));
+    assert!(text(TITLE).contains("màn hình"));
     click(NAV);
     pick(LANGUAGE, 1);
     assert_eq!(text(TITLE), "General settings");
+    click(ADVANCED);
+    let _ = SetFocus(Some(control(ADVANCED)));
+    for (from, to) in [(ADVANCED, CHECK + 3), (CHECK + 3, CHECK + 6)] {
+        assert!(dialog(&MSG {
+            hwnd: control(from),
+            message: WM_KEYDOWN,
+            wParam: WPARAM(VK_TAB.0 as usize),
+            ..Default::default()
+        }));
+        assert_eq!(GetFocus(), control(to));
+    }
+    click(ADVANCED);
     exercise_network();
     click(START);
     assert!(autostart::enabled());
@@ -62,7 +74,7 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
         ..Default::default()
     };
     assert!(dialog(&tab));
-    assert_eq!(GetFocus(), control(MODE));
+    assert_eq!(GetFocus(), control(LIMITS));
     pick(MODE, 1);
     assert_eq!(active(&displays::inventory()), vec![1, 2]);
     pick(SCREEN, 1);
@@ -89,8 +101,12 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     assert_eq!(index(SKIN), 2);
     displays::SCREENS.with_borrow_mut(|v| v.swap(0, 1));
     refresh();
-    click(NAV + 2);
-    assert_eq!(page(), METRICS);
+    assert!(IsWindowVisible(control(METRIC)).as_bool());
+    assert!(!IsWindowVisible(control(WARNING)).as_bool());
+    click(LIMITS);
+    assert_eq!(page(), DISPLAYS);
+    assert!(IsWindowVisible(control(WARNING)).as_bool());
+    assert!(!IsWindowVisible(control(PREVIEW)).as_bool());
     assert_eq!(index(SCREEN), 1);
     assert_eq!(text(WARNING), "60");
     assert_eq!(text(CRITICAL), "85");
@@ -132,7 +148,7 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     assert_eq!(Profile::load(2).metrics, 1);
 
     crate::MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().sensors.fixture());
-    click(NAV + 3);
+    click(NAV + 2);
     assert_eq!(page(), SOURCES);
     assert_eq!(index(SOURCE), 0);
     assert!(send(SOURCE, CB_GETCOUNT, 0, 0) > 15);
@@ -156,28 +172,28 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
         assert!(provider(bit));
     }
     click(CHECK + 2);
-    click(NAV + 2);
+    click(NAV + 1);
     assert_eq!(text(WARNING + 5), "140");
     assert_eq!(text(CRITICAL + 5), "176");
     label(WARNING + 5, "141");
     click(SAVE);
     assert_eq!(Profile::load(2).limits[5].warning, 545);
-    click(NAV + 3);
-    click(CHECK + 2);
     click(NAV + 2);
+    click(CHECK + 2);
+    click(NAV + 1);
     click(SAVE);
     assert_eq!(Profile::load(2).limits[5].warning, 545);
     click(DEFAULTS);
     assert_eq!(Profile::load(2).limits, Profile::default().limits);
     assert_eq!(Profile::load(2).metrics, 1);
-    click(NAV + 1);
+    click(LIMITS);
     click(RESET);
     assert_eq!(Profile::load(2), Profile::default());
     pick(MODE, 0);
     assert_eq!(active(&displays::inventory()), vec![1]);
     click(NAV);
     click(CHECK);
-    click(NAV + 3);
+    click(NAV + 2);
     assert!(!IsWindowEnabled(control(SOURCE)).as_bool());
     assert!(!IsWindowEnabled(control(PROVIDER)).as_bool());
     click(NAV);
@@ -230,10 +246,12 @@ unsafe fn exercise_network() {
     let fixture = || crate::MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().network.fixture());
     assert!(inactive());
     assert!(!enabled(NETWORK));
+    assert!(!IsWindowVisible(control(ADAPTER)).as_bool());
     assert!(!IsWindowEnabled(control(ADAPTER)).as_bool());
     assert!(Network::saved().is_none());
     click(CHECK + 5);
     assert_eq!(load(), SENSORS | NETWORK);
+    assert!(IsWindowVisible(control(ADAPTER)).as_bool());
     assert!(IsWindowEnabled(control(ADAPTER)).as_bool());
     fixture();
     refresh();
@@ -248,7 +266,7 @@ unsafe fn exercise_network() {
         crate::with_monitor(|m| m.network.rate(true)),
         Some("–".to_string())
     );
-    click(NAV + 2);
+    click(NAV + 1);
     assert!(IsWindowVisible(control(DOWNLOAD)).as_bool());
     assert_eq!(send(UPLOAD, BM_GETCHECK, 0, 0), 1);
     click(UPLOAD);
@@ -258,7 +276,7 @@ unsafe fn exercise_network() {
     click(CHECK + 5);
     assert!(inactive());
     assert_eq!(Network::saved(), Some(12));
-    click(NAV + 2);
+    click(NAV + 1);
     assert!(!IsWindowVisible(control(UPLOAD)).as_bool());
     assert_eq!(Profile::load(1).effective(), Profile::default().metrics);
     click(NAV);
@@ -274,7 +292,7 @@ unsafe fn exercise_network() {
     assert!(text(NOTE + 5).contains("Disconnected"));
     pick(ADAPTER, 0);
     assert!(Network::saved().is_none());
-    click(NAV + 2);
+    click(NAV + 1);
     assert_eq!(send(UPLOAD, BM_GETCHECK, 0, 0), 0);
     click(UPLOAD);
     assert_eq!(Profile::load(1), Profile::default());

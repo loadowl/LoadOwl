@@ -16,7 +16,7 @@ This is the proposed first portable preview. The source still reports `0.1.0-dev
 ## What you can try
 
 - Watch CPU, GPU, VRAM, memory, power and temperature across selected taskbars. Click for recent graphs and the sensor list.
-- Choose a side, spacing, skin and thresholds for each display. New profiles use Midnight Navy.
+- Choose position, spacing, skin and readings in **Taskbar**. Expand **Advanced thresholds** to change warning colors per reading. New profiles use Midnight Navy.
 - Opt into download and upload rates for one network adapter. Follow the default route or pin a particular adapter.
 - Open Settings or exit LoadOwl directly from the dashboard.
 - Enable app ranking to compare grouped resource totals. [Try the walkthrough](GUIDE.md#investigate-a-cpu-spike).
@@ -37,7 +37,7 @@ Use a checksum from the approved release. Compare the signature status separatel
 
 ## First run
 
-Keep the executable in a permanent folder and run it as a standard user. Right-click the numbers and open **Settings and activity**. Start at sign-in, network speeds and app ranking are off by default. Preferences stay in the current Windows account. [Privacy and removal](../PRIVACY.md)
+Keep the executable in a permanent folder and run it as a standard user. Right-click the numbers and open **Settings**. Start at sign-in, network speeds and app ranking are off by default. Preferences stay in the current Windows account. [Privacy and removal](../PRIVACY.md)
 
 ## Known limits
 

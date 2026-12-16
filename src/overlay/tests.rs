@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Monitor, MONITOR, POPUP};
+use crate::{autostart,i18n::{self,Choice},Monitor, MONITOR, POPUP};
 use std::process::Command;
 use std::time::{Duration, Instant};
 use windows::Win32::System::StationsAndDesktops::*;
@@ -235,9 +235,9 @@ unsafe fn exercise_session() {
     );
     assert!(!Profile::load(3).shown(6));
     assert!(!Profile::load(3).shown(7));
-    let menu = build_menu(bars[0], &displays::inventory()).unwrap();
-    assert_eq!(GetMenuItemCount(Some(menu)), 14);
-    assert_eq!(GetMenuItemID(menu, 13), ID_EXIT as u32);
+    let menu = build_menu(bars[0]).unwrap();
+    assert_eq!(GetMenuItemCount(Some(menu)), 7);
+    assert_eq!(GetMenuItemID(menu, 6), ID_EXIT as u32);
     DestroyMenu(menu).unwrap();
     popup::exercise_actions(bar, false);
     crate::settings::exercise(|| {
@@ -247,7 +247,7 @@ unsafe fn exercise_session() {
         handle_command(second.hwnd, ID_SKIN + 2);
     });
 
-    handle_command(bar, ID_AUTOSTART);
+    assert!(autostart::set(true));
     assert!(autostart::enabled());
     let mut command = [0u16; 1024];
     let mut bytes = size_of_val(&command) as u32;
@@ -267,7 +267,7 @@ unsafe fn exercise_session() {
         command,
         format!("\"{}\"", std::env::current_exe().unwrap().display())
     );
-    handle_command(bar, ID_AUTOSTART);
+    assert!(autostart::set(false));
     assert!(!autostart::enabled());
     assert_eq!(
         RegGetValueW(
@@ -284,22 +284,15 @@ unsafe fn exercise_session() {
 
     handle_command(bar, ID_SHOW + 2);
     assert_eq!(Profile::load(1).metrics, 0b11_1111);
-    handle_command(bar, ID_POS_LEFT);
-    assert!(Profile::load(1).left);
-    handle_command(bar, ID_POS_RIGHT);
-    assert!(!Profile::load(1).left);
-    for (cmd, expected) in [
-        (ID_LANG_VI, Choice::Vi),
-        (ID_LANG_EN, Choice::En),
-        (ID_LANG_AUTO, Choice::Auto),
-    ] {
-        handle_command(bar, cmd);
+    for expected in [Choice::Vi, Choice::En, Choice::Auto] {
+        i18n::set_choice(expected);
         assert!(i18n::choice() == expected);
     }
     assert_eq!(read_dword(ORIGINAL, SHOWN_VALUE), Some(sentinel));
     assert_eq!(read_dword(RUN, w!("TaskbarMonitor")), Some(sentinel));
 
-    handle_command(bar, ID_ALL);
+    displays::mode(displays::ALL);
+    sync().unwrap();
     assert_eq!(read_dword(SETTINGS_KEY, ALL_VALUE), Some(1));
     let pair = bars::current();
     assert_eq!(pair.len(), 2);
@@ -323,11 +316,10 @@ unsafe fn exercise_session() {
         ID_ACCENT + 3,
         ID_DENSITY + 1,
         ID_WARN + 1,
-        ID_POS_LEFT,
-        ID_INSET + 2,
     ] {
         handle_command(other, cmd);
     }
+    displays::commit(2,Profile{left:true,inset:2,..Profile::load(2)}).unwrap();
     let custom = Profile {
         metrics: 0b11_0110,
         left: true,
@@ -343,7 +335,7 @@ unsafe fn exercise_session() {
     assert_eq!(Profile::load(1).metrics, 0b11_1111);
     assert!(!Profile::load(1).left);
     assert_eq!(Profile::load(1).skin, skin::MIDNIGHT_NAVY);
-    handle_command(other, ID_RESET);
+    displays::commit(2,Profile::default()).unwrap();
     assert_eq!(Profile::load(2), Profile::default());
     assert_eq!(Profile::load(1).metrics, 0b11_1111);
     // Pre-branding profiles store an explicit Windows skin and accent as zero.
@@ -396,7 +388,8 @@ unsafe fn exercise_session() {
     sync().unwrap();
     assert_eq!(bars::current()[0].id, 1);
     let bar = bars::current()[0].hwnd;
-    handle_command(bar, ID_ALL);
+    displays::mode(displays::ALL);
+    sync().unwrap();
     let other = bars::current()[1].hwnd;
     assert_eq!(bars::find(other).unwrap().profile, custom);
     let samples = || crate::with_monitor(|m| m.cpu_hist.len()).unwrap();
@@ -429,7 +422,8 @@ unsafe fn exercise_session() {
     sync().unwrap();
     assert_eq!(bars::current().len(), 2);
     assert_eq!(bars::current()[1].profile, custom);
-    handle_command(bar, ID_PRIMARY);
+    displays::mode(displays::PRIMARY);
+    sync().unwrap();
     assert_eq!(read_dword(SETTINGS_KEY, ALL_VALUE), Some(0));
     assert_eq!(bars::current().len(), 1);
     assert_eq!(bars::current()[0].hwnd, bar);
@@ -512,7 +506,8 @@ unsafe fn exercise_session() {
     sync().unwrap();
     let restored = bars::current();
     assert_eq!(restored.len(), 1);
-    handle_command(restored[0].hwnd, ID_ALL);
+    displays::mode(displays::ALL);
+    sync().unwrap();
     assert_eq!(bars::current().len(), 2);
     popup::exercise_actions(restored[0].hwnd, true);
     assert!(bars::current().is_empty());
@@ -865,6 +860,12 @@ fn network_slots_fit_variable_units_at_all_scales() {
             let f = font(scale);
             let c = Canvas::new(1, 1);
             c.font(&f);
+            for tag in ["APU", "SKT", "BAT", "PKG", "CORE", "CPU", "GPU", "SYS", "PWR"] {
+                assert!(slots.label_w[4] >= c.measure(tag).0);
+            }
+            for tag in ["ZONE", "GPU°", "TEMP"] {
+                assert!(slots.label_w[5] >= c.measure(tag).0);
+            }
             for power in ["<0.1W", "0.5W", "9.9W", "9999W"] {
                 assert!(slots.value_w[4] >= c.measure(power).0);
             }

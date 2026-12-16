@@ -38,7 +38,7 @@ impl Display {
 
 thread_local! {
     pub static MODE: Cell<u32> = Cell::new(read_dword(SETTINGS_KEY, ALL_VALUE)
-        .filter(|m| *m <= CUSTOM).unwrap_or_default());
+        .filter(|m| *m <= CUSTOM).unwrap_or(PRIMARY));
     pub(crate) static SCREENS: RefCell<Vec<Display>> = const { RefCell::new(Vec::new()) };
 }
 

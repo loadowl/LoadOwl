@@ -24,8 +24,7 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::gdi::{px, rgb, round_corners, Canvas, Font};
-use crate::i18n::{self, Choice};
-use crate::{autostart, popup, with_monitor};
+use crate::{popup, with_monitor};
 
 mod bars;
 pub(crate) mod displays;
@@ -46,14 +45,8 @@ pub(crate) unsafe fn redraw() {
 }
 
 const CLASS: PCWSTR = w!("LoadOwl.Overlay");
-const ID_PRIMARY: usize = 140;
-const ID_ALL: usize = 141;
 const ALL_VALUE: PCWSTR = w!("AllTaskbars");
-const ID_AUTOSTART: usize = 101;
 const ID_EXIT: usize = 102;
-const ID_LANG_AUTO: usize = 110;
-const ID_LANG_EN: usize = 111;
-const ID_LANG_VI: usize = 112;
 const MA_NOACTIVATE: isize = 3;
 /// Appbar notifications from the shell. wParam: ABN_* code.
 const WM_APP_APPBAR: u32 = WM_APP + 4;
@@ -62,8 +55,6 @@ const LABELS: [&str; 8] = ["CPU", "GPU", "VRAM", "RAM", "PWR", "TEMP", "↓", "�
 const BASE_MASK: u32 = 0b0011_1111;
 const NETWORK_MASK: u32 = 0b1100_0000;
 const ID_SHOW: usize = 120; // + index into LABELS
-const ID_POS_RIGHT: usize = 130;
-const ID_POS_LEFT: usize = 131;
 
 /// One bit per entry of LABELS. Existing global choices seed new display profiles.
 const DEFAULT_SHOWN: u32 = 0b11_1011;
@@ -223,7 +214,16 @@ fn layout(scale: f32, profile: Profile) -> Layout {
     let c = Canvas::new(1, 1);
     c.font(&f);
     let p = |v| px(v, scale);
-    let label_w = LABELS.map(|l| c.measure(l).0);
+    let mut label_w = LABELS.map(|l| c.measure(l).0);
+    // Reserve the widest tag so source changes never move the overlay.
+    for (i, labels) in [
+        (4, &["APU", "SKT", "BAT", "PKG", "CORE", "CPU", "GPU", "SYS"][..]),
+        (5, &["ZONE", "GPU°"][..]),
+    ] {
+        for tag in labels {
+            label_w[i] = label_w[i].max(c.measure(tag).0);
+        }
+    }
     // Fixed slots prevent jitter as percentages, watts and temperatures change.
     let mut value_w = ["100%", "100%", "100%", "100%", "9999W", "399°F", "", ""].map(|v| c.measure(v).0);
     if profile.effective() & NETWORK_MASK != 0 {
@@ -498,10 +498,13 @@ pub(crate) fn draw_bar(hdc: HDC, rc: RECT, scale: f32, profile: Profile) {
     let y = (c.h - c.measure("0").1) / 2;
     let mut x = l.pad;
     for (i, label) in LABELS.iter().enumerate().filter(|&(i, _)| profile.shown(i)) {
+        let sensor = if matches!(i,4|5) {
+            with_monitor(|m| m.sensors.reading(i==4))
+        } else { None };
         c.text(
             x,
             y,
-            label,
+            sensor.as_ref().map_or(*label, |r| r.0),
             if profile.accent == 4 {
                 colors.dim
             } else {
@@ -516,7 +519,7 @@ pub(crate) fn draw_bar(hdc: HDC, rc: RECT, scale: f32, profile: Profile) {
             continue;
         }
         let (text, value) = if i >= 4 {
-            with_monitor(|m| m.sensors.reading(i == 4)).unwrap_or_else(|| ("–".into(), None))
+            sensor.map(|(_, text, value)| (text, value)).unwrap_or_else(|| ("–".into(), None))
         } else {
             (
                 vals[i].map_or_else(|| "–".into(), |v| format!("{v:.0}%")),

@@ -34,7 +34,7 @@ pub(super) fn reset() {
     PANEL.replace(Panel::default());
 }
 pub(super) fn expanded() -> bool {
-    PANEL.with_borrow(|p| p.open) && enabled(SENSORS)
+    PANEL.with_borrow(|p| p.open)
 }
 
 fn target(d: &Doc, x: i32, y: i32, w: i32, h: i32, action: Action) {
@@ -66,58 +66,36 @@ fn button(d: &Doc, x: i32, w: i32, text: &str, action: Action) {
     );
     target(d, x, d.y, w, h, action);
 }
-fn heading(d: &mut Doc, power: bool) {
-    d.y += d.p(5.);
-    d.c.font(&d.body);
-    d.c.text(
-        d.x,
-        d.y,
-        if power {
-            tr!("POWER", "CÔNG SUẤT")
-        } else {
-            tr!("TEMPERATURE", "NHIỆT ĐỘ")
-        },
-        d.colors.accent,
-    );
-    d.y += d.p(20.);
-}
 pub(super) fn summary(d: &mut Doc, m: &Monitor) {
     let hub = &m.sensors;
-    let age = hub.age().map_or("—".into(), |v| format!("{v} s"));
-    d.header(tr!("Hardware sensors", "Cảm biến"), &age, d.colors.accent);
-    if enabled(POWER) && crate::features::provider(crate::features::BATTERY) {
+    d.header(tr!("Hardware", "Phần cứng"), "", d.colors.accent);
+    if enabled(POWER)
+        && crate::features::provider(crate::features::BATTERY)
+        && hub.battery_text() != "—"
+    {
         d.line(tr!("Battery", "Pin"), hub.battery_text());
     }
     for power in [true, false] {
         if !enabled(if power { POWER } else { TEMPERATURE }) {
             continue;
         }
-        heading(d, power);
-        let rows = hub.summary(power);
-        if !power && rows.is_empty() {
-            d.line(tr!("Temperature", "Nhiệt độ"), "—");
-        }
-        if power && rows.is_empty() {
-            d.line(tr!("Power meter", "Đồng hồ điện"), "—");
-        }
-        for r in rows {
-            // Reserve a gutter for the selected taskbar source.
-            let indent = if power && matches!(r.label.as_str(), "CPU Power" | "GPU Power") {
-                d.p(22.)
-            } else {
-                d.p(12.)
-            };
-            if r.chosen {
-                let size = d.p(6.).max(2);
-                d.c.fill(d.x, d.y + d.p(6.), size, size, d.colors.accent);
-            }
-            d.x += indent;
-            d.w -= indent;
-            d.line(&r.label, &r.display());
-            d.w += indent;
-            d.x -= indent;
+        if let Some(row) = hub.selected(power) {
+            d.line(&hub.dashboard_label(&row), &row.display());
+        } else {
+            d.line(
+                if power {
+                    tr!("Power", "Công suất")
+                } else {
+                    tr!("Temperature", "Nhiệt độ")
+                },
+                "—",
+            );
         }
     }
+}
+
+fn has_details(m: &Monitor) -> bool {
+    enabled(SENSORS) || m.snap.gpus.iter().any(|g| !g.engines.is_empty())
 }
 
 pub(super) fn begin_dashboard(d: &Doc) {
@@ -126,7 +104,7 @@ pub(super) fn begin_dashboard(d: &Doc) {
     }
 }
 
-pub(super) fn dashboard(d: &Doc, left: i32) {
+pub(super) fn dashboard(d: &Doc, left: i32, m: &Monitor) {
     let h = d.p(32.);
     let gap = d.p(8.);
     let half = (d.w - gap) / 2;
@@ -155,10 +133,14 @@ pub(super) fn dashboard(d: &Doc, left: i32) {
             d.x,
             d.w,
             "",
-            tr!("More sensors   ›", "Thêm cảm biến   ›"),
+            if enabled(SENSORS) {
+                tr!("More sensors   ›", "Thêm cảm biến   ›")
+            } else {
+                tr!("GPU details   ›", "Chi tiết GPU   ›")
+            },
         ),
     ] {
-        if action == Action::Toggle && !enabled(SENSORS) {
+        if action == Action::Toggle && !has_details(m) {
             continue;
         }
         let border = if focus == Some(action) {
@@ -264,6 +246,37 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
         }
         (p.selected, p.failed)
     });
+    // GPU counters are read-only. Keep them outside the pinnable rows.
+    for (i, gpu) in m.snap.gpus.iter().enumerate() {
+        if gpu.engines.is_empty() {
+            continue;
+        }
+        let name = if m.snap.gpus.len() > 1 {
+            format!("GPU {i}")
+        } else {
+            "GPU".into()
+        };
+        d.header(&name, &status(gpu.util), d.colors.gpu);
+        let engines = gpu
+            .engines
+            .iter()
+            .map(|&(k, v)| format!("{}  {}", ENGINE_LABELS[k], pct(v)))
+            .collect::<Vec<_>>();
+        for chunk in engines.chunks(3) {
+            d.line(&chunk.join("     ·     "), "");
+        }
+        d.y += d.p(10.);
+    }
+    if rows.is_empty() {
+        button(
+            d,
+            d.x,
+            d.p(178.),
+            tr!("‹  Back    Esc", "‹  Quay lại    Esc"),
+            Action::Toggle,
+        );
+        return d.y + d.p(28.) + pad;
+    }
     let start = selected / PAGE * PAGE;
     let pages = rows.len().div_ceil(PAGE);
     d.header(
@@ -446,7 +459,11 @@ pub(super) fn keyboard(wp: WPARAM, lp: LPARAM) -> bool {
                 refresh();
             }
             VK_RETURN | VK_SPACE if first => {
-                if let Some(action) = focus.or_else(|| enabled(SENSORS).then_some(Action::Toggle)) {
+                if let Some(action) = focus.or_else(|| {
+                    with_monitor(has_details)
+                        .unwrap_or(false)
+                        .then_some(Action::Toggle)
+                }) {
                     act(action);
                 }
             }
@@ -486,7 +503,14 @@ pub(crate) unsafe fn exercise_actions(bar: HWND, exit: bool) {
     toggle(bar);
     let _ = UpdateWindow(panel);
     let (settings, quit) = PANEL.with_borrow(|p| {
-        assert_eq!(p.targets.len(), if exit { 2 } else { 3 });
+        assert_eq!(
+            p.targets.len(),
+            if with_monitor(has_details).unwrap() {
+                3
+            } else {
+                2
+            }
+        );
         assert_eq!(p.targets[0].1, Action::Settings);
         assert_eq!(p.targets[1].1, Action::Exit);
         let center = |r: RECT| {
@@ -576,10 +600,9 @@ pub(crate) unsafe fn exercise_sensors(bar: HWND) {
         let hub = &mut m.as_mut().unwrap().sensors;
         hub.reset();
         assert_eq!(hub.short(true), "–");
-        assert!(hub
-            .summary(true)
-            .iter()
-            .any(|r| r.chosen && r.label == "APU Power" && r.value.is_none()));
+        let row = hub.selected(true).unwrap();
+        assert_eq!(row.name(), "APU Power");
+        assert!(row.value.is_none());
         hub.fixture();
     });
     key(VK_ESCAPE);

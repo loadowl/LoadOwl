@@ -380,6 +380,7 @@ impl Hub {
                 .map(Provider::Gpu),
         );
     }
+    #[cfg(test)]
     pub fn age(&self) -> Option<u64> {
         [&self.energy, &self.battery, &self.gpu, &self.zones]
             .into_iter()
@@ -449,23 +450,20 @@ mod tests {
         let selected = |h: &Hub, power| h.rows(power).into_iter().find(|r| r.chosen).unwrap();
         assert_eq!(selected(&h, false).pin.id, "gpu");
         assert_eq!(selected(&h, true).pin.id, "meter/Apu Power");
-        assert_eq!(
-            h.summary(true)
-                .iter()
-                .filter(|r| r.label.contains("RAPL"))
-                .count(),
-            1
-        );
+        assert_eq!(h.reading(true).0, "APU");
+        assert_eq!(h.reading(false).0, "GPU°");
         assert_eq!(rapl_package("RAPL_Package13_PKG"), Some(13));
         assert_eq!(rapl_package("RAPL_Package0_Core1_CORE"), None);
         assert!(meter_rank("RAPL_Package0_PKG") < meter_rank("GPU Power"));
         assert!(h.rows(true).iter().any(|r| r.label == "RAPL_Package0_PKG"));
         h.battery.data.watts.push(("Battery draw".into(), 31.));
         assert_eq!(selected(&h, true).pin.id, "battery");
+        assert_eq!(h.reading(true).0, "BAT");
         h.battery.at = Some(Instant::now() - STALE);
         assert_eq!(selected(&h, true).pin.id, "meter/Apu Power");
         h.gpu.at = Some(Instant::now() - STALE);
         assert_eq!(selected(&h, false).source, "ACPI");
+        assert_eq!(h.reading(false).0, "ZONE");
     }
 
     fn sample(value: f64) -> Readings {
@@ -505,23 +503,13 @@ mod tests {
                 .count(),
             2
         );
-        assert_eq!(
-            h.summary(true)
-                .iter()
-                .filter(|r| meter_rank(&r.label) < 2)
-                .count(),
-            1
-        );
+        let socket = h.rows(true).into_iter().find(|r| r.label=="Socket Power").unwrap();
+        assert_eq!(h.dashboard_label(&socket), "Socket Power · APU");
         h.energy.data.watts[1].1 += 0.0001;
         h.agreement.observe(&h.energy.data);
         assert!(!h.agreement.merged());
-        assert_eq!(
-            h.summary(true)
-                .iter()
-                .filter(|r| meter_rank(&r.label) < 2)
-                .count(),
-            2
-        );
+        assert_eq!(h.dashboard_label(&socket), "Socket Power");
+        assert_eq!(h.selected(true).unwrap().name(), "APU Power");
         let mut mismatched = sample(15.);
         mismatched.raw[1] = Some((1234, 101));
         h.agreement.observe(&mismatched);
@@ -581,7 +569,7 @@ mod tests {
                 hub.rows(power).len(),
                 hub.short(power)
             );
-            for r in hub.summary(power) {
+            for r in hub.rows(power) {
                 println!("{} {} {}", r.label, r.source, r.display());
             }
         }

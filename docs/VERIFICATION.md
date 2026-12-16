@@ -8,6 +8,15 @@
 
 # Preview verification
 
+## Compact dashboard and taskbar settings
+
+**17 December 2026 · Windows 11 x64 · Local preview**
+
+- All 27 standard tests passed in debug and release. Seven additional checks passed in release, including live sensors, network counters and app ranking. Two more passed in debug on the same source, covering the connected Explorer taskbar and 60 one-second Windows counter comparisons. Clippy passed with warnings denied. Hosted CI has not run for this local preview.
+- The private desktop tests covered two simulated taskbars, conditional sections, keyboard navigation, source labels, live settings changes and persisted preferences. The physical test used one taskbar at 96 DPI. On the running portable build, the dashboard measured 664 × 421 pixels with core bars and network speeds off. The previous dashboard measured 664 × 529 pixels with the same display settings.
+- A 60.1-second private desktop sample measured 0.0187% average machine CPU and 7.78 MiB peak private memory. Across 30 opens through synchronous paint, median latency was 5.88 ms and p95 was 8.61 ms. Other tests ran concurrently during the sample. These short checks cover responsiveness and resource budgets. A controlled comparison would require repeating the longer idle run.
+- The unsigned 587,776-byte (574 KiB) x64 executable matched the release build and its detached SHA-256 checksum. The local review build was launched without changing startup settings. The release rehearsal below applies to Phase G.
+
 ## Simplified dashboard
 
 **16 December 2026 · Windows 11 x64 · Local preview**

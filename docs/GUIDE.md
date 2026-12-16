@@ -9,29 +9,31 @@
 
 [Overview](../README.md) · [Hardware compatibility](HARDWARE.md) · [Privacy](../PRIVACY.md)
 
-Start the [portable build](../README.md#build-from-source). Look beside the notification area on the primary taskbar. New profiles use Midnight Navy. Screenshots here show the Windows UI with sample readings, fictional apps. Your sensors and available space will differ.
+Start the [portable build](../README.md#build-from-source). Look beside the notification area on the primary taskbar. New profiles use Midnight Navy. Screenshots here show the Windows UI with sample readings and fictional apps. Your sensors and available space will differ.
 
 <img src="taskbar.png" width="466" alt="Default taskbar with CPU, GPU, RAM, power and temperature">
 
-**Click** to see the recent CPU, RAM and GPU graphs. Choose **Settings** to customize the display or **Exit LoadOwl** to close every overlay. Use **Tab** or **Shift+Tab** to focus an action, then **Enter** or **Space** to activate it. Press **Esc** or click elsewhere to close just the panel. **Right-click** for display shortcuts, **Settings and activity** or **Exit**.
+**Click** to see the recent CPU, RAM and GPU graphs. Choose **Settings** to customize the display or **Exit LoadOwl** to close every overlay. Use **Tab** or **Shift+Tab** to focus an action, then **Enter** or **Space** to activate it. Press **Esc** or click elsewhere to close just the panel. **Right-click** to open the dashboard or Settings, change the readings and appearance on this display, or exit.
 
-<img src="menu.png" width="334" alt="LoadOwl menu for the primary display with View details, Settings and activity, appearance and startup controls">
+<img src="menu.png" width="185" alt="View dashboard, Settings, Show on taskbar, Appearance and Exit">
 
 ## Choose what runs
 
-Open **Settings and activity → General**. The default readings use Windows counters and drivers already available on your PC. Select English, Vietnamese or the Windows language. If the Windows language is unsupported, LoadOwl uses English.
+Open **Settings → General**. The default readings use Windows counters and drivers already available on your PC. Select English, Vietnamese or the Windows language. If the Windows language is unsupported, LoadOwl uses English.
 
 ![General with power and temperature on and optional collection off](settings-general.png)
 
-**Processor utility** accounts for CPU speed. Leave it off for busy time, the fraction of the interval the processors spent working. The two percentages can differ. **App ranking** unlocks the Apps tab. It samples resources only while that tab is open. Leaving Apps discards the results.
+Turn on **App ranking** to show the Apps tab. LoadOwl samples apps only while that tab is open. Leaving Apps discards the results. **Start with Windows** is optional.
+
+Expand [General → Advanced](settings-advanced.png) for two CPU options. **Processor utility** accounts for CPU speed. Leave it off for busy time, the fraction of the interval the processors spent working. **CPU core bars** adds one dashboard bar per logical processor. Both options start off.
 
 ## Show LoadOwl on multiple monitors
 
-Open **Settings and activity → Displays**. Use **Show on** to select **Primary only** (the default), **All taskbars** or **Custom selection**. Select a monitor and toggle **Show on this display** to include or exclude it. Keep at least one selected. If all selected monitors disconnect, LoadOwl temporarily uses the first available taskbar.
+Open **Settings → Taskbar**. Use **Show on** to select **Primary only** (the default), **All taskbars** or **Custom selection**. Select a monitor and toggle **Show on this display** to include or exclude it. Keep at least one selected. If all selected monitors disconnect, LoadOwl temporarily uses the first available taskbar.
 
-You can also right-click a bar for these shortcuts. For example, keep CPU and RAM on your laptop and GPU and VRAM on an external display.
+Choose your display in **Taskbar** to customize it. You can also right-click its bar to change readings and appearance. Position and reset are in Settings.
 
-| Menu | What you can change |
+| Control | What you can change |
 | --- | --- |
 | Show on taskbar | Toggle individual metrics for this display. |
 | Position | Choose the notification area or the left edge, then move inward by 0, 16, 32 or 64 pixels at 100% scale. The left edge requires centered taskbar icons. |
@@ -58,11 +60,11 @@ If a selected screen disappears, LoadOwl keeps the saved choice. Connecting thro
 
 ![Default metrics and percentage thresholds on the primary display](settings-metrics.png)
 
-Most changes take effect immediately. On **Metrics**, enter both limits with the warning below the critical level. Choose **Save thresholds** or press **Enter** before changing tabs or displays. Clear both boxes to turn off highlighting for a reading. **Restore thresholds** resets all six pairs for that display and keeps your metric selection. Power and temperature highlighting starts off. These thresholds only affect taskbar colors and underlines.
+Most changes take effect immediately. Expand **Taskbar → Advanced thresholds**. For each reading, enter both limits with the warning below the critical level. Choose **Save thresholds** or press **Enter** before changing tabs or displays. Clear both boxes to turn off highlighting for a reading. **Restore thresholds** resets all six pairs for that display and keeps your metric selection. Power and temperature highlighting starts off. These thresholds only affect taskbar colors and underlines.
 
 ## Show network speeds
 
-Open **Settings and activity → General**, enable **Network speeds**, then choose **Automatic** or a specific **Network adapter**. All displays share one reading. Under **Metrics** or the **Show on taskbar** shortcut, choose download and upload separately for each display.
+Open **Settings → General**, enable **Network speeds** to reveal the adapter picker, then choose **Automatic** or a specific **Network adapter**. All displays share one reading. Under **Taskbar** or the **Show on taskbar** shortcut, choose download and upload separately for each display.
 
 - **Automatic** follows one routed adapter. A VPN and its underlying Wi-Fi or Ethernet connection can carry the same bytes, so LoadOwl never adds them together. Pin an adapter to track a particular connection, including a split-tunnel VPN or a local network without a default route.
 - Rates measure all traffic on that adapter in decimal bytes per second. **0 B/s** means idle. A dash means the adapter is unavailable or the sampler needs a fresh pair of readings. A disconnected manual choice stays selected.
@@ -74,19 +76,29 @@ Open **Settings and activity → General**, enable **Network speeds**, then choo
 
 ## Read the sensor panel
 
-In **Sensors**, each selector lists the original channels from the enabled providers. **Automatic** chooses a reading for you. The checkboxes control the Windows battery, energy meters, WDDM GPU temperature and ACPI thermal zones independently. Turning off a provider stops its reader. Hiding a metric under **Metrics** only changes that taskbar.
+In **Sensors**, each selector lists the original channels from the enabled providers. **Automatic** chooses a reading for you. The checkboxes control the Windows battery, energy meters, WDDM GPU temperature and ACPI thermal zones independently. Turning off a provider stops its reader. Hiding a metric under **Taskbar** only changes that taskbar.
 
-Click the bar to see **Power** and **Temperature**. A small square marks the sources used on the taskbar. In automatic mode, **PWR** prefers battery draw while discharging, then a Windows energy meter. **TEMP** prefers the main GPU, then the hottest reported thermal zone. A thermal zone can cover several devices. LoadOwl does not report a CPU die temperature.
+The dashboard shows battery status when available and one reading for each enabled sensor category. It follows the same sources as the taskbar.
 
-Choose **More sensors** or press **Enter** in the popup to see the original sensor names, sources, sample ages and values. Click a row or use the arrow keys and **Enter** to pin it across all displays. **Page Up** and **Page Down** move between pages. Choose **Automatic** for that category to reset it. **Esc** returns to the summary, then closes the popup. A missing pinned source stays selected and displays a dash.
+| Taskbar label | Reading |
+| --- | --- |
+| BAT | Battery discharge in watts. Automatic power prefers this while discharging. |
+| APU, SKT, PKG | APU, socket or CPU package power. Automatic power falls back to an available energy meter. |
+| CPU, GPU, CORE, SYS | CPU, graphics, individual core or system power in watts. |
+| GPU°, ZONE | GPU temperature or a thermal zone. Automatic temperature prefers the GPU, then the hottest available zone. A zone may cover several devices. |
+| PWR, TEMP | Generic labels when the source has no short name or no reading is available. |
 
-On hardware that reports identical APU and Socket Power, the summary combines them after five consecutive matches with changing power. Both remain in **More sensors** and separate again on the first difference. Component readings can overlap. Adding them can overstate consumption. Existing display layouts are preserved. On narrow bars, check the detail panel for sensor values.
+LoadOwl does not report a CPU die temperature. The selected thermal zone appears as **Thermal zone** on the dashboard. Open **More sensors** for individual zone names and readings.
+
+Choose **More sensors** or press **Enter** in the popup to see GPU Copy and Compute activity, original sensor names, sources, sample ages and values. A dot marks the source in use when selection is automatic. Click a row or use the arrow keys and **Enter** to pin it across all displays. **Page Up** and **Page Down** move between pages. Choose **Automatic** for that category to reset it. **Esc** returns to the summary, then closes the popup. A missing pinned source stays selected and displays a dash.
+
+APU and socket meters remain separate in **More sensors**. If you pin Socket Power and the raw readings match for five consecutive samples with changing power, its dashboard label includes APU until they diverge. Component readings can overlap. Adding them can overstate consumption.
 
 <img src="inventory.png" width="664" alt="First sensor page showing source, age and watts for separate APU and socket meters">
 
 [Default sensor settings](settings-sensors.png) · [Supported hardware and limitations](HARDWARE.md)
 
-Windows energy meters can provide CPU package watts on supported devices. Look for **CPU package #0 · RAPL** in the popup and the original meter such as `RAPL_Package0_PKG` under **More sensors**. The taskbar shows tenths of a watt below 10 W and displays `<0.1W` for smaller positive readings. CPU Power, package power and battery draw measure different scopes. Keep them separate.
+Windows energy meters can provide CPU package watts on supported devices. Select a meter such as `RAPL_Package0_PKG` under **More sensors** to show **CPU package #0 · RAPL** on the dashboard. The taskbar shows tenths of a watt below 10 W and displays `<0.1W` for smaller positive readings. CPU Power, package power and battery draw measure different scopes. Keep them separate.
 
 ## Investigate a CPU spike
 

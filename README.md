@@ -20,27 +20,26 @@ LoadOwl keeps CPU, GPU, memory, power and temperature in view while you work. Cl
 *Screenshots use sample data.* Choose **Settings** at the bottom of the dashboard to customize the display. **Exit LoadOwl** closes the app on all screens.
 
 - **One sampler for all taskbars.** Show the same measurements everywhere or give each display its own metrics, position, spacing, skin and thresholds. LoadOwl hides the bar on a fullscreen display.
-- **A source for each reading.** Open **More sensors** to see which device supplied a value and when it was sampled. A dash means a reading is pending or unavailable.
+- **See the source at a glance.** For example, **APU 47W** shows chip power and **GPU° 55°C** shows graphics temperature. Open **More sensors** for the original meters, sample ages and GPU engine activity. A dash means a reading is pending or unavailable.
 - **Optional app ranking.** See which apps use the most CPU, memory, GPU or I/O. [Follow a sample CPU spike](docs/GUIDE.md#investigate-a-cpu-spike).
 - **Local preferences.** Keep 60 graph samples in memory. Exit to discard them. English and Vietnamese are available.
 
-## Settings and activity
+## Settings
 
-Click **Settings** on the dashboard or right-click a bar and choose **Settings and activity**. Try **Ctrl+Alt+Shift+L** for the [shortcut menu](docs/menu.png) on the display under the pointer.
+Click **Settings** on the dashboard or right-click a bar and choose **Settings**. Try **Ctrl+Alt+Shift+L** for the [shortcut menu](docs/menu.png) on the display under the pointer.
 
 | Tab | What you can change |
 | --- | --- |
-| [General](docs/settings-general.png) | Turn features on or off, change language or start at sign-in. |
-| [Displays](docs/settings-displays.png) | Choose displays and preview placement, spacing, colors and the Midnight Navy, Windows, Light, Dark or High contrast skins. |
-| [Metrics](docs/settings-metrics.png) | Pick metrics and edit warning and critical levels per screen. |
+| [General](docs/settings-general.png) | Turn features on or off, change language or start at sign-in. Expand [Advanced](docs/settings-advanced.png) for processor utility and CPU core bars. |
+| [Taskbar](docs/settings-displays.png) | Choose a display, position, skin, spacing and readings. Preview changes and edit [advanced thresholds](docs/settings-metrics.png) for that display. |
 | [Sensors](docs/settings-sensors.png) | Select shared power and temperature sources, choose Windows readers and switch units. |
-| [Apps](docs/apps.png) | Search and sort grouped resource totals after enabling App ranking in General. |
+| [Apps](docs/apps.png) | Appears when you enable App ranking in General. Search and sort grouped resource totals. |
 
 ### Feature defaults
 
-Power and temperature start on alongside CPU, GPU and RAM. VRAM is available under Metrics. Windows supplies the native sensors that your hardware exposes. The default placement is the primary taskbar with the Midnight Navy skin.
+Power and temperature start on alongside CPU, GPU and RAM. VRAM is available under Taskbar. Windows supplies the native sensors that your hardware exposes. The default placement is the primary taskbar with the Midnight Navy skin.
 
-Sign-in startup, processor utility, network speeds and app ranking are **off by default**. Only the open Apps tab samples app activity. [What stays on this PC](PRIVACY.md)
+Sign-in startup, processor utility, CPU core bars, network speeds and app ranking are **off by default**. Only the open Apps tab samples app activity. [What stays on this PC](PRIVACY.md)
 
 ### Show network speeds
 
@@ -54,16 +53,16 @@ Open **Sensors** to choose from Windows battery, Energy Meter, GPU temperature a
 
 ## Performance baseline
 
-The Phase 0 check ran for 15 minutes. Both later checks ran for 60 seconds with default collectors on a private desktop on the same laptop. Each popup measurement covers 30 opens through synchronous paint.
+The Phase 0 check ran for 15 minutes. The two preview checks shown here each ran for 60 seconds with default collectors on a private desktop on the same laptop. Other tests were active during the compact preview measurement. Each popup measurement covers 30 opens through synchronous paint.
 
-| Metric | Phase 0 | Phase G | Simplified preview | Target |
+| Metric | Phase 0 | Phase G | Compact preview | Target |
 | --- | ---: | ---: | ---: | ---: |
-| Average machine CPU | 0.0091% | 0.0114% | 0.0097% | <1% |
-| Peak private memory | 7.99 MiB | 8.11 MiB | 7.44 MiB | <40 MiB |
-| Popup opening p95 | 8.37 ms | 11.91 ms | 13.80 ms | <200 ms |
-| Executable size | 235.5 KiB | 642 KiB | 581 KiB | — |
+| Average machine CPU | 0.0091% | 0.0114% | 0.0187% | <1% |
+| Peak private memory | 7.99 MiB | 8.11 MiB | 7.78 MiB | <40 MiB |
+| Popup opening p95 | 8.37 ms | 11.91 ms | 8.61 ms | <200 ms |
+| Executable size | 235.5 KiB | 642 KiB | 574 KiB | — |
 
-[Phase 0 measurements](docs/PHASE-0.md#first-performance-baseline) · [Phase G checks and limits](docs/VERIFICATION.md) · [Windows CI](https://github.com/loadowl/loadowl/actions/workflows/ci.yml)
+[Phase 0 measurements](docs/PHASE-0.md#first-performance-baseline) · [Preview checks and limits](docs/VERIFICATION.md) · [Windows CI](https://github.com/loadowl/loadowl/actions/workflows/ci.yml)
 
 ## Build from source
 

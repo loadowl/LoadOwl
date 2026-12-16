@@ -7,7 +7,7 @@ use crate::{
     features::*,
     gdi::Font,
 };
-use preferences::{DISPLAYS, METRICS, SOURCES};
+use preferences::{DISPLAYS, SOURCES};
 use std::cell::{Cell, RefCell};
 use table::{columns, Row, View};
 use windows::{
@@ -33,17 +33,24 @@ const INFO: usize = 401;
 const SEARCH: usize = 402;
 const LIST: usize = 403;
 const STATUS: usize = 404;
-const PAGES: [u32; 5] = [0, DISPLAYS, METRICS, SOURCES, APPS];
-fn tabs() -> [&'static str; 5] {
+const PAGES: [u32; 4] = [0, DISPLAYS, SOURCES, APPS];
+fn tabs() -> [&'static str; 4] {
     [
         tr!("&General", "&Chung"),
-        tr!("&Displays", "&Màn hình"),
-        tr!("&Metrics", "C&hỉ số"),
+        tr!("&Taskbar", "&Thanh tác vụ"),
         tr!("&Sensors", "Cảm &biến"),
         tr!("&Apps", "Ứ&ng dụng"),
     ]
 }
-const OPTIONS: [u32; 6] = [POWER, TEMPERATURE, FAHRENHEIT, UTILITY, APPS, NETWORK];
+const OPTIONS: [u32; 7] = [
+    POWER,
+    TEMPERATURE,
+    FAHRENHEIT,
+    UTILITY,
+    APPS,
+    NETWORK,
+    CORE_BARS,
+];
 
 #[derive(Default)]
 struct Session {
@@ -66,7 +73,7 @@ pub fn dialog(msg: &MSG) -> bool {
         return false;
     }
     unsafe {
-        if page() == METRICS && preferences::save_on_enter(msg) {
+        if page() == DISPLAYS && preferences::save_on_enter(msg) {
             return true;
         }
         IsDialogMessageW(h, msg).as_bool()
@@ -91,7 +98,7 @@ fn scale(i: i32) -> i32 {
     unsafe { (i * GetDpiForWindow(WINDOW.get()).max(96) as i32 + 48) / 96 }
 }
 
-fn options() -> [(&'static str, &'static str); 6] {
+fn options() -> [(&'static str, &'static str); 7] {
     [
         (
             tr!("Power", "Công suất"),
@@ -135,6 +142,13 @@ fn options() -> [(&'static str, &'static str); 6] {
                 "Hiển thị tốc độ tải xuống và tải lên trên thanh tác vụ"
             ),
         ),
+        (
+            tr!("CPU core bars", "Thanh từng lõi CPU"),
+            tr!(
+                "Show activity for each logical processor on the dashboard",
+                "Hiển thị hoạt động từng bộ xử lý logic trên bảng điều khiển"
+            ),
+        ),
     ]
 }
 unsafe fn add(id: usize, class: PCWSTR, s: &str, style: WINDOW_STYLE) -> Result<HWND> {
@@ -169,8 +183,9 @@ unsafe fn init() -> Result<()> {
         "",
         WS_VISIBLE | WINDOW_STYLE(0x80 /* SS_NOPREFIX */),
     )?;
-    // Keep the units checkbox after the source selectors in the tab order.
-    for (i, (name, note)) in options().iter().enumerate().filter(|(i, _)| *i != 2) {
+    // Win32 follows creation order when tabbing through visible controls.
+    let add_option = |i: usize| -> Result<()> {
+        let (name, note) = options()[i];
         add(
             CHECK + i,
             w!("BUTTON"),
@@ -178,15 +193,16 @@ unsafe fn init() -> Result<()> {
             WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32),
         )?;
         add(NOTE + i, w!("STATIC"), note, WINDOW_STYLE(0))?;
+        Ok(())
+    };
+    for i in [0, 1, 4, 5] {
+        add_option(i)?;
     }
     preferences::create()?;
-    add(
-        CHECK + 2,
-        w!("BUTTON"),
-        "",
-        WS_TABSTOP | WINDOW_STYLE(BS_AUTOCHECKBOX as u32),
-    )?;
-    add(NOTE + 2, w!("STATIC"), "", WINDOW_STYLE(0))?;
+    // Advanced options follow the expander. Units follow the source selectors.
+    for i in [3, 6, 2] {
+        add_option(i)?;
+    }
     add(
         SEARCH,
         w!("EDIT"),
@@ -224,10 +240,7 @@ unsafe fn localize() {
     SESSION.with_borrow_mut(|s| s.language = Some(i18n::lang()));
     let _ = SetWindowTextW(
         WINDOW.get(),
-        &HSTRING::from(tr!(
-            "LoadOwl  ·  Settings and activity",
-            "LoadOwl  ·  Cài đặt và hoạt động"
-        )),
+        &HSTRING::from(tr!("LoadOwl  ·  Settings", "LoadOwl  ·  Cài đặt")),
     );
     for (i, name) in tabs().iter().enumerate() {
         label(NAV + i, name);
@@ -276,7 +289,8 @@ unsafe fn layout() {
     let place = |id, x, y, w, h| {
         let _ = MoveWindow(control(id), x, y, w, h, true);
     };
-    let step = (width + scale(8)) / PAGES.len() as i32;
+    let visible_tabs = PAGES.len() - usize::from(!enabled(APPS));
+    let step = (width + scale(8)) / visible_tabs as i32;
     for i in 0..PAGES.len() {
         place(
             NAV + i,
@@ -288,12 +302,16 @@ unsafe fn layout() {
     }
     place(TITLE, scale(24), scale(72), width, scale(36));
     place(INFO, scale(24), scale(111), width, scale(40));
-    for i in 0..OPTIONS.len() {
-        if i == 2 {
-            continue;
-        }
-        let row = if i > 2 { i - 1 } else { i };
-        let y = scale(146 + row as i32 * 34 + if i >= 4 { 8 } else { 0 });
+    let offset = if enabled(NETWORK) { 38 } else { 0 };
+    for (i, y) in [
+        (0, 142),
+        (1, 175),
+        (4, 208),
+        (5, 241),
+        (3, 378 + offset),
+        (6, 411 + offset),
+    ] {
+        let y = scale(y);
         place(CHECK + i, scale(24), y, scale(207), scale(29));
         place(
             NOTE + i,
@@ -315,7 +333,8 @@ unsafe fn setup() {
     }
     let _ = EnableWindow(control(CHECK + 2), enabled(TEMPERATURE));
     for (i, flag) in PAGES.into_iter().enumerate() {
-        let _ = EnableWindow(control(NAV + i), flag != APPS || enabled(flag));
+        show(NAV + i, flag != APPS || enabled(APPS));
+        let _ = EnableWindow(control(NAV + i), flag != APPS || enabled(APPS));
         send(NAV + i, BM_SETCHECK, (page() == flag) as usize, 0);
     }
 }
@@ -353,17 +372,15 @@ unsafe fn navigate(next: u32) {
     }
     let title = match next {
         APPS => tr!("App ranking", "Xếp hạng ứng dụng"),
-        DISPLAYS => tr!("Displays and appearance", "Màn hình và giao diện"),
-        METRICS => tr!("Taskbar metrics", "Chỉ số trên thanh tác vụ"),
+        DISPLAYS => tr!("Customize taskbar", "Tùy chỉnh màn hình"),
         SOURCES => tr!("Hardware sensors", "Cảm biến phần cứng"),
         _ => tr!("General settings", "Cài đặt chung"),
     };
     let help=match next{
         APPS=>tr!("Select a column to sort apps by resource use. Count shows how many instances share the same name.","Chọn một cột để xếp hạng. Số lượng cho biết số phiên bản có cùng tên."),
-        DISPLAYS=>tr!("Choose a display to customize its taskbar. Changes apply immediately. Reset affects only this display.","Chọn màn hình để tùy chỉnh thanh tác vụ. Thay đổi và đặt lại chỉ áp dụng cho màn hình này."),
-        METRICS=>tr!("Choose which readings appear. Enter warning and critical levels, then save. Leave both boxes empty to turn off alerts.","Hiển thị thay đổi ngay. Lưu ngưỡng để đổi mức cảnh báo và nguy cấp. Để trống cả hai ô để tắt."),
+        DISPLAYS=>tr!("Choose a display, its appearance and the readings to show.","Chọn màn hình, giao diện và chỉ số hiển thị."),
         SOURCES=>tr!("Select the readings used on every taskbar. A pinned source stays selected if it becomes unavailable.","Chọn chỉ số dùng trên mọi thanh tác vụ. Nguồn đã ghim vẫn được chọn khi mất dữ liệu."),
-        _=>tr!("These preferences apply to all displays. Choose what appears on each taskbar under Metrics.","Các tùy chọn áp dụng cho mọi màn hình. Chọn nội dung từng thanh tác vụ trong Chỉ số."),
+        _=>tr!("These preferences apply to all displays. Choose per-display readings under Taskbar.","Các tùy chọn áp dụng cho mọi màn hình. Tùy chỉnh từng màn hình trong Thanh tác vụ."),
     };
     let active = next == APPS;
     send(LIST, LVM_SETITEMCOUNT, 0, 0);
@@ -381,11 +398,6 @@ unsafe fn navigate(next: u32) {
     setup();
     label(TITLE, title);
     label(INFO, help);
-    for i in 0..OPTIONS.len() {
-        let visible = if i == 2 { next == SOURCES } else { next == 0 };
-        show(CHECK + i, visible);
-        show(NOTE + i, visible);
-    }
     preferences::show_page(next);
     show(SEARCH, active);
     show(LIST, active);
@@ -496,6 +508,8 @@ unsafe fn command(h: HWND, id: usize, code: u32) {
     } else if (CHECK..CHECK + OPTIONS.len()).contains(&id) && code == BN_CLICKED {
         let ok = toggle(OPTIONS[id - CHECK]);
         apply_features();
+        preferences::show_page(page());
+        layout();
         if !ok {
             label(
                 STATUS,
@@ -647,10 +661,7 @@ unsafe fn open() {
     let Ok(h) = CreateWindowExW(
         WS_EX_CONTROLPARENT,
         class,
-        &HSTRING::from(tr!(
-            "LoadOwl  ·  Settings and activity",
-            "LoadOwl  ·  Cài đặt và hoạt động"
-        )),
+        &HSTRING::from(tr!("LoadOwl  ·  Settings", "LoadOwl  ·  Cài đặt")),
         WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
         CW_USEDEFAULT,
         CW_USEDEFAULT,
@@ -688,22 +699,28 @@ pub unsafe fn exercise(menu_change: impl Fn()) {
     crate::icon::verify(WINDOW.get());
     preferences::tests::exercise(menu_change);
     assert_eq!(flags(), SENSORS);
-    for i in 0..PAGES.len() {
-        assert!(IsWindowVisible(control(NAV + i)).as_bool());
+    for (i, flag) in PAGES.into_iter().enumerate() {
+        assert_eq!(IsWindowVisible(control(NAV + i)).as_bool(), flag != APPS);
     }
     assert!(!IsWindowVisible(control(LIST)).as_bool());
     let click = |id| {
         send(id, BM_CLICK, 0, 0);
     };
-    click(NAV + 4);
     assert_eq!(page(), 0);
+    assert!(!IsWindowVisible(control(CHECK + 3)).as_bool());
+    click(preferences::ADVANCED);
+    assert!(IsWindowVisible(control(CHECK + 3)).as_bool());
+    assert!(IsWindowVisible(control(CHECK + 6)).as_bool());
     for (i, flag) in OPTIONS.into_iter().enumerate() {
         if flag == FAHRENHEIT {
-            click(NAV + 3);
+            click(NAV + 2);
         }
         let saved = flags();
         click(CHECK + i);
         assert_eq!(load(), saved ^ flag);
+        if flag == CORE_BARS {
+            assert_eq!(crate::with_monitor(|m| m.core_bars_active()), Some(true));
+        }
         if flag == UTILITY {
             assert_eq!(crate::with_monitor(|m| m.snap.utility), Some(true));
             assert_eq!(crate::with_monitor(|m| m.cpu_hist.len()), Some(0));
@@ -715,8 +732,10 @@ pub unsafe fn exercise(menu_change: impl Fn()) {
             click(NAV);
         }
     }
+    assert_eq!(crate::with_monitor(|m| m.core_bars_active()), Some(false));
+    assert!(IsWindowVisible(control(NAV + 3)).as_bool());
     assert_eq!(crate::with_monitor(|m| m.snap.utility), Some(false));
-    click(NAV + 4);
+    click(NAV + 3);
     assert_eq!(page(), APPS);
     assert!(IsWindowVisible(control(LIST)).as_bool());
     assert!(IsWindowVisible(control(SEARCH)).as_bool());
@@ -740,7 +759,7 @@ pub unsafe fn exercise(menu_change: impl Fn()) {
     };
     send(LIST, LVM_SETITEMSTATE, 0, &item as *const _ as isize);
     assert!(selected().is_some());
-    assert!(control(NAV + 5).is_invalid());
+    assert!(control(NAV + 4).is_invalid());
     label(SEARCH, "no_such_image_loadowl_test");
     assert_eq!(send(LIST, LVM_GETITEMCOUNT, 0, 0), 0);
     label(SEARCH, "");
@@ -753,7 +772,7 @@ pub unsafe fn exercise(menu_change: impl Fn()) {
     open();
     assert_eq!(load(), SENSORS | APPS);
     assert_eq!(send(CHECK + 4, BM_GETCHECK, 0, 0), 1);
-    click(NAV + 4);
+    click(NAV + 3);
     let sample = SESSION
         .with_borrow(|s| {
             s.worker

@@ -18,7 +18,7 @@ Tested on **16 December 2026** on an **ASUS ProArt PX13 HN7306EAC**, Windows 11 
 | Device or feature | Source | Observed | Limits |
 | --- | --- | --- | --- |
 | AMD Ryzen AI MAX+ 395, 32 logical processors | Windows PDH processor counters | Busy time, optional utility, logical processor activity and frequency | Utility and busy time use different definitions. A refresh in another app can cover a different interval. |
-| System memory | Windows memory and performance APIs | Physical memory usage, available RAM and commit | Committed memory and physical RAM measure different quantities. |
+| System memory | Windows memory and performance APIs | Physical memory usage and available RAM | The dashboard shows physical memory in use and available. |
 | AMD Radeon 8060S, driver 32.0.32015.7029 | DXGI, Windows GPU engine counters and WDDM | Engine activity, dedicated and shared memory, GPU temperature | The taskbar uses the adapter with the most dedicated video memory. Engine percentages are not additive. |
 | Ryzen package, APU, CPU and GPU power | Windows Energy Meter | Package watts under `RAPL_Package0_PKG`, component meters and per-core channels | An individual core is only part of the CPU. Some meters overlap. [Package comparison](BESZEL-REVIEW.md#f--package-power) |
 | CPU temperature and thermal zones | Firmware interfaces and Windows thermal counters | THRM, THZ0 and TZ01 were available. No verified native CPU die reading. | The manufacturer query yielded no usable CPU value for this account. Do not treat the hottest zone as the CPU. |

@@ -146,10 +146,6 @@ impl Row {
         }
     }
 }
-fn zone_label(name: &str) -> String {
-    let short = name.rsplit('.').next().unwrap_or(name);
-    format!("{} · {short}", tr!("Thermal zone", "Vùng nhiệt"))
-}
 impl Hub {
     pub fn pin(&mut self, pin: Pin) -> bool {
         if !pin.save() {
@@ -256,25 +252,36 @@ impl Hub {
     pub fn automatic(&self, power: bool) -> bool {
         self.choice(power).id.is_empty()
     }
-    pub fn reading(&self, power: bool) -> (String, Option<f64>) {
-        let value = if features::enabled(if power { POWER } else { TEMPERATURE }) {
-            self.rows(power)
-                .iter()
-                .find(|r| r.chosen)
-                .and_then(|r| r.value)
-        } else {
-            None
+    pub fn reading(&self, power: bool) -> (&'static str, String, Option<f64>) {
+        let selected = self.selected(power);
+        let value = selected.as_ref().and_then(|r| r.value);
+        let tag = match selected.as_ref() {
+            Some(r) if r.source == "WDDM" => "GPU°",
+            Some(r) if r.source == "ACPI" => "ZONE",
+            Some(r) if r.pin.id == "battery" => "BAT",
+            Some(r) if rapl_package(&r.label).is_some() => "PKG",
+            Some(r) if r.label.to_ascii_lowercase().contains("_core") => "CORE",
+            Some(r) => match meter_rank(&r.label) {
+                0 => "APU",
+                1 => "SKT",
+                3 => "CPU",
+                4 => "GPU",
+                5 => "SYS",
+                _ => "PWR",
+            },
+            None if power => "PWR",
+            None => "TEMP",
         };
         let text = match value {
             Some(v) if power => watts(v, true),
             Some(v) => temperature(v),
             None => "–".into(),
         };
-        (text, value)
+        (tag, text, value)
     }
     #[cfg(test)]
     pub fn short(&self, power: bool) -> String {
-        self.reading(power).0
+        self.reading(power).1
     }
     pub fn battery_text(&self) -> &str {
         if self.battery.fresh() {
@@ -283,65 +290,27 @@ impl Hub {
             "—"
         }
     }
-    pub fn summary(&self, power: bool) -> Vec<Row> {
-        let rows = self.rows(power);
-        let mut summary = Vec::new();
-        let mut append = |mut r: Row| {
-            if let Some(socket) = rapl_package(&r.label) {
-                r.label = format!("CPU package #{socket} · RAPL");
-            }
-            if r.source == "ACPI" {
-                r.label = zone_label(&r.label);
-            }
-            if r.source == "WDDM" {
-                r.label = "GPU · WDDM".into();
-            }
-            if power {
-                r.label = r.name().to_owned();
-            }
-            summary.push(r);
-        };
-        if power {
-            let package = rows
-                .iter()
-                .filter(|r| rapl_package(&r.label).is_some() && (r.chosen || r.value.is_some()))
-                .max_by_key(|r| r.chosen)
-                .map(|r| r.pin.clone());
-            let merged = self.agreement.merged() && self.energy.fresh();
-            let socket_pinned = rows
-                .iter()
-                .any(|r| r.chosen && r.label.eq_ignore_ascii_case("socket power"));
-            for mut r in rows {
-                if merged && r.label.eq_ignore_ascii_case("socket power") {
-                    continue;
-                }
-                if merged && socket_pinned && r.label.eq_ignore_ascii_case("apu power") {
-                    r.chosen = true;
-                    r.label = "APU Power · Socket".into();
-                }
-                if r.chosen
-                    || package.as_ref() == Some(&r.pin)
-                    || (matches!(meter_rank(&r.label), 0 | 1 | 3 | 4) && r.value.is_some())
-                {
-                    append(r);
-                }
-            }
-        } else {
-            let zone = rows
-                .iter()
-                .filter(|r| r.source == "ACPI" && r.value.is_some())
-                .max_by(|a, b| {
-                    a.value
-                        .partial_cmp(&b.value)
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                });
-            for r in &rows {
-                if r.chosen || r.source == "WDDM" || zone.is_some_and(|z| z.pin == r.pin) {
-                    append(r.clone());
-                }
-            }
+    pub fn selected(&self, power: bool) -> Option<Row> {
+        if !features::enabled(if power { POWER } else { TEMPERATURE }) {
+            return None;
         }
-        summary
+        self.rows(power).into_iter().find(|r| r.chosen)
+    }
+    pub fn dashboard_label(&self, row: &Row) -> String {
+        if row.source == "WDDM" {
+            tr!("GPU temperature", "Nhiệt độ GPU").into()
+        } else if row.source == "ACPI" {
+            tr!("Thermal zone", "Vùng nhiệt").into()
+        } else if let Some(socket) = rapl_package(&row.label) {
+            format!("CPU package #{socket} · RAPL")
+        } else if row.label.eq_ignore_ascii_case("Socket Power")
+            && self.agreement.merged()
+            && self.energy.fresh()
+        {
+            "Socket Power · APU".into()
+        } else {
+            row.name().to_owned()
+        }
     }
 }
 

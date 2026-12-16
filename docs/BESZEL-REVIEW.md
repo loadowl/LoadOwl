@@ -88,7 +88,7 @@ New and reset displays use Midnight Navy with Owl Amber labels and Warm Ivory te
 
 ### D · Settings and display controls
 
-The [native Settings panel](../README.md#settings-and-activity) now has General, Displays, Metrics and Sensors tabs alongside the optional Apps tab. The menu and Settings share display profiles and sensor selections. Taskbar visibility, placement, spacing, preview, reset, skin, accents and metric thresholds are per display. Sign-in startup, language, unit, source and provider choices apply across displays.
+The [native Settings panel](../README.md#settings) combines display and metric controls in Taskbar. General and Sensors are always visible. Apps appears when ranking is enabled. The menu and Settings share display profiles. Taskbar visibility, placement, spacing, preview, reset, skin, accents and metric thresholds are per display. Sign-in startup, language, unit, source and provider choices apply across displays.
 
 The [verification steps](DEVELOPMENT.md#phase-d-checks) cover upgrades, independent monitor choices, menu synchronization, keyboard navigation, both languages and source availability. This checkpoint covers the four existing Windows readers.
 
