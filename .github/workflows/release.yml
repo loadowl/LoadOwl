@@ -21,6 +21,12 @@ jobs:
         shell: pwsh
         run: ./scripts/Stage-Portable.ps1 -ExpectedTag $env:GITHUB_REF_NAME
 
+      - name: Smoke test the tagged build on a fresh standard account
+        shell: pwsh
+        env:
+          LOADOWL_RUNNER: ${{ runner.environment }}
+        run: ./.github/scripts/Test-FreshAccount.ps1
+
       - name: Create draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -28,6 +34,12 @@ jobs:
         run: |
           $assets = 'loadowl.exe', 'loadowl.exe.sha256', 'LICENSE', 'THIRD-PARTY.txt' |
             ForEach-Object { Join-Path 'target/portable' $_ }
-          $options = @('--draft', '--verify-tag', '--generate-notes')
+          $options = @('--draft', '--verify-tag')
+          $notes = Join-Path 'docs/releases' "$env:GITHUB_REF_NAME.md"
+          if (Test-Path -LiteralPath $notes -PathType Leaf) {
+            $options += @('--notes-file', $notes)
+          } else {
+            $options += '--generate-notes'
+          }
           if ($env:GITHUB_REF_NAME.Contains('-')) { $options += '--prerelease' }
           gh release create $env:GITHUB_REF_NAME @assets --title "LoadOwl $env:GITHUB_REF_NAME" @options

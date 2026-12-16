@@ -6,7 +6,7 @@
 </h1>
 
 <p align="center"><strong>Your PC's vitals, right on the taskbar.</strong></p>
-<p align="center">Windows 11 x64 · Rust and Win32 · <a href="LICENSE">MIT</a> · Development build</p>
+<p align="center">Windows 11 x64 · Rust and Win32 · <a href="LICENSE">MIT</a> · v0.1.0-beta.1 · Awaiting review</p>
 
 <p align="center">
   <picture>
@@ -27,7 +27,12 @@ It runs as a standard Windows user. Monitoring works offline, without an account
 
 Click the numbers beside the notification area to open the dashboard on that display. The graphs keep up to 60 samples in memory, so you can see whether a spike just started or has been building for a minute.
 
-<p align="center"><img src="docs/dashboard.png" width="664" alt="Light dashboard with CPU, GPU, video memory and RAM graphs, uptime, battery, APU power and a temperature table"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-dark.png">
+    <img src="docs/dashboard.png" width="664" alt="LoadOwl dashboard with CPU, GPU, video memory and RAM graphs, uptime, battery, APU power and a temperature table">
+  </picture>
+</p>
 
 *These screenshots show the Windows interface with sample readings and fictional app names. Available sensors depend on your [hardware and drivers](docs/HARDWARE.md).*
 
@@ -110,7 +115,7 @@ LoadOwl stacks readings upright on either side of the screen. The widget leaves 
   </picture>
 </p>
 
-The rounded widget background is 50% opaque. Text and bars stay fully opaque. High contrast keeps a solid background. [How LoadOwl handles limited space](docs/GUIDE.md#vertical-taskbars)
+On a 48 px taskbar at 100% scaling, the widget leaves 5 px clear on both sides, or above and below on a horizontal taskbar. The rounded widget background is 50% opaque. Text and bars stay fully opaque. High contrast keeps a solid background. [How LoadOwl handles limited space](docs/GUIDE.md#vertical-taskbars)
 
 ### Windows skins, colors and warning levels
 
@@ -213,7 +218,7 @@ The original baseline ran for 15 minutes. The [17 December preview](docs/VERIFIC
 
 ## Build from source
 
-This preview is under review. There is no published release or installer. To build it on Windows 11 x64, use stable Rust for MSVC, Visual Studio C++ Build Tools and the Windows SDK.
+The first portable beta is awaiting review. There is no published release or installer. To build it on Windows 11 x64, use stable Rust for MSVC, Visual Studio C++ Build Tools and the Windows SDK.
 
 ```powershell
 git clone https://github.com/loadowl/LoadOwl.git
@@ -229,6 +234,6 @@ The [user guide](docs/GUIDE.md#upgrade-roll-back-or-remove) covers upgrades, rem
 
 ## What's coming
 
-The next milestone is a portable Windows beta, pending review. See the [roadmap and release checklist](docs/PLAN.md) for hardware tests and packaging. Estimated battery impact, saved history, read-only local MCP access and guided troubleshooting are [longer-term plans](docs/PRD.md).
+Read the [first beta notes](docs/releases/v0.1.0-beta.1.md) for installation steps and known limitations. See the [roadmap and release checklist](docs/PLAN.md) for hardware tests and packaging. Estimated battery impact, saved history, read-only local MCP access and guided troubleshooting are [longer-term plans](docs/PRD.md).
 
 [MIT license](LICENSE) · [Pixel Owl artwork](assets/brand/README.md)

@@ -194,12 +194,12 @@ fn place(
     let inset = p([0., 16., 32., 64.][profile.inset as usize]);
     // Keep both shell borders visible, including at fractional display scales.
     let width = area.right - area.left;
-    let margin = (width / 12).clamp(p(2.), p(8.));
+    let margin = (width / 12).clamp(p(2.), p(8.)) + p(1.);
     let w = (width - 2 * margin).min(p(88.));
     let preferred = if w < p(36.) {
         p(42.)
     } else {
-        (w / 4 + p(26.)).clamp(p(34.), p(40.))
+        ((w + 2 * p(1.)) / 4 + p(26.)).clamp(p(34.), p(40.))
     };
     let preferred = if profile.compact_spacing() {
         preferred - p(4.)
@@ -253,7 +253,8 @@ mod tests {
                 let icons = [(area.top, p(595.)), (p(710.), p(738.))];
                 let (x, y, w, h) =
                     place(area, scale, 3, false, Profile::default(), &icons).unwrap();
-                assert_eq!((x, w), (left + p(4.), p(40.)));
+                assert_eq!(x - left, p(5.));
+                assert_eq!(area.right - x - w, p(5.));
                 assert!(y >= p(595.) + p(3.) && y + h <= area.bottom - p(3.));
                 assert!(is_side(area));
                 assert!(!is_side(RECT {

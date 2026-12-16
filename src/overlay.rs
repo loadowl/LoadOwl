@@ -464,7 +464,8 @@ fn placement(
     if height < px(24.0, scale) || tray.bottom > screen.bottom + 1 || tray.top < screen.top - 1 {
         return None;
     }
-    let h = px(40.0, scale).min(height);
+    // Match the 5 DIP Quick Settings gutters on a standard 48 DIP taskbar.
+    let h = px(38., scale).min(height - 2 * px(1., scale));
     let y = tray.top + (height - h) / 2;
     let start = tray.left.max(screen.left) + px(if widgets { 220.0 } else { 8.0 }, scale);
     let end = right.min(tray.right).min(screen.right) - px(8.0, scale);

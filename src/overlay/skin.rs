@@ -166,7 +166,7 @@ impl Palette {
             Self {
                 bg: rgb(30, 30, 30),
                 panel: rgb(43, 43, 43),
-                track: rgb(63, 63, 63),
+                track: rgb(83, 83, 83),
                 divider: rgb(76, 76, 76),
                 text: rgb(245, 245, 245),
                 dim: rgb(188, 188, 188),

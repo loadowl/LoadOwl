@@ -7,15 +7,15 @@
 
 # LoadOwl roadmap
 
-**17 December 2026 · Windows 11 x64 · Portable development build `0.1.0-dev`**
+**17 December 2026 · Windows 11 x64 · Portable beta `0.1.0-beta.1`**
 
 [Requirements](PRD.md) · [Verification](VERIFICATION.md) · [Hardware coverage](HARDWARE.md) · [Beta notes](PREVIEW.md) · [User guide](GUIDE.md)
 
 ## Current preview
 
-The first beta focuses on a lightweight taskbar monitor. The widget should fit alongside Windows controls, stay readable on each display and open a useful dashboard in one click. Monitoring works locally under a standard account. The maintainer will review the build before selecting a version or publishing it.
+The first beta focuses on a lightweight taskbar monitor. The widget should fit alongside Windows controls, stay readable on each display and open a useful dashboard in one click. Monitoring works locally under a standard account. The maintainer will review the build before publication.
 
-| Area | Available in the development build |
+| Area | Available in the beta |
 | --- | --- |
 | Taskbar | All displays, primary only or custom selection. Four layouts, per-display metrics, positioning, spacing, skins and thresholds. Side taskbars use a responsive vertical stack. |
 | Dashboard | CPU, GPU, VRAM and RAM graphs, process count, uptime, battery, power and temperatures. Optional C: capacity, CPU core bars and network rates. |
@@ -34,7 +34,7 @@ The original estimates predated the compact widget and first beta review. The ta
 | 0 · Foundation | Implemented | [Build and baseline](PHASE-0.md). Repeat controlled measurements on a separate desktop. |
 | 1 · Taskbar | Implemented, hardware checks open | [Multiple displays](PHASE-1.md) and [vertical layouts](GUIDE.md#vertical-taskbars). Check physical docking and both side positions across Windows configurations. |
 | 2 · App ranking | Implemented | [Grouped app totals and limitations](PHASE-2.md). Keep collection limited to the open Apps tab. |
-| First portable beta | Awaiting review | Complete the checks below and agree on release scope, visibility, version and signing. |
+| First portable beta | Awaiting review | Review the [release notes](releases/v0.1.0-beta.1.md), unsigned build, hardware limits and visibility before publication. |
 | 3 · Power and battery | Native readings available | Validate discharge across unplugged sessions before calculating watt-hours or estimating app impact. |
 | 4 · Local history | Planned, opt-in | Reconstruct a known spike after restart and verify retention, pause, deletion and recovery. |
 | 5 · Read-only local MCP | Planned, opt-in | Compare bounded results with the UI and test access denial and revocation. |
@@ -46,19 +46,19 @@ The [A–G engineering checkpoints](BESZEL-REVIEW.md#delivery-checkpoints) recor
 
 ## Release checklist
 
-### Before tagging
+### Beta preparation
 
 - [x] Build and test the development preview on Windows x64. Check fresh launch, duplicate launch, startup registration, opt-out, upgrade, removal and Explorer recovery on a disposable runner.
 - [x] Check the default and network-enabled builds for file writes and outgoing traffic during monitoring. Record the scope of the [privacy checks](VERIFICATION.md#december-preview).
 - [x] Review the MIT notice, dependency licenses, screenshots, English and Vietnamese settings and portable packaging.
 - [ ] Repeat the [outstanding physical checks](VERIFICATION.md#before-a-public-preview) on dedicated hardware. Check visible Task Manager totals, controlled idle overhead, disconnected startup, docking, sleep, battery discharge and contrast themes.
 - [ ] Resolve launch blockers and document any accepted hardware limits in the [preview notes](PREVIEW.md). Review the portable build with the maintainer.
-- [ ] Confirm repository visibility, signing and the beta version. Update Cargo.toml and Cargo.lock together, then repeat Windows CI and verify the exact build before tagging.
+- [ ] Confirm repository visibility and signing before publication. The draft uses the existing private repository and an unsigned x64 build.
 
 ### Prepare and publish
 
-- [ ] Push only the approved release tag. The [workflow](../.github/workflows/release.yml) tests, builds and creates a draft with `loadowl.exe`, its SHA-256 file, the MIT license and third-party notices.
-- [ ] Write release notes covering changes, supported hardware, unsigned or signed status, known issues, upgrade, rollback and where to report bugs. Mark previews as prereleases.
+- [ ] Verify Windows CI on the exact version before pushing the beta tag. The [workflow](../.github/workflows/release.yml) tests, builds and creates a draft with `loadowl.exe`, its SHA-256 file, the MIT license and third-party notices.
+- [x] Write [beta notes](releases/v0.1.0-beta.1.md) covering changes, supported hardware, unsigned or signed status, known issues, upgrade, rollback and where to report bugs. Mark previews as prereleases.
 - [ ] Check the draft assets on a clean machine. Compare `Get-FileHash .\loadowl.exe -Algorithm SHA256` with the detached checksum. Verify signature status separately.
 - [x] Add a taskbar screenshot, a short diagnosis walkthrough using synthetic data and clear privacy controls. Remove identifying details. Include credit and MIT notice with distributions.
 - [ ] Publish manually. Verify the public release page and asset download while signed out. Repeat the hash check, run the downloaded build, then update the README download link. Announce only after verification.

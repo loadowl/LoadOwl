@@ -71,7 +71,7 @@ When Windows puts the taskbar on the left or right, LoadOwl stacks the readings 
   <img src="side-sizes.png" alt="Side taskbar layouts at 32, 48, 64 and 80 logical pixels with the same sample readings">
 </picture>
 
-The examples use simulated taskbar backgrounds. A 48 px taskbar leaves 4 px clear on either side at 100% scaling. At 32 px, CPU and GPU temperatures can occupy their own lines. Wider bars give the numbers and usage bars more room. The rounded background blends with the taskbar at 50% opacity while labels, readings and bars stay opaque. High contrast uses solid colors.
+The examples use simulated taskbar backgrounds. At 100% scaling a 48 px taskbar leaves 5 px clear on each side, or above and below the widget on a horizontal taskbar. At 32 px, CPU and GPU temperatures can occupy their own lines. Wider bars give the numbers and usage bars more room. The rounded background blends with the taskbar at 50% opacity while labels, readings and bars stay opaque. High contrast uses solid colors.
 
 **Position** changes to **Bottom edge** or **Top edge**. The top option requires centered icons. **Move inward** adjusts the vertical offset. Settings shows the readings in a row for comparison.
 

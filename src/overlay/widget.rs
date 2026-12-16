@@ -133,7 +133,9 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
         );
     }
     let row_height = if stack { c.h / l.rows().max(1) } else { c.h };
-    let size = scale.min(row_height as f32 / 40.);
+    // Trim the surface symmetrically without shrinking horizontal text or bars.
+    let trim = if stack { 0 } else { px(1., scale) };
+    let size = scale.min((row_height + 2 * trim) as f32 / 40.);
     let p = |n| px(n, size);
     let (label_px, value_px, value_y, thickness) = match profile.layout {
         WidgetLayout::Balanced => (12., 14., 15., 3.),
@@ -167,11 +169,11 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
     })
     .unwrap_or(([None; 4], [None; 2], [None; 2]));
     let mut x = (c.w - l.width) / 2 + l.pad;
-    let mut offset = 0;
+    let mut offset = -trim;
     let pad = px(if c.w < px(40., scale) { 1. } else { 2. }, scale);
     let narrow = widget_font(px(9., scale));
     let tiny = widget_font(px(8., scale));
-    let bar_y = p(34.);
+    let bar_y = p(34.).min(row_height + trim - p(thickness).max(1));
     let h = p(thickness).max(1);
     for (i, w) in l.widths.into_iter().enumerate() {
         if w == 0 {
@@ -207,7 +209,7 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
                 } else {
                     row_height * 3 / 4
                 };
-                let y = offset + cy - height / 2;
+                let y = offset + trim + cy - height / 2;
                 c.text(x, y, LABELS[j], colors.accent);
                 c.text_right(x + w, y, &rate, colors.text);
             }

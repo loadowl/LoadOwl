@@ -583,7 +583,7 @@ fn placement_respects_negative_coordinates_dpi_and_hidden_taskbars() {
         right: 0,
         bottom: 960,
     };
-    for scale in [1.0, 1.5, 2.0] {
+    for scale in [1.0, 1.25, 1.5, 2.0, 2.25] {
         let tray = RECT {
             top: screen.bottom - px(48.0, scale),
             ..screen
@@ -592,7 +592,19 @@ fn placement_respects_negative_coordinates_dpi_and_hidden_taskbars() {
         let right = -px(120.0, scale);
         let rect = placement(tray, screen, scale, width, false, false, right).unwrap();
         assert_eq!(rect.0 + rect.2, right - px(8.0, scale));
-        assert_eq!(rect.1, tray.top + (tray.bottom - tray.top - px(40.,scale))/2);
+        for height in [24., 32., 40., 48., 64.] {
+            let h = px(height, scale);
+            for top in [screen.top, screen.bottom - h] {
+                let area = RECT { top, bottom: top + h, ..tray };
+                let (_, y, _, size) = placement(area, screen, scale, width, false, false, right).unwrap();
+                let gaps = (y - top, area.bottom - y - size);
+                assert!(gaps.0 >= px(1., scale) && (gaps.0 - gaps.1).abs() <= 1);
+                if height == 48. {
+                    assert!((gaps.0 - px(5., scale)).abs() <= 1);
+                    assert_eq!(size, px(38., scale));
+                }
+            }
+        }
         let left = placement(tray, screen, scale, width, true, true, right).unwrap();
         assert_eq!(left.0, tray.left + px(220.0, scale));
         assert!(placement(tray, screen, scale, 2000, true, true, right).is_none());

@@ -383,7 +383,7 @@ unsafe fn preview_size(width: i32) {
     let dpi = GetDpiForWindow(WINDOW.get()).max(96);
     let profile = STATE.with_borrow(|s| s.profile);
     let w = overlay::widget_width(dpi as f32 / 96., profile).min(width - scale(196));
-    let _ = MoveWindow(control(PREVIEW), scale(24), scale(427), w, scale(40), true);
+    let _ = MoveWindow(control(PREVIEW), scale(24), scale(428), w, scale(38), true);
 }
 
 unsafe fn refresh_preview() {

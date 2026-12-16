@@ -8,6 +8,15 @@
 
 # Preview verification
 
+## First beta
+
+**17 December 2026 · Windows 11 x64 · `0.1.0-beta.1`**
+
+- The 48 px Windows taskbar reference showed a 38 px hover surface. The light widget retains the half-opacity white tint. The dark tint and inactive tracks are lighter to distinguish them on gray taskbars. High contrast keeps a solid surface.
+- In a private Windows desktop test with simulated button bounds at 96 DPI, the side widget occupied x = 5–42 on the left and x = 1877–1914 on the right. Switching to bottom, top and bottom in one process placed the 38 px widget 5 px from both edges each time.
+- [Widget examples](GUIDE.md#widget-layouts) use the Windows renderer with sample data. The horizontal and vertical comparisons use simulated taskbar backgrounds. The tests cover full opacity for text and meters and rounded corners for the background.
+- Clippy passed with warnings denied. All 44 standard tests passed in debug and release. Connected layout and Explorer tests passed. The local portable widget measured 209 × 38 px at y = 1037 on a bottom taskbar spanning y = 1032–1079. See the [remaining physical checks](#before-a-public-preview).
+
 ## Responsive taskbars
 
 **17 December 2026 · Windows 11 x64 · Development build**
@@ -169,6 +178,6 @@ d665b002f51e443f8db3032d90c984338f3e0a0cd2444434f4917701f535d0d4
 
 - Compare a stable workload with visible Task Manager totals. The local window was minimized and its totals were inaccessible to the standard-user test. Repeat the two-minute warmup and 15-minute controlled idle test on a laptop, a separate desktop and two active displays.
 - Use a dedicated offline session for disconnected startup. This run kept the workstation connected. Repeat physical docking, primary display changes, contrast themes, sleep, resume and AC removal on a test setup. Simulations cover only part of this matrix.
-- Review the [proposed notes](PREVIEW.md), repository visibility, signing decision and version. After approval, rebuild and retest the exact version, rehearse rollback, verify the draft assets on a clean machine and follow the [publication checklist](PLAN.md#prepare-and-publish). A signed-out download check requires public availability.
+- Review the [beta notes](releases/v0.1.0-beta.1.md), repository visibility and signing decision. Verify the draft assets, rehearse rollback and follow the [publication checklist](PLAN.md#prepare-and-publish). A signed-out download check requires public availability.
 
 The [1.0 acceptance tests](PRD.md) for saved history, agent access and extended daily use belong to later milestones.

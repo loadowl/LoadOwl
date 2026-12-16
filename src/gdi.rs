@@ -161,7 +161,7 @@ fn blend_background(pixels: &mut [u32], width: usize, color: COLORREF, solid: bo
     // text, tracks and usage bars, including the anti-aliased glyph edges.
     let tint = match bg {
         0xf6f6f6 => 0xffffff,
-        0x1e1e1e => 0x303030,
+        0x1e1e1e => 0x404040,
         _ => bg,
     };
     let half = premultiplied(tint, 128);
@@ -210,9 +210,21 @@ fn only_background_pixels_are_translucent() {
 }
 
 #[test]
+fn light_and_dark_taskbar_tints_preserve_foreground() {
+    for (bg, ink, track, tint) in [
+        (0xf6f6f6, 0x181818, 0xd7d7d7, 0x80808080),
+        (0x1e1e1e, 0xf5f5f5, 0x535353, 0x80202020),
+    ] {
+        let mut pixels = [bg, ink, track];
+        blend_background(&mut pixels, 3, COLORREF(bg), false, 1.);
+        assert_eq!(pixels, [tint, ink | 0xff000000, track | 0xff000000]);
+    }
+}
+
+#[test]
 fn rounded_widget_corners_only_affect_the_surface() {
     for scale in [1., 1.25, 1.5, 2., 2.25] {
-        let w = px(40., scale) as usize;
+        let w = px(38., scale) as usize;
         let mut p = vec![0xf6f6f6; w * w];
         p[1] = 0x123456;
         blend_background(&mut p, w, rgb(246, 246, 246), false, scale);

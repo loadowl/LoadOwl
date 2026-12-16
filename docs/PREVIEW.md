@@ -9,7 +9,7 @@
 
 **Draft for review · Windows 11 x64 · Unsigned · No public download yet**
 
-The first portable beta is awaiting review. The development version is `0.1.0-dev`. The [roadmap](PLAN.md) tracks outstanding checks and the release decision.
+The first portable beta [`0.1.0-beta.1`](releases/v0.1.0-beta.1.md) is awaiting review. The [roadmap](PLAN.md) tracks outstanding checks and the release decision.
 
 <img src="speeds.png" width="426" alt="LoadOwl with the optional network rates visible">
 
@@ -35,7 +35,7 @@ if ($expected -cne "$actual  loadowl.exe") { throw 'Checksum mismatch' }
 Get-AuthenticodeSignature -LiteralPath .\loadowl.exe | Select-Object Status
 ```
 
-Use a checksum from the approved release. Compare the signature status separately. The local development build is unsigned. No public release checksum exists yet.
+Use a checksum from the approved release. Compare the signature status separately. The beta build is unsigned. No public release checksum exists yet.
 
 ## First run
 
