@@ -117,6 +117,14 @@ impl Row {
             chosen: false,
         }
     }
+    pub fn name(&self) -> &str {
+        if self.label.eq_ignore_ascii_case("Apu Power") {
+            "APU Power"
+        } else {
+            &self.label
+        }
+    }
+
     pub fn display(&self) -> String {
         match self.value {
             Some(v) if self.pin.power => format!("{v:.1} W"),
@@ -129,14 +137,6 @@ fn zone_label(name: &str) -> String {
     let short = name.rsplit('.').next().unwrap_or(name);
     format!("{} · {short}", tr!("Thermal zone", "Vùng nhiệt"))
 }
-fn meter_label(name: &str) -> String {
-    if name.eq_ignore_ascii_case("Apu Power") {
-        "APU Power".into()
-    } else {
-        name.into()
-    }
-}
-
 impl Hub {
     pub fn pin(&mut self, pin: Pin) -> bool {
         if !pin.save() {
@@ -158,13 +158,15 @@ impl Hub {
             rows.push(Row::new(power, id.into(), label, source, slot, v));
         };
         if power {
-            add(
-                "battery",
-                tr!("Battery draw", "Xả pin").into(),
-                "Windows",
-                &self.battery,
-                self.battery.data.watts.first().map(|v| v.1),
-            );
+            if features::provider(features::BATTERY) {
+                add(
+                    "battery",
+                    tr!("Battery draw", "Xả pin").into(),
+                    "Windows",
+                    &self.battery,
+                    self.battery.data.watts.first().map(|v| v.1),
+                );
+            }
             for (name, v) in &self.energy.data.watts {
                 add(
                     &format!("meter/{name}"),
@@ -175,13 +177,15 @@ impl Hub {
                 );
             }
         } else {
-            add(
-                "gpu",
-                "GPU".into(),
-                "WDDM",
-                &self.gpu,
-                self.gpu.data.temperatures.first().map(|v| v.1),
-            );
+            if features::provider(features::GPU_TEMP) {
+                add(
+                    "gpu",
+                    "GPU".into(),
+                    "WDDM",
+                    &self.gpu,
+                    self.gpu.data.temperatures.first().map(|v| v.1),
+                );
+            }
             for (name, v) in &self.zones.data.temperatures {
                 add(
                     &format!("zone/{name}"),
@@ -202,7 +206,12 @@ impl Hub {
                 power,
                 choice.id.clone(),
                 name.into(),
-                if power { "Energy Meter" } else { "ACPI" },
+                match choice.id.as_str() {
+                    "gpu" => "WDDM",
+                    "battery" => "Windows",
+                    _ if power => "Energy Meter",
+                    _ => "ACPI",
+                },
                 &Slot::default(),
                 None,
             ));
@@ -234,20 +243,25 @@ impl Hub {
     pub fn automatic(&self, power: bool) -> bool {
         self.choice(power).id.is_empty()
     }
-    pub fn short(&self, power: bool) -> String {
-        if !features::enabled(if power { POWER } else { TEMPERATURE }) {
-            return "–".into();
-        }
-        match self
-            .rows(power)
-            .iter()
-            .find(|r| r.chosen)
-            .and_then(|r| r.value)
-        {
+    pub fn reading(&self, power: bool) -> (String, Option<f64>) {
+        let value = if features::enabled(if power { POWER } else { TEMPERATURE }) {
+            self.rows(power)
+                .iter()
+                .find(|r| r.chosen)
+                .and_then(|r| r.value)
+        } else {
+            None
+        };
+        let text = match value {
             Some(v) if power => format!("{v:.0}W"),
             Some(v) => temperature(v),
             None => "–".into(),
-        }
+        };
+        (text, value)
+    }
+    #[cfg(test)]
+    pub fn short(&self, power: bool) -> String {
+        self.reading(power).0
     }
     pub fn battery_text(&self) -> &str {
         if self.battery.fresh() {
@@ -267,7 +281,7 @@ impl Hub {
                 r.label = "GPU · WDDM".into();
             }
             if power {
-                r.label = meter_label(&r.label);
+                r.label = r.name().to_owned();
             }
             summary.push(r);
         };

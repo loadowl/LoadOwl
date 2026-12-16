@@ -90,6 +90,14 @@ The MSVC build runs the Windows SDK resource compiler. Set `RC` to the full path
 - Run `cargo test --locked overlay::tests::isolated_windows_session` for small and large icons in all three windows at simulated 100%, 125%, 150%, 200% and 225% DPI. It also checks fresh profiles, legacy choices, preview cancellation, per-display reset and popup geometry on a private desktop.
 - Skin ID 4 selects Midnight Navy. Accent ID 5 follows the skin, using Amber on Midnight Navy and the Windows accent on standard Windows skins. Zero still selects Windows explicitly for each preference.
 
+## Phase D checks
+
+Run `cargo test --locked` and `cargo clippy --locked --all-targets -- -D warnings`. The isolated Windows session exercises actual settings controls with disposable registry data and stand-in taskbars. It verifies Tab and Enter, English and Vietnamese, startup changes, switching and reordering displays, editing a hidden display, menu synchronization, malformed and legacy preferences, reset, last-item protection, unit changes, missing sources, automatic selection and provider switches. The settings screenshots use simulated displays and sample sensors. Run the connected layout check above separately to measure the popup on physical displays.
+
+- `src/settings/preferences.rs` builds the native controls. The display picker tracks the stable monitor ID. Both menu and GUI write through `displays::commit`. The live preview uses the overlay renderer. Only the three activity pages start inspection.
+- Per-display `CpuLimits`, `GpuLimits`, `VramLimits`, `RamLimits`, `PowerLimits` and `TemperatureLimits` are DWORD pairs. The low word is warning and the high word is critical. Zero disables both. Invalid or absent pairs fall back to 60/85 for percentages and off for sensors. Values use percent, watts or ninths of a degree Celsius so integer Fahrenheit and Celsius limits convert exactly. The editor rounds for display and preserves unchanged limits.
+- `DisabledProviders` under the user key mutes battery, energy, GPU temperature and thermal zones with bits 0 through 3. A missing value leaves existing readers available. Global feature switches still gate the whole category. The source dropdown and popup share pinned IDs. Disabling a reader retains its pin and clears stale data.
+
 ## Before merging
 
 Run the tests and release build. Exercise the popup, fullscreen hiding, both positions, Start and Quick Settings and both languages. Check the single-instance behavior. Capture only the relevant app windows with private details removed. Follow the [release checklist](PLAN.md#release-checklist) before tagging.

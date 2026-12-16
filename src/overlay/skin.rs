@@ -193,13 +193,11 @@ impl Palette {
         colors
     }
 
-    pub fn load_color(self, value: f32) -> COLORREF {
-        if value >= 85.0 {
-            self.hot
-        } else if value >= 60.0 {
-            self.warn
-        } else {
-            self.text
+    pub fn load_color(self, level: u8) -> COLORREF {
+        match level {
+            2 => self.hot,
+            1 => self.warn,
+            _ => self.text,
         }
     }
 }
@@ -217,7 +215,7 @@ mod tests {
                 (c.bg, c.text, c.accent, c.divider),
                 (NAVY, IVORY, AMBER, SLATE)
             );
-            assert_eq!(c.load_color(60.), AMBER);
+            assert_eq!(c.load_color(p.limits[0].level(60.)), AMBER);
             assert!(Palette::make(p, light, true, windows).contrast);
         }
         p.accent = 0;
@@ -240,9 +238,9 @@ mod tests {
                         for ink in [c.text, c.dim, c.accent, c.warn, c.hot, c.ram, c.gpu, c.vram] {
                             assert!(ratio(ink, c.bg) >= 4.5, "{p:?}, {ink:?}");
                         }
-                        assert_eq!(c.load_color(59.9), c.text);
-                        assert_eq!(c.load_color(60.0), c.warn);
-                        assert_eq!(c.load_color(85.0), c.hot);
+                        assert_eq!(c.load_color(p.limits[0].level(59.9)), c.text);
+                        assert_eq!(c.load_color(p.limits[0].level(60.0)), c.warn);
+                        assert_eq!(c.load_color(p.limits[0].level(85.0)), c.hot);
                         assert_eq!(c.contrast, skin == 3);
                         if skin == 0 {
                             assert_eq!(luminance(c.bg) > 0.5, light);

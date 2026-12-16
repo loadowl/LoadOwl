@@ -84,7 +84,7 @@ pub(super) fn summary(d: &mut Doc, m: &Monitor) {
     }
     let age = hub.age().map_or("—".into(), |v| format!("{v} s"));
     d.header(tr!("Hardware sensors", "Cảm biến"), &age, d.colors.accent);
-    if enabled(POWER) {
+    if enabled(POWER) && crate::features::provider(crate::features::BATTERY) {
         d.line(tr!("Battery", "Pin"), hub.battery_text());
     }
     for power in [true, false] {
@@ -301,6 +301,8 @@ fn act(action: Action) {
                 p.selected = i;
                 p.failed = !ok;
             });
+            unsafe { crate::overlay::redraw() };
+            crate::settings::preferences_changed();
         }
         Action::Prev => return move_by(-(PAGE as isize)),
         Action::Next => return move_by(PAGE as isize),

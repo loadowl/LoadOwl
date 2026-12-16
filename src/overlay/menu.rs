@@ -122,45 +122,28 @@ pub(super) unsafe fn build_menu(bar: bars::Bar, screens: &[Display]) -> Result<H
             tr!("Skin", "Giao diện"),
             ID_SKIN,
             profile.skin,
-            &[
-                tr!("Follow Windows", "Theo Windows"),
-                tr!("Light", "Sáng"),
-                tr!("Dark", "Tối"),
-                tr!("High contrast", "Tương phản cao"),
-                "Midnight Navy",
-            ],
+            &displays::skins(),
         );
         choices(
             sub,
             tr!("Spacing", "Khoảng cách"),
             ID_DENSITY,
             profile.compact as u32,
-            &[tr!("Comfortable", "Thoải mái"), tr!("Compact", "Thu gọn")],
+            &displays::spacing(),
         );
         choices(
             sub,
             tr!("Accent", "Màu nhấn"),
             ID_ACCENT,
             profile.accent,
-            &[
-                "Windows",
-                tr!("Blue", "Xanh dương"),
-                tr!("Violet", "Tím"),
-                tr!("Teal", "Xanh ngọc"),
-                tr!("Neutral", "Trung tính"),
-                tr!("Skin default", "Theo giao diện"),
-            ],
+            &displays::accents(),
         );
         choices(
             sub,
             tr!("Threshold colors", "Màu cảnh báo"),
             ID_WARN,
             profile.thresholds,
-            &[
-                tr!("Amber and red", "Vàng và đỏ"),
-                tr!("Blue and orange", "Xanh và cam"),
-                tr!("Monochrome", "Đơn sắc"),
-            ],
+            &displays::warnings(),
         );
         item(sub, MF_SEPARATOR, 0, "");
         item(
@@ -321,6 +304,7 @@ pub(super) unsafe fn context_menu(hwnd: HWND, keyboard: bool) {
         if let Some(screen) = screens.get(id - ID_DISPLAY) {
             displays::toggle(&displays::inventory(), screen.id);
             let _ = sync();
+            crate::settings::preferences_changed();
         }
     } else {
         handle_command(hwnd, id);
@@ -335,8 +319,7 @@ fn changed(mut p: Profile, id: usize) -> Option<Profile> {
         ID_POS_LEFT => p.left = true,
         ID_POS_RIGHT => p.left = false,
         _ if in_group(ID_SHOW, LABELS.len()) => {
-            p.metrics ^= 1 << (id - ID_SHOW);
-            if p.metrics == 0 {
+            if !p.toggle_metric(id - ID_SHOW) {
                 return None;
             }
         }
@@ -356,7 +339,7 @@ unsafe fn fits(bar: bars::Bar, p: Profile) -> bool {
     !IsWindowVisible(bar.tray).as_bool() || target_rect(bar.tray, p).is_some()
 }
 
-unsafe fn apply(hwnd: HWND, p: Profile) {
+pub(super) unsafe fn apply(hwnd: HWND, p: Profile) {
     bars::set_profile(hwnd, p);
     update_position(hwnd);
     let _ = InvalidateRect(Some(hwnd), None, false);
@@ -382,18 +365,10 @@ pub(crate) unsafe fn preview(wp: WPARAM) {
 pub(super) unsafe fn handle_command(hwnd: HWND, command: usize) {
     let Some(bar) = bars::find(hwnd) else { return };
     if let Some(next) = changed(bar.profile, command) {
-        if !fits(bar, next) {
-            message(
-                tr!(
-                    "There is not enough taskbar space. Try Compact spacing or fewer metrics.",
-                    "Không đủ chỗ trên thanh tác vụ. Hãy thu gọn hoặc giảm số chỉ số."
-                ),
-                MB_OK | MB_ICONINFORMATION,
-            );
-            return;
+        if let Err(reason) = displays::commit(bar.id, next) {
+            message(reason, MB_OK | MB_ICONINFORMATION);
         }
-        next.save(bar.id);
-        apply(hwnd, next);
+        crate::settings::preferences_changed();
         return;
     }
 
@@ -408,7 +383,7 @@ pub(super) unsafe fn handle_command(hwnd: HWND, command: usize) {
             }
         }
         ID_DETAILS => popup::toggle(hwnd),
-        ID_SETTINGS => crate::settings::open(),
+        ID_SETTINGS => crate::settings::open_for(bar.id),
         id @ (ID_PRIMARY | ID_ALL) => {
             displays::mode(if id == ID_ALL {
                 displays::ALL
@@ -428,4 +403,5 @@ pub(super) unsafe fn handle_command(hwnd: HWND, command: usize) {
         ID_EXIT => quit(),
         _ => {}
     }
+    crate::settings::preferences_changed();
 }

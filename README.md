@@ -19,7 +19,7 @@ LoadOwl shows CPU, GPU, memory, power and temperature on the taskbar. Click the 
 
 - Show CPU, GPU, VRAM, RAM, power and temperature on the primary taskbar, every taskbar or a selection of displays. All bars share the same readings.
 - A detail panel with per-thread CPU load, clock speed, memory, process counts, uptime and per-adapter GPU graphs.
-- In-memory graphs for the last 60 samples. Elevated usage starts at 60% and high usage at 85%.
+- In-memory graphs for the last 60 samples. For percentage readings, warning and critical colors start at 60% and 85% by default.
 - Per-display metrics, position, spacing and colors. New displays use Midnight Navy. You can also follow Windows or choose Light, Dark or High contrast.
 - Optional app rankings, process details and read-only Windows service inspection.
 - Fullscreen hiding, optional start at sign-in and English or Vietnamese menus.
@@ -30,18 +30,33 @@ These previews show the Midnight Navy skin with sample power and temperature rea
 
 ## Settings and activity
 
-Right-click the bar and choose **Settings and activity**. Changes apply across displays. Use **Show on taskbar** on each display to choose which readings appear there.
+Right-click a bar and choose **Settings and activity**. The display you opened it from is selected. The right-click shortcuts and Settings share your preferences.
+
+| Tab | What you can change |
+| --- | --- |
+| [General](docs/settings-general.png) | Enable features, choose English, Vietnamese or the Windows language, and start LoadOwl at sign-in. |
+| [Displays](docs/settings-displays.png) | Choose which taskbars show the widget. Select a display to change its position, inset, spacing, skin, accent and threshold colors. Check the live preview or reset just that display. |
+| [Metrics](docs/settings-metrics.png) | Pick readings and thresholds for each display. Keep at least one reading visible. |
+| [Sensors](docs/settings-sensors.png) | Choose the power and temperature readings shared by all taskbars, switch units and enable or disable individual Windows providers. |
+
+![Displays and appearance with a live preview and sample sensor values](docs/settings-displays.png)
+
+Most changes take effect immediately. On **Metrics**, enter both limits with the warning below the critical level. Choose **Save thresholds** or press **Enter** before changing tabs or displays. Clear both boxes to turn off highlighting for a reading. **Restore thresholds** resets all six pairs for that display and keeps your metric selection. Power and temperature highlighting starts off. These thresholds only affect taskbar colors and underlines.
+
+### Feature defaults
 
 | Feature | Default | What you can do |
 | --- | --- | --- |
 | Processor utility | Off | CPU busy time is the default. Enable processor utility for a speed-adjusted reading on the bar and in the CPU graphs. |
 | Power | On | See battery status and available power meters in watts. Click the bar to identify the source. |
-| Temperature | On | See GPU temperature or a reported thermal zone. Switch from °C to °F in Settings. |
+| Temperature | On | See GPU temperature or a reported thermal zone. Switch from °C to °F in Sensors. |
 | App ranking | Off | Rank executable names by CPU, working set, reads, writes or GPU. Select a column to sort. |
 | Process inspection | Off | Search individual processes by name or PID. With app ranking enabled, double-click an app to see its instances. |
 | Service inspection | Off | Find running and stopped services, filter by state and check startup type and shared hosts. Enable process inspection to follow links in both directions. |
 
 ### Read the sensor panel
+
+In **Sensors**, each selector lists the original channels from the enabled providers. **Automatic** chooses a reading for you. The checkboxes control the Windows battery, energy meters, WDDM GPU temperature and ACPI thermal zones independently. Turning off a provider stops its reader. Hiding a metric under **Metrics** only changes that taskbar.
 
 Click the bar to see **Power** and **Temperature**. A small square marks the sources used on the taskbar. In automatic mode, **PWR** prefers battery draw while discharging, then a component meter. **TEMP** uses the main GPU when available, then the hottest reported thermal zone. An unavailable CPU package sensor shows a dash. A thermal zone can cover several devices.
 
@@ -49,7 +64,7 @@ Choose **More sensors** or press **Enter** in the popup to see the original sens
 
 On hardware that reports identical APU and Socket Power, the summary combines them after five consecutive matches with changing power. Both remain in **More sensors** and separate again on the first difference. Component readings can overlap. Adding them can overstate consumption. Existing display layouts are preserved. On narrow bars, check the detail panel for sensor values.
 
-Activity is live and local. Returning to Settings or closing the window discards the inspection data. Windows can restrict access to some counters. A dash means a value is pending or unavailable. Process read and write rates include non-disk I/O. Physical disk totals appear separately when available. See the [inspection checks](docs/PHASE-2.md) and [sensor verification](docs/BESZEL-REVIEW.md#local-verification-of-checkpoint-b).
+Activity is live and local. Leaving the activity tabs or closing the window discards the inspection data. Windows can restrict access to some counters. A dash means a value is pending or unavailable. Process read and write rates include non-disk I/O. Physical disk totals appear separately when available. See the [inspection checks](docs/PHASE-2.md) and [sensor verification](docs/BESZEL-REVIEW.md#local-verification-of-checkpoint-b).
 
 ## Performance baseline
 
@@ -93,9 +108,9 @@ Click the bar to open the panel. Press **Esc** or click elsewhere to close it. R
 
 ### Show LoadOwl on multiple monitors
 
-Right-click a bar and open **Displays**. Pick **Primary only** (the default), **All taskbars**, or toggle individual displays. Keep at least one selected. If all selected monitors disconnect, LoadOwl temporarily uses the first available taskbar.
+Open **Settings and activity → Displays**. Use **Show on** to select **Primary only** (the default), **All taskbars** or **Custom selection**. Select a monitor and toggle **Show on this display** to include or exclude it. Keep at least one selected. If all selected monitors disconnect, LoadOwl temporarily uses the first available taskbar.
 
-Right-click the bar on the screen you want to customize. For example, keep CPU and RAM on your laptop and GPU and VRAM on an external display.
+You can also right-click a bar for these shortcuts. For example, keep CPU and RAM on your laptop and GPU and VRAM on an external display.
 
 | Menu | What you can change |
 | --- | --- |

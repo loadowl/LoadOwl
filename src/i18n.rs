@@ -111,5 +111,5 @@ pub fn set_choice(c: Choice) {
             }
         }
     }
-    apply(c);
+    apply(choice());
 }

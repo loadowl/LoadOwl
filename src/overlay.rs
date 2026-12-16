@@ -28,7 +28,7 @@ use crate::i18n::{self, Choice};
 use crate::{autostart, popup, with_monitor};
 
 mod bars;
-mod displays;
+pub(crate) mod displays;
 mod fullscreen;
 mod menu;
 pub(crate) mod skin;
@@ -106,7 +106,7 @@ fn load_shown() -> u32 {
 }
 
 /// With left-aligned taskbar icons the Start button is at the left edge, so the bar can't go there.
-fn taskbar_centered() -> bool {
+pub(crate) fn taskbar_centered() -> bool {
     read_dword(EXPLORER_KEY, w!("TaskbarAl")) != Some(0)
 }
 
@@ -440,6 +440,12 @@ unsafe fn paint(hwnd: HWND) {
     let _ = GetClientRect(hwnd, &mut rc);
     let scale = GetDpiForWindow(hwnd) as f32 / 96.0;
     let profile = bars::find(hwnd).map(|b| Profile { compact: b.paint_compact, metrics: b.paint_metrics, ..b.profile }).unwrap_or_default();
+    draw_bar(hdc, rc, scale, profile);
+    let _ = EndPaint(hwnd, &ps);
+}
+
+/// Use the taskbar renderer for the live Settings preview as well.
+pub(crate) fn draw_bar(hdc: HDC, rc: RECT, scale: f32, profile: Profile) {
     let l = layout(scale, profile);
     let colors = Palette::resolve(profile);
 
@@ -455,36 +461,59 @@ unsafe fn paint(hwnd: HWND) {
 
     let vals = with_monitor(|m| {
         let g = m.snap.main_gpu();
-        [m.snap.cpu, g.map(|g| g.util), g.map(|g| g.vram_pct()), Some(m.snap.ram_pct())]
+        [
+            m.snap.cpu,
+            g.map(|g| g.util),
+            g.map(|g| g.vram_pct()),
+            Some(m.snap.ram_pct()),
+        ]
     })
     .unwrap_or([None; 4]);
 
     let y = (c.h - c.measure("0").1) / 2;
     let mut x = l.pad;
     for (i, label) in LABELS.iter().enumerate().filter(|&(i, _)| profile.shown(i)) {
-        c.text(x, y, label, if profile.accent == 4 { colors.dim } else { colors.accent });
+        c.text(
+            x,
+            y,
+            label,
+            if profile.accent == 4 {
+                colors.dim
+            } else {
+                colors.accent
+            },
+        );
         x += l.label_w[i] + l.gap_label + l.value_w[i];
-        if i >= 4 {
-            let value = with_monitor(|m| m.sensors.short(i == 4)).unwrap_or_else(||"–".into());
-            c.text_right(x, y, &value, colors.text);
-            x += l.gap_item;
-            continue;
-        }
-        match vals[i] {
-            Some(v) => {
-                let ink = colors.load_color(v);
-                c.text_right(x, y, &format!("{v:.0}%"), ink);
-                if v >= 60.0 {
-                    let line = px(if v >= 85.0 { 3.0 } else { 1.0 }, scale).max(1);
-                    c.fill(x - l.value_w[i], y + c.measure("0").1, l.value_w[i], line, ink);
-                }
-            }
-            None => c.text_right(x, y, "–", colors.dim),
+        let (text, value) = if i >= 4 {
+            with_monitor(|m| m.sensors.reading(i == 4)).unwrap_or_else(|| ("–".into(), None))
+        } else {
+            (
+                vals[i].map_or_else(|| "–".into(), |v| format!("{v:.0}%")),
+                vals[i].map(f64::from),
+            )
+        };
+        let level = value.map_or(0, |v| {
+            profile.limits[i].level(if i == 5 { v * 9. } else { v })
+        });
+        let ink = if value.is_some() {
+            colors.load_color(level)
+        } else {
+            colors.dim
+        };
+        c.text_right(x, y, &text, ink);
+        if level > 0 {
+            let line = px(if level == 2 { 3. } else { 1. }, scale).max(1);
+            c.fill(
+                x - l.value_w[i],
+                y + c.measure("0").1,
+                l.value_w[i],
+                line,
+                ink,
+            );
         }
         x += l.gap_item;
     }
     c.blit(hdc);
-    let _ = EndPaint(hwnd, &ps);
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {

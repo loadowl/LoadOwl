@@ -344,15 +344,23 @@ impl Hub {
         if self.energy.timed_out() {
             self.agreement = Agreement::default();
         }
-        if self.energy.tick(power.then_some(Provider::Energy)) {
+        if self
+            .energy
+            .tick((power && features::provider(features::ENERGY)).then_some(Provider::Energy))
+        {
             self.agreement.observe(&self.energy.data);
         }
         if !self.energy.fresh() {
             self.agreement = Agreement::default();
         }
-        self.battery.tick(power.then_some(Provider::Battery));
-        self.zones.tick(temp.then_some(Provider::Zones));
-        self.gpu.tick(id.filter(|_| temp).map(Provider::Gpu));
+        self.battery
+            .tick((power && features::provider(features::BATTERY)).then_some(Provider::Battery));
+        self.zones
+            .tick((temp && features::provider(features::ZONES)).then_some(Provider::Zones));
+        self.gpu.tick(
+            id.filter(|_| temp && features::provider(features::GPU_TEMP))
+                .map(Provider::Gpu),
+        );
     }
     pub fn age(&self) -> Option<u64> {
         [&self.energy, &self.battery, &self.gpu, &self.zones]

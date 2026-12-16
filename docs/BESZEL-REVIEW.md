@@ -1,6 +1,6 @@
 # LoadOwl · Beszel agent review and proposed delivery plan
 
-**16 December 2026 · Checkpoint C implemented · Review before checkpoint D**
+**16 December 2026 · Checkpoint D implemented · Review before checkpoint E**
 
 **Your PC's vitals, right on the taskbar.**
 
@@ -82,7 +82,9 @@ New and reset displays use Midnight Navy with Owl Amber labels and Warm Ivory te
 
 ### D · Settings and display controls
 
-Move display selection, visibility, position, spacing, preview, reset, skin, accents, units, language, sign-in startup and metric choices into the GUI. Add primary power and temperature selection, per-metric warning and critical thresholds and provider controls. Keep common right-click shortcuts. One shared preferences model should keep the menu and GUI synchronized. Test upgrades, keyboard navigation and both languages.
+The [native Settings panel](../README.md#settings-and-activity) now has General, Displays, Metrics and Sensors tabs alongside the optional activity views. The menu and Settings share display profiles and sensor selections. Taskbar visibility, placement, spacing, preview, reset, skin, accents and metric thresholds are per display. Sign-in startup, language, unit, source and provider choices apply across displays.
+
+The [verification steps](DEVELOPMENT.md#phase-d-checks) cover upgrades, independent monitor choices, menu synchronization, keyboard navigation, both languages and source availability. This checkpoint covers the four existing Windows readers. Additional hardware providers remain in F.
 
 ### E · Optional network speeds
 

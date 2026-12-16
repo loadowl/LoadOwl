@@ -216,12 +216,34 @@ unsafe fn exercise_session() {
     fullscreen::refresh();
     assert!(!fullscreen::active(primary));
 
+    // Before D the record contained no limits. Keep earlier choices even
+    // when one of the new fields is absent or malformed.
+    let legacy = displays::key(3);
+    let path = PCWSTR(legacy.as_ptr());
+    write_setting(path, w!("Skin"), 0);
+    write_setting(path, w!("Accent"), 3);
+    write_setting(path, SHOWN_VALUE, 9);
+    write_setting(path, w!("CpuLimits"), 90 | (30 << 16));
+    assert_eq!(
+        Profile::load(3),
+        Profile {
+            skin: 0,
+            accent: 3,
+            metrics: 9,
+            ..Profile::default()
+        }
+    );
     let menu = build_menu(bars[0], &displays::inventory()).unwrap();
     assert_eq!(GetMenuItemCount(Some(menu)), 14);
     assert_eq!(GetMenuItemID(menu, 13), ID_EXIT as u32);
     DestroyMenu(menu).unwrap();
     handle_command(bar, ID_SETTINGS);
-    crate::settings::exercise();
+    crate::settings::exercise(|| {
+        let second = bars::current().into_iter().find(|b| b.id == 2).unwrap();
+        assert!(second.profile.compact);
+        assert_eq!(second.profile.inset, 2);
+        handle_command(second.hwnd, ID_SKIN + 2);
+    });
 
     handle_command(bar, ID_AUTOSTART);
     assert!(autostart::enabled());
@@ -312,6 +334,7 @@ unsafe fn exercise_session() {
         compact: true,
         accent: 3,
         thresholds: 1,
+        ..Profile::default()
     };
     assert_eq!(Profile::load(2), custom);
     assert_eq!(bars::find(other).unwrap().profile, custom);
@@ -595,6 +618,7 @@ fn connected_taskbars() {
                 inset: 1,
                 accent: 2,
                 thresholds: 1,
+                ..Profile::default()
             };
             p.save(s.id);
         }

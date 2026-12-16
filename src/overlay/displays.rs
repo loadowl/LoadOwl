@@ -4,9 +4,9 @@ use std::cell::RefCell;
 
 pub const PRIMARY: u32 = 0;
 pub const ALL: u32 = 1;
-const CUSTOM: u32 = 2;
+pub const CUSTOM: u32 = 2;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Display {
     pub id: u64,
     pub monitor: HMONITOR,
@@ -39,7 +39,7 @@ impl Display {
 thread_local! {
     pub static MODE: Cell<u32> = Cell::new(read_dword(SETTINGS_KEY, ALL_VALUE)
         .filter(|m| *m <= CUSTOM).unwrap_or_default());
-    pub(super) static SCREENS: RefCell<Vec<Display>> = const { RefCell::new(Vec::new()) };
+    pub(crate) static SCREENS: RefCell<Vec<Display>> = const { RefCell::new(Vec::new()) };
 }
 
 pub fn invalidate() {
@@ -121,6 +121,71 @@ pub unsafe fn inventory() -> Vec<Display> {
     screens
 }
 
+pub fn skins() -> [&'static str; 5] {
+    [
+        tr!("Follow Windows", "Theo Windows"),
+        tr!("Light", "Sáng"),
+        tr!("Dark", "Tối"),
+        tr!("High contrast", "Tương phản cao"),
+        "Midnight Navy",
+    ]
+}
+pub fn spacing() -> [&'static str; 2] {
+    [tr!("Comfortable", "Thoải mái"), tr!("Compact", "Thu gọn")]
+}
+pub fn accents() -> [&'static str; 6] {
+    [
+        "Windows",
+        tr!("Blue", "Xanh dương"),
+        tr!("Violet", "Tím"),
+        tr!("Teal", "Xanh ngọc"),
+        tr!("Neutral", "Trung tính"),
+        tr!("Skin default", "Theo giao diện"),
+    ]
+}
+pub fn warnings() -> [&'static str; 3] {
+    [
+        tr!("Amber and red", "Vàng và đỏ"),
+        tr!("Blue and orange", "Xanh và cam"),
+        tr!("Monochrome", "Đơn sắc"),
+    ]
+}
+
+/// Save by stable display identity, including when its widget is hidden.
+/// The menu and Settings share the same geometry checks and repaint path.
+pub unsafe fn commit(id: u64, profile: Profile) -> std::result::Result<(), &'static str> {
+    let bar = bars::current().into_iter().find(|b| b.id == id);
+    if let Some(bar) = bar {
+        let old = bar.profile;
+        let moved = (
+            profile.metrics,
+            profile.left,
+            profile.inset,
+            profile.compact,
+        ) != (old.metrics, old.left, old.inset, old.compact);
+        if moved && IsWindowVisible(bar.tray).as_bool() && target_rect(bar.tray, profile).is_none()
+        {
+            return Err(tr!(
+                "Not enough taskbar space. Try compact spacing or fewer metrics.",
+                "Không đủ chỗ trên thanh tác vụ. Hãy chọn khoảng cách thu gọn hoặc bớt chỉ số."
+            ));
+        }
+    }
+    profile.save(id);
+    let saved = Profile::load(id);
+    if let Some(bar) = bar {
+        menu::apply(bar.hwnd, saved);
+    }
+    popup::refresh();
+    if saved != profile {
+        return Err(tr!(
+            "Windows could not save the change.",
+            "Windows không thể lưu thay đổi."
+        ));
+    }
+    Ok(())
+}
+
 pub fn key(id: u64) -> HSTRING {
     HSTRING::from(format!("Software\\LoadOwl\\Displays\\{id:016x}"))
 }
@@ -146,8 +211,12 @@ pub fn selected(screens: &[Display]) -> Vec<Display> {
 }
 
 pub fn mode(mode: u32) {
-    MODE.set(mode);
     write_setting(SETTINGS_KEY, ALL_VALUE, mode);
+    MODE.set(
+        read_dword(SETTINGS_KEY, ALL_VALUE)
+            .filter(|m| *m <= CUSTOM)
+            .unwrap_or_default(),
+    );
 }
 
 pub fn toggle(screens: &[Display], id: u64) {
@@ -159,8 +228,20 @@ pub fn toggle(screens: &[Display], id: u64) {
     if checked && active.len() == 1 {
         return;
     }
+    let mut ids: Vec<_> = active
+        .into_iter()
+        .filter(|d| d.id != id)
+        .map(|d| d.id)
+        .collect();
+    if !checked {
+        ids.push(id);
+    }
+    custom(screens, &ids);
+}
+
+pub fn custom(screens: &[Display], ids: &[u64]) {
     for screen in screens.iter().filter(|s| s.tray.is_some()) {
-        let enabled = active.iter().any(|s| s.id == screen.id) ^ (screen.id == id);
+        let enabled = ids.contains(&screen.id);
         write_setting(
             PCWSTR(key(screen.id).as_ptr()),
             w!("Visible"),
@@ -169,6 +250,42 @@ pub fn toggle(screens: &[Display], id: u64) {
     }
     mode(CUSTOM);
 }
+
+// One DWORD per metric. A zero pair disables coloring. Temperature is
+// stored in ninths of a degree Celsius so switching display units never changes when it fires.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Limits {
+    pub warning: u16,
+    pub critical: u16,
+}
+
+impl Limits {
+    pub fn valid(self, metric: usize) -> bool {
+        self == Self::default()
+            || (self.warning > 0
+                && self.warning < self.critical
+                && self.critical <= [100, 100, 100, 100, 9999, 1440][metric])
+    }
+
+    pub fn level(self, value: f64) -> u8 {
+        if self.warning == 0 || !value.is_finite() || value < self.warning as f64 {
+            0
+        } else if value < self.critical as f64 {
+            1
+        } else {
+            2
+        }
+    }
+}
+
+const LIMIT_KEYS: [PCWSTR; 6] = [
+    w!("CpuLimits"),
+    w!("GpuLimits"),
+    w!("VramLimits"),
+    w!("RamLimits"),
+    w!("PowerLimits"),
+    w!("TemperatureLimits"),
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Profile {
@@ -179,6 +296,7 @@ pub struct Profile {
     pub compact: bool,
     pub accent: u32,
     pub thresholds: u32,
+    pub limits: [Limits; 6],
 }
 
 impl Default for Profile {
@@ -191,6 +309,16 @@ impl Default for Profile {
             compact: false,
             accent: skin::SKIN_ACCENT,
             thresholds: 0,
+            limits: std::array::from_fn(|i| {
+                if i < 4 {
+                    Limits {
+                        warning: 60,
+                        critical: 85,
+                    }
+                } else {
+                    Limits::default()
+                }
+            }),
         }
     }
 }
@@ -215,11 +343,24 @@ impl Profile {
                 .filter(|v| *v <= skin::SKIN_ACCENT)
                 .unwrap_or(skin::SKIN_ACCENT),
             thresholds: choice(w!("Thresholds"), 2),
+            limits: std::array::from_fn(|i| {
+                get(LIMIT_KEYS[i])
+                    .map(|n| Limits {
+                        warning: n as u16,
+                        critical: (n >> 16) as u16,
+                    })
+                    .filter(|l| l.valid(i))
+                    .unwrap_or_else(|| Self::default().limits[i])
+            }),
         }
     }
 
     pub fn save(self, id: u64) {
         let key = key(id);
+        for (name, limit) in LIMIT_KEYS.into_iter().zip(self.limits) {
+            let n = u32::from(limit.warning) | (u32::from(limit.critical) << 16);
+            write_setting(PCWSTR(key.as_ptr()), name, n);
+        }
         for (name, v) in [
             (SHOWN_VALUE, self.metrics),
             (POSITION_VALUE, self.left as u32),
@@ -233,9 +374,19 @@ impl Profile {
         }
     }
 
+    pub fn toggle_metric(&mut self, index: usize) -> bool {
+        let bits = self.metrics ^ (1 << index);
+        if bits & Self::available() == 0 || Self::available() & (1 << index) == 0 {
+            return false;
+        }
+        self.metrics = bits;
+        true
+    }
+    fn available() -> u32 {
+        15 | ((crate::features::flags() & crate::features::SENSORS) << 4)
+    }
     pub fn effective(self) -> u32 {
-        let flags = crate::features::flags() & crate::features::SENSORS;
-        let bits = self.metrics & (15 | (flags << 4));
+        let bits = self.metrics & Self::available();
         if bits == 0 {
             1
         } else {

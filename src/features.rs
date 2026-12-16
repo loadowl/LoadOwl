@@ -13,7 +13,26 @@ pub const SENSORS: u32 = POWER | TEMPERATURE;
 pub const INSPECTION: u32 = APPS | PROCESSES | SERVICES;
 const KNOWN: u32 = SENSORS | INSPECTION | FAHRENHEIT | UTILITY;
 
+// Existing native readers stay on across upgrades. These bits only mute
+// individual providers and never turn a disabled feature back on.
+pub const BATTERY: u32 = 1;
+pub const ENERGY: u32 = 2;
+pub const GPU_TEMP: u32 = 4;
+pub const ZONES: u32 = 8;
+fn disabled() -> u32 {
+    crate::overlay::read_dword(w!("Software\\LoadOwl"), w!("DisabledProviders")).unwrap_or(0)
+}
+pub fn provider(bit: u32) -> bool {
+    MUTED.get() & bit == 0
+}
+pub fn toggle_provider(bit: u32) -> bool {
+    let next = MUTED.get() ^ bit;
+    crate::overlay::write_setting(w!("Software\\LoadOwl"), w!("DisabledProviders"), next);
+    MUTED.set(disabled());
+    MUTED.get() == next
+}
 thread_local! {
+    static MUTED: Cell<u32> = Cell::new(disabled());
     static FLAGS: Cell<u32> = Cell::new(load());
 }
 
