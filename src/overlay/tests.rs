@@ -874,8 +874,9 @@ fn network_slots_fit_variable_units_at_all_scales() {
                 "999 GB/s",
                 ">999 TB/s",
             ] {
-                for i in 6..8 {
-                    assert!(slots.value_w[i] >= c.measure(rate).0);
+                let required = c.measure(rate).0;
+                for &width in &slots.value_w[6..8] {
+                    assert!(width >= required);
                 }
             }
         }
