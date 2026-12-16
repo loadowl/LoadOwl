@@ -275,11 +275,6 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
         };
         d.header(&title, &status(g.util), colors.gpu);
         d.line(&g.name, "");
-        for &(k, v) in &g.engines {
-            if k == 0 {
-                d.meter(ENGINE_LABELS[k], v, colors.gpu);
-            }
-        }
         d.line("VRAM", &format!("{} / {} GB", gb(g.vram_used), gb(g.vram_total)));
         d.thin_bar(g.vram_pct(), colors.vram);
         d.line(
@@ -374,16 +369,6 @@ impl<'a> Doc<'a> {
             self.c.text_right(self.x + self.w, self.y, right, self.colors.text);
         }
         self.y += self.p(19.0);
-    }
-
-    fn meter(&mut self, label: &str, v: f32, color: COLORREF) {
-        self.c.font(&self.body);
-        self.c.text(self.x, self.y, label, self.colors.dim);
-        let (bx, bw, bh) = (self.x + self.p(96.0), self.w - self.p(96.0 + 44.0), self.p(6.0));
-        self.c
-            .bar((bx, self.y + self.p(7.0), bw, bh), v, color, self.colors.track);
-        self.c.text_right(self.x + self.w, self.y, &pct(v), self.colors.text);
-        self.y += self.p(20.0);
     }
 
     fn thin_bar(&mut self, v: f32, color: COLORREF) {

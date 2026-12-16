@@ -83,6 +83,14 @@ fn readable(color: COLORREF, bg: COLORREF, text: COLORREF) -> COLORREF {
 }
 
 impl Palette {
+    pub(crate) fn brand() -> Self {
+        Self::resolve(Profile {
+            skin: MIDNIGHT_NAVY,
+            accent: SKIN_ACCENT,
+            ..Profile::default()
+        })
+    }
+
     pub fn resolve(profile: Profile) -> Self {
         let light = read_dword(
             w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
@@ -206,8 +214,22 @@ impl Palette {
 mod tests {
     use super::*;
     #[test]
-    fn fresh_profile_uses_brand_colors_until_overridden() {
+    fn fresh_profile_follows_windows_and_navy_remains_available() {
         let mut p = Profile::default();
+        for light in [true, false] {
+            let c = Palette::make(p, light, false, rgb(0, 180, 240));
+            assert_eq!(c.accent, c.text);
+            assert_eq!(
+                c.bg,
+                if light {
+                    rgb(246, 246, 246)
+                } else {
+                    rgb(30, 30, 30)
+                }
+            );
+        }
+        p.skin = MIDNIGHT_NAVY;
+        p.accent = SKIN_ACCENT;
         let windows = rgb(0, 180, 240);
         for light in [false, true] {
             let c = Palette::make(p, light, false, windows);

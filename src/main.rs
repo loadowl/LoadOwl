@@ -107,6 +107,7 @@ fn run() -> std::result::Result<(), (&'static str, windows::core::Error)> {
         let _ =
             RegisterHotKey(Some(POPUP.get()), 1, MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, b'L' as u32);
         overlay::sync().map_err(|e| ("taskbar overlay", e))?;
+        autostart::initialize();
 
         let hooks = [EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_REORDER]
             .map(|e| SetWinEventHook(e, e, None, Some(on_win_event), 0, 0, WINEVENT_OUTOFCONTEXT));

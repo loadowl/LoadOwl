@@ -54,11 +54,17 @@ Review fixes on a topic branch and preserve attribution. Keep `main` tracking `o
 
 Keep window calls on the UI thread. Start and Quick Settings can lift the taskbar into a higher z-order band. Keep the taskbar as the initial overlay owner and use the ordinary popup window to host menus. Preserve the recreation path when Explorer exits. The appbar subscription receives fullscreen notifications without reserving desktop space.
 
+## Manual update checks
+
+Only **Settings → About → Check for updates** starts the WinHTTP worker. It reads up to 30 public releases from the fixed LoadOwl GitHub API endpoint and compares semantic versions locally. Use tags of the form `v1.2.3` or `v1.2.3-beta.1`. A `-dev` build can see the first beta of its version. A stable build ignores prereleases. The browser always opens the project’s configured Releases page, including when GitHub returns an error.
+
+Run `cargo test --locked settings::about` for offline version comparisons. The isolated Settings test injects a result into the worker channel to check the UI without contacting GitHub. For a live check, open About in the portable build, confirm it shows the installed version, press **Check for updates** once and compare the result with the public Releases page. A private repository can return 404 to anonymous requests.
+
 ## Multiple taskbars
 
 The detail window owns the one-second timer even while hidden. On each tick, LoadOwl samples once, finds the selected Explorer taskbars and updates their overlays. Losing a single taskbar closes its anchored popup. The next tick can restore missing bars without resetting the history.
 
-Under `HKCU\Software\LoadOwl`, `AllTaskbars` accepts 0 or missing for primary, 1 for all and 2 for individual selection. Each subkey under `Displays` uses a hash of the monitor interface, with the GDI name as a fallback. Global metric and position values from earlier versions seed new profiles. Highlighting a menu item temporarily changes the active bar. Only a confirmed choice writes settings.
+Under `HKCU\Software\LoadOwl`, `AllTaskbars` accepts 0 for primary, 1 or missing for all and 2 for individual selection. Each display stores `WidgetLayout` as 0 for Balanced, 1 for System size, 2 for Compact or 3 for Inline. Missing and unknown values select Balanced. Compact leaves the saved spacing preference intact. Each subkey under `Displays` uses a hash of the monitor interface, with the GDI name as a fallback. Global metric and position values from earlier versions seed new profiles. Highlighting a menu item temporarily changes the active bar. Only a confirmed choice writes settings.
 
 The standard test suite uses stand-in taskbar windows on a private desktop and covers removal, recovery, popup switching, timer ownership and negative coordinates. To check real monitors, exit LoadOwl and run the following test alone. It briefly shows the overlays on the current desktop using a temporary preferences key.
 
@@ -100,7 +106,7 @@ The MSVC build runs the Windows SDK resource compiler. Set `RC` to the full path
 - Run `cargo test --locked icon::embedded_icon_sizes` to check the embedded resource at 16, 20, 24, 32, 40, 48, 64 and 256 px. Inspect the [actual-size PNGs](../assets/brand/README.md#windows-icon) for the eyes, wings and feet.
 - Run `cargo test --locked overlay::skin` for the default palette, contrast override and 4.5:1 text contrast checks across all skin, accent and warning combinations.
 - Run `cargo test --locked overlay::tests::isolated_windows_session` for small and large icons in all three windows at simulated 100%, 125%, 150%, 200% and 225% DPI. It also checks fresh profiles, legacy choices, preview cancellation, per-display reset and popup geometry on a private desktop.
-- Skin ID 4 selects Midnight Navy. Accent ID 5 follows the skin, using Amber on Midnight Navy and the Windows accent on standard Windows skins. Zero still selects Windows explicitly for each preference.
+- Skin ID 4 selects Midnight Navy. Accent ID 5 follows the skin, using Amber on Midnight Navy and the Windows accent on standard Windows skins. Zero selects Windows explicitly for each preference. The default skin is 0 and the default accent is 4 (Neutral).
 
 ## Phase D checks
 

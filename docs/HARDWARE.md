@@ -7,7 +7,7 @@
 
 # Hardware compatibility
 
-[User guide](GUIDE.md) · [Verification](VERIFICATION.md) · [Report an issue](https://github.com/loadowl/loadowl/issues)
+[User guide](GUIDE.md) · [Verification](VERIFICATION.md) · [Report an issue](https://github.com/loadowl/LoadOwl/issues)
 
 The portable build targets **Windows 11 x64**. LoadOwl runs as a standard user. Available counters depend on the device, Windows configuration, firmware and drivers. A dash means a reading is pending or unavailable. Coverage is limited to the configurations below.
 

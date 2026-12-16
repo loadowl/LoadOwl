@@ -7,7 +7,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 const RESOURCE: PCWSTR = PCWSTR(std::ptr::without_provenance(1)); // assets/loadowl.rc
 
-unsafe fn load(size: i32) -> windows::core::Result<HICON> {
+pub(crate) unsafe fn load(size: i32) -> windows::core::Result<HICON> {
     // LR_SHARED can return a previously loaded size for this resource.
     let module = GetModuleHandleW(None)?.into();
     LoadImageW(

@@ -5,7 +5,7 @@ use crate::{
 };
 mod thermal;
 mod view;
-pub(crate) use thermal::ThermalRow;
+pub(crate) use thermal::{heat_level, ThermalRow};
 pub use view::{Pin, Row};
 
 use std::{
@@ -491,7 +491,16 @@ mod tests {
         assert_eq!(selected(&h, true).pin.id, "meter/Apu Power");
         h.gpu.at = Some(Instant::now() - STALE);
         assert_eq!(selected(&h, false).source, "ACPI");
+        // The same THRM path can be verified on one firmware but generic on another.
+        assert_eq!(h.device_temperatures()[1], None);
+        if h.device_temperatures()[0].is_some() {
+            assert_eq!(h.reading(false).0, "CPU°");
+        } else {
+            assert_eq!(h.reading(false).0, "ZONE");
+        }
+        h.zones.data.temperatures[0].0 = r"\_TZ.UNKNOWN".into();
         assert_eq!(h.reading(false).0, "ZONE");
+        assert_eq!(h.device_temperatures(), [None,None]);
     }
 
     fn sample(value: f64) -> Readings {

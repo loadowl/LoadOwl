@@ -55,17 +55,43 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     }
     click(ADVANCED);
     exercise_network();
+    assert_eq!(send(START, BM_GETCHECK, 0, 0), 1);
+    let bounds = |id| {
+        let mut r = RECT::default();
+        GetWindowRect(control(id), &mut r).unwrap();
+        r
+    };
+    assert_eq!(bounds(CHECK + 5).left, bounds(START).left);
+    assert_eq!(bounds(LANGUAGE).left, bounds(START_NOTE).left);
+    assert_eq!(bounds(LANGUAGE).left, bounds(NOTE + 5).left);
+    assert_eq!(bounds(ADAPTER).left, bounds(LANGUAGE).left);
+    assert!(bounds(CHECK + 5).bottom <= bounds(START).top);
+    assert!(bounds(START).bottom <= bounds(LANGUAGE).top);
+    click(START);
+    autostart::initialize();
+    assert!(!autostart::enabled());
     click(START);
     assert!(autostart::enabled());
-    click(START);
-    assert!(!autostart::enabled());
     click(NAV + 1);
     assert_eq!(page(), DISPLAYS);
     assert!(IsWindowVisible(control(PREVIEW)).as_bool());
     assert_eq!(send(SCREEN, CB_GETCOUNT, 0, 0), 2);
     assert_eq!(index(SCREEN), 0);
-    assert!(!IsWindowEnabled(control(VISIBLE)).as_bool());
-    assert_eq!(index(SKIN), 4);
+    assert!(IsWindowEnabled(control(VISIBLE)).as_bool());
+    assert_eq!(index(MODE), 1);
+    assert_eq!(index(SKIN), 0);
+    assert_eq!(index(ACCENT), 4);
+    assert_eq!(index(LAYOUT), 0);
+    assert_eq!(send(LAYOUT, CB_GETCOUNT, 0, 0), 4);
+    assert_eq!(send(METRIC + 4, BM_GETCHECK, 0, 0), 0);
+    assert_eq!(send(METRIC + 5, BM_GETCHECK, 0, 0), 1);
+    for variant in [1, 2, 3, 0] {
+        pick(LAYOUT, variant);
+        assert_eq!(Profile::load(1).layout as usize, variant);
+        assert_eq!(IsWindowEnabled(control(SPACING)).as_bool(), variant != 2);
+        assert_eq!(index(SPACING), isize::from(variant == 2));
+        assert_eq!(Profile::load(2), Profile::default());
+    }
     let _ = SetFocus(Some(control(SCREEN)));
     let tab = MSG {
         hwnd: control(SCREEN),
@@ -121,6 +147,7 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     label(WARNING + 5, "60");
     label(CRITICAL + 5, "80");
     click(METRIC + 2);
+    click(METRIC + 4);
     assert_eq!(text(WARNING), "50");
     assert_eq!(Profile::load(2).metrics, 63);
     let enter = MSG {
@@ -252,6 +279,10 @@ unsafe fn exercise_network() {
     click(CHECK + 5);
     assert_eq!(load(), SENSORS | NETWORK);
     assert!(IsWindowVisible(control(ADAPTER)).as_bool());
+    let (mut adapter, mut start) = (RECT::default(), RECT::default());
+    GetWindowRect(control(ADAPTER), &mut adapter).unwrap();
+    GetWindowRect(control(START), &mut start).unwrap();
+    assert!(adapter.bottom <= start.top);
     assert!(IsWindowEnabled(control(ADAPTER)).as_bool());
     fixture();
     refresh();

@@ -37,8 +37,7 @@ impl Display {
 }
 
 thread_local! {
-    pub static MODE: Cell<u32> = Cell::new(read_dword(SETTINGS_KEY, ALL_VALUE)
-        .filter(|m| *m <= CUSTOM).unwrap_or(PRIMARY));
+    pub static MODE: Cell<u32> = Cell::new(load_mode());
     pub(crate) static SCREENS: RefCell<Vec<Display>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -157,8 +156,12 @@ pub unsafe fn commit(id: u64, profile: Profile) -> std::result::Result<(), &'sta
     let bar = bars::current().into_iter().find(|b| b.id == id);
     if let Some(bar) = bar {
         let old = bar.profile;
-        let moved = (profile.bits(), profile.left, profile.inset, profile.compact)
-            != (old.bits(), old.left, old.inset, old.compact);
+        let moved = (
+            profile.bits(),
+            profile.left,
+            profile.inset,
+            profile.compact_spacing(),
+        ) != (old.bits(), old.left, old.inset, old.compact_spacing());
         // Users must be able to remove readings one at a time from an
         // already crowded taskbar, even if it still needs compact spacing.
         let shrinking =
@@ -213,13 +216,17 @@ pub fn selected(screens: &[Display]) -> Vec<Display> {
     active
 }
 
+fn load_mode() -> u32 {
+    match read_dword(SETTINGS_KEY, ALL_VALUE) {
+        Some(PRIMARY) => PRIMARY,
+        Some(CUSTOM) => CUSTOM,
+        _ => ALL,
+    }
+}
+
 pub fn mode(mode: u32) {
     write_setting(SETTINGS_KEY, ALL_VALUE, mode);
-    MODE.set(
-        read_dword(SETTINGS_KEY, ALL_VALUE)
-            .filter(|m| *m <= CUSTOM)
-            .unwrap_or_default(),
-    );
+    MODE.set(load_mode());
 }
 
 pub fn toggle(screens: &[Display], id: u64) {
@@ -290,6 +297,37 @@ const LIMIT_KEYS: [PCWSTR; 6] = [
     w!("TemperatureLimits"),
 ];
 
+/// Stable indices shared by the registry, the Settings picker and the menu.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u32)]
+pub enum WidgetLayout {
+    #[default]
+    Balanced = 0,
+    SystemSize = 1,
+    Compact = 2,
+    Inline = 3,
+}
+
+impl WidgetLayout {
+    pub fn from_index(value: u32) -> Self {
+        match value {
+            1 => Self::SystemSize,
+            2 => Self::Compact,
+            3 => Self::Inline,
+            _ => Self::Balanced,
+        }
+    }
+}
+
+pub fn layouts() -> [&'static str; 4] {
+    [
+        tr!("A · Balanced", "A · Cân bằng"),
+        tr!("B · System size", "B · Cỡ hệ thống"),
+        tr!("C · Compact", "C · Thu gọn"),
+        tr!("D · Inline", "D · Cùng dòng"),
+    ]
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Profile {
     pub metrics: u32,
@@ -298,6 +336,7 @@ pub struct Profile {
     pub inset: u32,
     pub skin: u32,
     pub compact: bool,
+    pub layout: WidgetLayout,
     pub accent: u32,
     pub thresholds: u32,
     pub limits: [Limits; 6],
@@ -310,9 +349,10 @@ impl Default for Profile {
             directions: 3,
             left: false,
             inset: 0,
-            skin: skin::MIDNIGHT_NAVY,
+            skin: 0, // Follow Windows
+            layout: WidgetLayout::Balanced,
             compact: false,
-            accent: skin::SKIN_ACCENT,
+            accent: 4, // Neutral
             thresholds: 0,
             limits: std::array::from_fn(|i| {
                 if i < 4 {
@@ -344,11 +384,12 @@ impl Profile {
             inset: choice(w!("Inset"), 3),
             skin: get(w!("Skin"))
                 .filter(|v| *v <= skin::MIDNIGHT_NAVY)
-                .unwrap_or(skin::MIDNIGHT_NAVY),
+                .unwrap_or_else(|| Self::default().skin),
+            layout: WidgetLayout::from_index(get(w!("WidgetLayout")).unwrap_or_default()),
             compact: choice(w!("Compact"), 1) == 1,
             accent: get(w!("Accent"))
                 .filter(|v| *v <= skin::SKIN_ACCENT)
-                .unwrap_or(skin::SKIN_ACCENT),
+                .unwrap_or_else(|| Self::default().accent),
             thresholds: choice(w!("Thresholds"), 2),
             limits: std::array::from_fn(|i| {
                 get(LIMIT_KEYS[i])
@@ -375,11 +416,16 @@ impl Profile {
             (w!("Inset"), self.inset),
             (w!("Skin"), self.skin),
             (w!("Compact"), self.compact as u32),
+            (w!("WidgetLayout"), self.layout as u32),
             (w!("Accent"), self.accent),
             (w!("Thresholds"), self.thresholds),
         ] {
             write_setting(PCWSTR(key.as_ptr()), name, v);
         }
+    }
+
+    pub fn compact_spacing(self) -> bool {
+        self.compact || self.layout == WidgetLayout::Compact
     }
 
     pub fn bits(self) -> u32 {

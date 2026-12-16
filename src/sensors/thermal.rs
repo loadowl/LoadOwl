@@ -4,6 +4,17 @@ use crate::metrics::hardware_string;
 use std::sync::OnceLock;
 use windows::core::w;
 
+use crate::overlay::displays::Limits;
+
+// Display highlights only. An unknown device limit must stay unknown.
+pub(crate) fn heat_level(celsius: f64, rated: Option<f64>, limits: Limits) -> u8 {
+    if limits.warning != 0 {
+        return limits.level(celsius * 9.);
+    }
+    let scale = rated.unwrap_or(100.);
+    u8::from(celsius >= scale * 0.80) + u8::from(celsius >= scale * 0.90)
+}
+
 const GPU: &str = "GPU · WDDM";
 const THRM: &str = r"\_TZ.THRM";
 
@@ -55,17 +66,19 @@ impl Slot {
         }
     }
 
-    fn thermal(&self, key: &str, label: &str, rated: Option<f64>) -> ThermalRow {
-        let current = self
-            .data
+    fn current(&self, key: &str) -> Option<f64> {
+        self.data
             .temperatures
             .iter()
             .find(|(name, _)| name == key)
             .map(|(_, t)| *t)
-            .filter(|t| t.is_finite() && self.fresh());
+            .filter(|t| t.is_finite() && self.fresh())
+    }
+
+    fn thermal(&self, key: &str, label: &str, rated: Option<f64>) -> ThermalRow {
         ThermalRow {
             label: label.into(),
-            current,
+            current: self.current(key),
             peak: self.peaks.get(key).copied(),
             rated,
         }
@@ -73,6 +86,30 @@ impl Slot {
 }
 
 impl Hub {
+    /// Match the dashboard's verified sources. A generic ACPI zone is
+    /// never a substitute for a processor or GPU temperature.
+    pub(crate) fn device_temperatures(&self) -> [Option<f64>; 2] {
+        let cpu = if features::provider(features::ZONES) && cpu_zone() {
+            self.zones.current(THRM)
+        } else {
+            None
+        };
+        let gpu = if features::provider(features::GPU_TEMP) {
+            self.gpu.current(GPU)
+        } else {
+            None
+        };
+        [cpu, gpu]
+    }
+
+    pub(crate) fn device_limits(&self, name: &str) -> [Option<f64>; 2] {
+        [cpu_max(name), self.gpu.data.gpu_max]
+    }
+
+    pub(crate) fn cpu_zone_selected(&self, label: &str) -> bool {
+        label == THRM && features::provider(features::ZONES) && cpu_zone()
+    }
+
     pub(crate) fn dashboard_temperatures(&self, name: &str) -> Vec<ThermalRow> {
         self.thermal_rows(name, features::provider(features::ZONES) && cpu_zone())
     }

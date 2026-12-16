@@ -62,8 +62,11 @@ try {
             if ($rows -match ('^\s*(TCP|UDP)\s.*\s' + $first.Id + '\s*$')) { exit 17 }
             Start-Sleep -Seconds 1
         }
-        if ($first.HasExited -or (Test-StartupEntry)) { exit 18 }
-        if (Test-Path 'HKCU:\Software\LoadOwl') { exit 19 }
+        if ($first.HasExited -or !(Test-StartupEntry)) { exit 18 }
+        if ((Get-Item -LiteralPath $run).GetValue('LoadOwl') -ne ('"' + $exe + '"')) { exit 19 }
+        if ((Get-ItemPropertyValue 'HKCU:\Software\LoadOwl' -Name StartupInitialized) -ne 1) { exit 27 }
+        # An external opt-out must survive a restart from a different folder.
+        Remove-ItemProperty -LiteralPath $run -Name LoadOwl
     } finally {
         if (!$second.HasExited) { $second.Kill(); $second.WaitForExit() }
     }
@@ -82,7 +85,6 @@ $copy = Join-Path $install 'loadowl.exe'
 Copy-Item -LiteralPath $exe -Destination $copy
 $exe = $copy
 $key = 'HKCU:\Software\LoadOwl'
-$null = New-Item -Path $key
 $null = New-ItemProperty -LiteralPath $key -Name Features -PropertyType DWord -Value 3
 $null = New-ItemProperty -LiteralPath $key -Name PowerSource -PropertyType String -Value 'meter/CPU Power'
 $again = Start-Portable

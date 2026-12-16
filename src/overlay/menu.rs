@@ -3,6 +3,7 @@ pub(super) const ID_SKIN: usize = 150;
 pub(super) const ID_DENSITY: usize = 160;
 pub(super) const ID_ACCENT: usize = 170;
 pub(super) const ID_WARN: usize = 180;
+pub(super) const ID_LAYOUT: usize = 190;
 pub(super) const ID_SETTINGS: usize = 202;
 const ID_DETAILS: usize = 201;
 
@@ -81,11 +82,20 @@ pub(super) unsafe fn build_menu(bar: bars::Bar) -> Result<HMENU> {
         );
         choices(
             sub,
-            tr!("Spacing", "Khoảng cách"),
-            ID_DENSITY,
-            profile.compact as u32,
-            &displays::spacing(),
+            tr!("Widget layout", "Bố cục tiện ích"),
+            ID_LAYOUT,
+            profile.layout as u32,
+            &displays::layouts(),
         );
+        if profile.layout != displays::WidgetLayout::Compact {
+            choices(
+                sub,
+                tr!("Spacing", "Khoảng cách"),
+                ID_DENSITY,
+                profile.compact as u32,
+                &displays::spacing(),
+            );
+        }
         choices(
             sub,
             tr!("Accent", "Màu nhấn"),
@@ -187,6 +197,9 @@ fn changed(mut p: Profile, id: usize) -> Option<Profile> {
             }
         }
         _ if in_group(ID_SKIN, skin::MIDNIGHT_NAVY as usize + 1) => p.skin = (id - ID_SKIN) as u32,
+        _ if in_group(ID_LAYOUT, displays::layouts().len()) => {
+            p.layout = displays::WidgetLayout::from_index((id - ID_LAYOUT) as u32)
+        }
         _ if in_group(ID_DENSITY, 2) => p.compact = id == ID_DENSITY + 1,
         _ if in_group(ID_ACCENT, skin::SKIN_ACCENT as usize + 1) => {
             p.accent = (id - ID_ACCENT) as u32

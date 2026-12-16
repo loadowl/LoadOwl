@@ -4,7 +4,7 @@ use super::*;
 use crate::{
     features::{enabled, POWER, SENSORS, TEMPERATURE},
     overlay::displays::Limits,
-    sensors::{temperature, Pin, Row, ThermalRow},
+    sensors::{heat_level, temperature, Pin, Row, ThermalRow},
 };
 use std::cell::RefCell;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -88,15 +88,6 @@ pub(super) fn summary(d: &mut Doc, m: &Monitor, limits: Limits) {
             thermal_table(d, &rows, limits);
         }
     }
-}
-
-// Display highlights only. An unknown device limit must stay unknown.
-fn heat_level(celsius: f64, rated: Option<f64>, limits: Limits) -> u8 {
-    if limits.warning != 0 {
-        return limits.level(celsius * 9.);
-    }
-    let scale = rated.unwrap_or(100.);
-    u8::from(celsius >= scale * 0.80) + u8::from(celsius >= scale * 0.90)
 }
 
 fn thermal_table(d: &mut Doc, rows: &[ThermalRow], limits: Limits) {

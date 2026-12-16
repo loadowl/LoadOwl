@@ -1,8 +1,8 @@
 # Phase 0 verification
 
-16 December 2026 · Windows x64 · LoadOwl 0.1.0-dev · [Passing Windows run on d9c3502](https://github.com/loadowl/loadowl/actions/runs/49769139816)
+16 December 2026 · Windows x64 · LoadOwl 0.1.0-dev · [Passing Windows run on d9c3502](https://github.com/loadowl/LoadOwl/actions/runs/49769139816)
 
-[Requirements](PRD.md#phase-0--independent-foundation) · [Windows CI](https://github.com/loadowl/loadowl/actions/workflows/ci.yml) · [Reproduction steps](#reproduce)
+[Requirements](PRD.md#phase-0--independent-foundation) · [Windows CI](https://github.com/loadowl/LoadOwl/actions/workflows/ci.yml) · [Reproduction steps](#reproduce)
 
 ## Portable build
 
@@ -14,7 +14,7 @@ All four automated tests passed, including the real Windows sampler and an isola
 
 - [Windows CI](../.github/workflows/ci.yml) runs on pull requests, pushes to main and manual dispatch. The [fresh-profile check](../.github/scripts/Test-FreshAccount.ps1) uses a temporary standard user on a disposable runner. It launches the portable executable twice, verifies startup defaults and polls for TCP/UDP endpoints. When Explorer denies window ownership, LoadOwl can now create its overlay without that owner.
 - The [session test](../src/overlay/tests.rs) runs on a private desktop with a disposable registry root. It exercises the actual menu commands, including startup opt-in, the quoted executable path and removal, both positions, display choices, languages, popup visibility and exit. It checks that sentinel Taskbar Monitor preferences and startup values survive. It verifies the quit message and reacquires the instance lock. There is no sign-out or reboot.
-- A [22-second kernel trace](../.github/scripts/Test-Privacy.ps1) on the disposable runner covered portable startup and steady sampling. Both positive controls fired. [The trace step](https://github.com/loadowl/loadowl/actions/runs/49769139816/job/153323117811) counted 3,752 opens and zero new files, writes or network events for LoadOwl. The runner discards the trace. The count excludes the PowerShell host's control file and loopback connection.
+- A [22-second kernel trace](../.github/scripts/Test-Privacy.ps1) on the disposable runner covered portable startup and steady sampling. Both positive controls fired. [The trace step](https://github.com/loadowl/LoadOwl/actions/runs/49769139816/job/153323117811) counted 3,752 opens and zero new files, writes or network events for LoadOwl. The runner discards the trace. The count excludes the PowerShell host's control file and loopback connection.
 - The offline build, runtime trace and source inspection found no network dependency for monitoring. The workstation stayed connected. Endpoint polling alone can miss short connections. Only explicit preferences and startup choices persist in the [documented registry locations](../PRIVACY.md).
 
 ## First performance baseline
@@ -31,7 +31,7 @@ The reference laptop ran Windows 11 Home build 26300 on AC with the Standard pow
 
 The 15-minute run on `62893ff` followed two minutes of warmup. It collected 900 samples and counted 2.609375 CPU seconds. Process I/O included 43 writes totaling 716 bytes. Those counters include device and pipe operations and cannot identify a file. The separate kernel trace above checked file activity on another system. The 30 panel opens and timer measurements used the clean release test build at `8e248a3` after the startup fix. The paint measurement excludes physical display latency.
 
-The final [Phase 0 build at `11da877`](https://github.com/loadowl/loadowl/actions/runs/49769825702) repeated the 30 opens with a median of 5.08 ms and p95 of 8.37 ms. Its executable was 241,152 bytes (235.5 KiB). The README pairs this repeat with the original 15-minute CPU and memory results.
+The final [Phase 0 build at `11da877`](https://github.com/loadowl/LoadOwl/actions/runs/49769825702) repeated the 30 opens with a median of 5.08 ms and p95 of 8.37 ms. Its executable was 241,152 bytes (235.5 KiB). The README pairs this repeat with the original 15-minute CPU and memory results.
 
 ## Counter comparison
 

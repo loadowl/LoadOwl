@@ -30,6 +30,20 @@ pub fn enabled() -> bool {
     unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, VALUE, RRF_RT_REG_SZ, None, None, None) == ERROR_SUCCESS }
 }
 
+/// Register once. The Run value itself is not a preference marker: the user
+/// can delete it outside LoadOwl, and later launches must respect that.
+pub fn initialize() {
+    const KEY: PCWSTR = w!("Software\\LoadOwl");
+    const INITIALIZED: PCWSTR = w!("StartupInitialized");
+    if packaged() || crate::overlay::read_dword(KEY, INITIALIZED).is_some() {
+        return;
+    }
+    crate::overlay::write_setting(KEY, INITIALIZED, 1);
+    if crate::overlay::read_dword(KEY, INITIALIZED) == Some(1) && !enabled() {
+        let _ = set(true);
+    }
+}
+
 /// Returns false if Windows refused, e.g. the user turned the app off in Settings > Apps > Startup,
 /// which only they can undo.
 pub fn set(on: bool) -> bool {

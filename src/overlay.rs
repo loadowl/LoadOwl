@@ -15,7 +15,10 @@ use std::sync::OnceLock;
 
 use windows::core::{s, w, Result, BOOL, HSTRING, PCWSTR};
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Dwm::DWMWCP_ROUNDSMALL;
+use windows::Win32::Graphics::Dwm::{
+    DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_COLOR_NONE, DWMWA_NCRENDERING_POLICY,
+    DWMWCP_DONOTROUND, DWMNCRP_DISABLED,
+};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::System::Registry::*;
@@ -57,7 +60,7 @@ const NETWORK_MASK: u32 = 0b1100_0000;
 const ID_SHOW: usize = 120; // + index into LABELS
 
 /// One bit per entry of LABELS. Existing global choices seed new display profiles.
-const DEFAULT_SHOWN: u32 = 0b11_1011;
+const DEFAULT_SHOWN: u32 = 0b10_1011; // CPU, GPU, RAM and temperature
 const SETTINGS_KEY: PCWSTR = w!("Software\\LoadOwl");
 const SHOWN_VALUE: PCWSTR = w!("Metrics");
 /// Where the bar sits on the taskbar: 0 = right, next to the notification area; 1 = left edge.
@@ -154,7 +157,16 @@ unsafe fn create(tray: HWND, id: u64) -> Result<bars::Bar> {
         let _ = DestroyWindow(hwnd);
         return Err(err);
     }
-    round_corners(hwnd, DWMWCP_ROUNDSMALL);
+    // The taskbar widget is a flat strip. Only the dashboard uses a window frame.
+    round_corners(hwnd, DWMWCP_DONOTROUND);
+    let _ = DwmSetWindowAttribute(
+        hwnd, DWMWA_BORDER_COLOR, std::ptr::from_ref(&DWMWA_COLOR_NONE).cast(),
+        size_of_val(&DWMWA_COLOR_NONE) as u32,
+    );
+    let _ = DwmSetWindowAttribute(
+        hwnd, DWMWA_NCRENDERING_POLICY, std::ptr::from_ref(&DWMNCRP_DISABLED).cast(),
+        size_of_val(&DWMNCRP_DISABLED) as u32,
+    );
     TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
     appbar(hwnd, ABM_NEW);
     let profile = Profile::load(id);
@@ -196,48 +208,12 @@ fn message(text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
     unsafe { MessageBoxW(Some(host()), &HSTRING::from(text), w!("LoadOwl"), flags) }
 }
 
-struct Layout {
-    pad: i32,
-    gap_label: i32,
-    gap_item: i32,
-    label_w: [i32; LABELS.len()],
-    value_w: [i32; LABELS.len()],
-    width: i32,
-}
+mod widget;
+pub(crate) use widget::draw_bar;
+use widget::layout;
 
-fn font(scale: f32) -> Font {
-    Font::new(px(14.0, scale), 700)
-}
-
-fn layout(scale: f32, profile: Profile) -> Layout {
-    let f = font(scale);
-    let c = Canvas::new(1, 1);
-    c.font(&f);
-    let p = |v| px(v, scale);
-    let mut label_w = LABELS.map(|l| c.measure(l).0);
-    // Reserve the widest tag so source changes never move the overlay.
-    for (i, labels) in [
-        (4, &["APU", "SKT", "BAT", "PKG", "CORE", "CPU", "GPU", "SYS"][..]),
-        (5, &["ZONE", "GPU°"][..]),
-    ] {
-        for tag in labels {
-            label_w[i] = label_w[i].max(c.measure(tag).0);
-        }
-    }
-    // Fixed slots prevent jitter as percentages, watts and temperatures change.
-    let mut value_w = ["100%", "100%", "100%", "100%", "9999W", "399°F", "", ""].map(|v| c.measure(v).0);
-    if profile.effective() & NETWORK_MASK != 0 {
-        let rate_width = [">999 TB/s", "999 MB/s", "999 GB/s", "999 KB/s"].map(|s| c.measure(s).0).into_iter().max().unwrap();
-        value_w[6..].fill(rate_width);
-    }
-    let (pad, gap_label, gap_item) =
-        if profile.compact { (p(7.0), p(3.0), p(8.0)) } else { (p(12.0), p(6.0), p(16.0)) };
-    let n = (0..LABELS.len()).filter(|&i| profile.shown(i)).count() as i32;
-    let width = 2 * pad
-        + (0..LABELS.len()).filter(|&i| profile.shown(i)).map(|i| label_w[i] + value_w[i]).sum::<i32>()
-        + n * gap_label
-        + (n - 1) * gap_item;
-    Layout { pad, gap_label, gap_item, label_w, value_w, width }
+pub(crate) fn widget_width(scale:f32, profile:Profile) -> i32 {
+    layout(scale,profile).width
 }
 
 /// Reposition, resize and push above the taskbar. Called every second and on every foreground change.
@@ -446,7 +422,7 @@ fn placement(
     if height < px(24.0, scale) || tray.bottom > screen.bottom + 1 || tray.top < screen.top - 1 {
         return None;
     }
-    let h = (height - px(12.0, scale)).max(px(24.0, scale)).min(height);
+    let h = px(40.0, scale).min(height);
     let y = tray.top + (height - h) / 2;
     let start = tray.left.max(screen.left) + px(if widgets { 220.0 } else { 8.0 }, scale);
     let end = right.min(tray.right).min(screen.right) - px(8.0, scale);
@@ -463,91 +439,6 @@ unsafe fn paint(hwnd: HWND) {
     let profile = bars::find(hwnd).map(|b| Profile { compact: b.paint_compact, metrics: b.paint_metrics & BASE_MASK, directions: b.paint_metrics >> 6, ..b.profile }).unwrap_or_default();
     draw_bar(hdc, rc, scale, profile);
     let _ = EndPaint(hwnd, &ps);
-}
-
-/// Use the taskbar renderer for the live Settings preview as well.
-pub(crate) fn draw_bar(hdc: HDC, rc: RECT, scale: f32, profile: Profile) {
-    let mut l = layout(scale, profile);
-    // A Settings preview can be narrower than the real taskbar.
-    if !profile.compact && l.width > rc.right {
-        l = layout(scale, Profile { compact: true, ..profile });
-    }
-    let colors = Palette::resolve(profile);
-
-    let f = font(scale);
-    let c = Canvas::new(rc.right, rc.bottom);
-    c.fill(0, 0, c.w, c.h, colors.bg);
-    if colors.contrast {
-        let line = px(1.0, scale).max(1);
-        c.fill(0, 0, c.w, line, colors.text);
-        c.fill(0, c.h - line, c.w, line, colors.text);
-    }
-    c.font(&f);
-
-    let vals = with_monitor(|m| {
-        let g = m.snap.main_gpu();
-        [
-            m.snap.cpu,
-            g.map(|g| g.util),
-            g.map(|g| g.vram_pct()),
-            Some(m.snap.ram_pct()),
-        ]
-    })
-    .unwrap_or([None; 4]);
-
-    let y = (c.h - c.measure("0").1) / 2;
-    let mut x = l.pad;
-    for (i, label) in LABELS.iter().enumerate().filter(|&(i, _)| profile.shown(i)) {
-        let sensor = if matches!(i,4|5) {
-            with_monitor(|m| m.sensors.reading(i==4))
-        } else { None };
-        c.text(
-            x,
-            y,
-            sensor.as_ref().map_or(*label, |r| r.0),
-            if profile.accent == 4 {
-                colors.dim
-            } else {
-                colors.accent
-            },
-        );
-        x += l.label_w[i] + l.gap_label + l.value_w[i];
-        if i >= 6 {
-            let speed = with_monitor(|m| m.network.rate(i == 7)).unwrap_or_else(|| "–".into());
-            c.text_right(x, y, &speed, colors.text);
-            x += l.gap_item;
-            continue;
-        }
-        let (text, value) = if i >= 4 {
-            sensor.map(|(_, text, value)| (text, value)).unwrap_or_else(|| ("–".into(), None))
-        } else {
-            (
-                vals[i].map_or_else(|| "–".into(), |v| format!("{v:.0}%")),
-                vals[i].map(f64::from),
-            )
-        };
-        let level = value.map_or(0, |v| {
-            profile.limits[i].level(if i == 5 { v * 9. } else { v })
-        });
-        let ink = if value.is_some() {
-            colors.load_color(level)
-        } else {
-            colors.dim
-        };
-        c.text_right(x, y, &text, ink);
-        if level > 0 {
-            let line = px(if level == 2 { 3. } else { 1. }, scale).max(1);
-            c.fill(
-                x - l.value_w[i],
-                y + c.measure("0").1,
-                l.value_w[i],
-                line,
-                ink,
-            );
-        }
-        x += l.gap_item;
-    }
-    c.blit(hdc);
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {

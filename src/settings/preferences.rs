@@ -18,7 +18,10 @@ pub(super) const SOURCES: u32 = 102;
 
 const LANGUAGE: usize = 500;
 const LANG_LABEL: usize = 501;
-const START: usize = 502;
+pub(super) const START: usize = 502;
+const START_NOTE: usize = 561;
+const LAYOUT_LABEL: usize = 562;
+const LAYOUT: usize = 563;
 const SCREEN: usize = 503;
 const SCREEN_LABEL: usize = 504;
 const MODE: usize = 505;
@@ -52,7 +55,7 @@ const PROVIDERS: [u32; 4] = [BATTERY, ENERGY, GPU_TEMP, ZONES];
 const FIELDS: [usize; 7] = [MODE, POSITION, INSET, SKIN, SPACING, ACCENT, COLORS];
 
 pub(super) fn controls() -> std::ops::Range<usize> {
-    LANGUAGE..LIMITS + 1
+    LANGUAGE..LAYOUT + 1
 }
 
 #[derive(Default)]
@@ -117,9 +120,10 @@ pub(super) unsafe fn create() -> Result<()> {
     let button = |id| add(id, w!("BUTTON"), "", WS_TABSTOP);
     text(ADAPTER_LABEL)?;
     combo(ADAPTER)?;
+    check(START)?;
+    text(START_NOTE)?;
     text(LANG_LABEL)?;
     combo(LANGUAGE)?;
-    check(START)?;
     button(ADVANCED)?;
     text(SCREEN_LABEL)?;
     combo(SCREEN)?;
@@ -131,6 +135,8 @@ pub(super) unsafe fn create() -> Result<()> {
             check(VISIBLE)?;
         }
     }
+    text(LAYOUT_LABEL)?;
+    combo(LAYOUT)?;
     add(
         PREVIEW,
         w!("STATIC"),
@@ -181,6 +187,13 @@ pub(super) unsafe fn localize() {
         ],
     );
     label(START, tr!("Start with Windows", "Khởi động cùng Windows"));
+    label(
+        START_NOTE,
+        tr!(
+            "Launch LoadOwl when you sign in",
+            "Mở LoadOwl khi bạn đăng nhập"
+        ),
+    );
     label(SCREEN_LABEL, tr!("Display", "Màn hình"));
     let labels = [
         tr!("Show on", "Hiển thị trên"),
@@ -216,6 +229,8 @@ pub(super) unsafe fn localize() {
     items(INSET, ["0 px", "16 px", "32 px", "64 px"]);
     items(SKIN, displays::skins());
     items(SPACING, displays::spacing());
+    label(LAYOUT_LABEL, tr!("Widget layout", "Bố cục tiện ích"));
+    items(LAYOUT, displays::layouts());
     items(ACCENT, displays::accents());
     items(COLORS, displays::warnings());
     label(RESET, tr!("Reset this display", "Đặt lại màn hình này"));
@@ -268,11 +283,11 @@ pub(super) unsafe fn show_page(next: u32) {
     }
     for id in controls() {
         let visible = match id {
-            LANGUAGE..=START | ADVANCED => next == 0,
+            LANGUAGE..=START | ADVANCED | START_NOTE => next == 0,
             ADAPTER | ADAPTER_LABEL => next == 0 && enabled(NETWORK),
             DOWNLOAD | UPLOAD => next == DISPLAYS && enabled(NETWORK) && !limits,
             SCREEN..=SCREEN_LABEL | LIMITS | METRIC..WARNING | COLUMN => next == DISPLAYS,
-            MODE..=RESET => next == DISPLAYS && !limits,
+            MODE..=RESET | LAYOUT_LABEL | LAYOUT => next == DISPLAYS && !limits,
             WARNING..=DEFAULTS => next == DISPLAYS && limits,
             _ => next == SOURCES,
         };
@@ -280,7 +295,19 @@ pub(super) unsafe fn show_page(next: u32) {
     }
 }
 
-pub(super) unsafe fn layout(width: i32) {
+// Share the feature row grid with the main settings window. Fit the expanded
+// network and advanced sections even at the minimum client height.
+pub(super) fn general_y(row: i32, step: i32) -> i32 {
+    let top = if step == 30 { 132 } else { 142 };
+    let adapter = if row >= 5 && enabled(NETWORK) {
+        step + 4
+    } else {
+        0
+    };
+    top + row * step + adapter + (row - 5).clamp(0, 3) * 6
+}
+
+pub(super) unsafe fn layout(width: i32, step: i32) {
     let left = scale(24);
     let half = (width - scale(32)) / 2;
     let right = left + half + scale(32);
@@ -292,11 +319,18 @@ pub(super) unsafe fn layout(width: i32) {
         place(name, x, y + 3, caption - scale(4), 25);
         place(id, x + caption, y, w - caption, 240);
     };
-    let offset = if enabled(NETWORK) { 38 } else { 0 };
-    field(ADAPTER_LABEL, ADAPTER, left, 311, width);
-    field(LANG_LABEL, LANGUAGE, left, 316 + offset, half);
-    place(START, right, 313 + offset, half, 30);
-    place(ADVANCED, left, 362 + offset, scale(176), 32);
+    let y = |row| general_y(row, step);
+    let column = description_x();
+    let available = left + width - column;
+    let general_field = |name, id, y, w| {
+        place(name, left, y + 3, scale(207), 25);
+        place(id, column, y, w, 240);
+    };
+    general_field(ADAPTER_LABEL, ADAPTER, y(4) + step + 1, available);
+    place(START, left, y(5), scale(207), 29);
+    place(START_NOTE, column, y(5) + 5, available, 29);
+    general_field(LANG_LABEL, LANGUAGE, y(6), available.min(scale(340)));
+    place(ADVANCED, left, y(7), scale(176), 32);
     field(SCREEN_LABEL, SCREEN, left, 148, width - scale(228));
     place(LIMITS, left + width - scale(216), 145, scale(216), 31);
     for (i, id) in FIELDS.into_iter().enumerate() {
@@ -304,8 +338,9 @@ pub(super) unsafe fn layout(width: i32) {
         field(FIELD + i, id, x, 186 + 34 * i.div_ceil(2) as i32, half);
     }
     place(VISIBLE, right, 183, half, 30);
-    place(PREVIEW, left, 392, width, 38);
-    place(RESET, left, 438, scale(206), 30);
+    preview_size(width);
+    field(LAYOUT_LABEL, LAYOUT, left, 322, half);
+    place(RESET, left + width - scale(186), 431, scale(186), 32);
     if STATE.with_borrow(|s| s.limits) {
         let step = width / 3;
         for i in 0..3 {
@@ -320,13 +355,13 @@ pub(super) unsafe fn layout(width: i32) {
         place(SAVE, left, 424, scale(180), 32);
         place(DEFAULTS, left + scale(192), 424, scale(190), 32);
     } else {
-        place(COLUMN, left, 319, width, 23);
+        place(COLUMN, left, 354, width, 23);
         let step = width / 4;
         for (i, id) in (METRIC..WARNING).chain([DOWNLOAD, UPLOAD]).enumerate() {
             place(
                 id,
                 left + (i % 4) as i32 * step,
-                341 + (i / 4) as i32 * 24,
+                375 + (i / 4) as i32 * 24,
                 step,
                 24,
             );
@@ -348,6 +383,21 @@ pub(super) unsafe fn layout(width: i32) {
     }
     place(CHECK + 2, left, 371, scale(207), 29);
     place(NOTE + 2, scale(246), 376, width - scale(222), 36);
+}
+
+unsafe fn preview_size(width: i32) {
+    let dpi = GetDpiForWindow(WINDOW.get()).max(96);
+    let profile = STATE.with_borrow(|s| s.profile);
+    let w = overlay::widget_width(dpi as f32 / 96., profile).min(width - scale(196));
+    let _ = MoveWindow(control(PREVIEW), scale(24), scale(427), w, scale(40), true);
+}
+
+unsafe fn refresh_preview() {
+    let mut r = RECT::default();
+    if GetClientRect(WINDOW.get(), &mut r).is_ok() {
+        preview_size(r.right - scale(48));
+    }
+    let _ = InvalidateRect(Some(control(PREVIEW)), None, false);
 }
 
 pub(super) unsafe fn draw(item: &DRAWITEMSTRUCT) {
@@ -400,13 +450,19 @@ unsafe fn display_page(reload_limits: bool) {
         (profile.left && centered) as u32,
         profile.inset,
         profile.skin,
-        profile.compact as u32,
+        profile.compact_spacing() as u32,
         profile.accent,
         profile.thresholds,
     ]) {
         choose(field, value as usize);
         enable(field, id.is_some() && (field != POSITION || centered));
     }
+    choose(LAYOUT, profile.layout as usize);
+    enable(LAYOUT, id.is_some());
+    enable(
+        SPACING,
+        id.is_some() && profile.layout != displays::WidgetLayout::Compact,
+    );
     enable(RESET, id.is_some());
     enable(SCREEN, id.is_some());
     {
@@ -452,7 +508,7 @@ unsafe fn display_page(reload_limits: bool) {
             }
         }
     }
-    let _ = InvalidateRect(Some(control(PREVIEW)), None, false);
+    refresh_preview();
     let message = if selected.is_none_or(|d| d.tray.is_none()) {
         tr!(
             "No taskbar here. Enable taskbars on all displays in Windows Settings.",
@@ -470,8 +526,8 @@ unsafe fn display_page(reload_limits: bool) {
         )
     } else {
         tr!(
-            "Live preview. Windows contrast themes override skin colors.",
-            "Xem trước trực tiếp. Chủ đề tương phản Windows được ưu tiên."
+            "Live preview at taskbar size. Windows contrast themes override skin colors.",
+            "Xem trước đúng kích thước. Chủ đề tương phản Windows được ưu tiên."
         )
     };
     label(STATUS, message);
@@ -487,7 +543,7 @@ unsafe fn sources() {
         };
         let chosen = rows.iter().position(|r| r.chosen);
         let selection = if auto { 0 } else { chosen.map_or(0, |n| n + 1) };
-        let status = if !on {
+        let mut status = if !on {
             tr!("Disabled in General", "Đã tắt trong mục Chung").into()
         } else if let Some(r) = chosen.and_then(|n| rows.get(n)) {
             let text = if r.value.is_some() {
@@ -499,6 +555,28 @@ unsafe fn sources() {
         } else {
             tr!("No reading available", "Chưa có dữ liệu").into()
         };
+        if !power && auto && on {
+            if let Some(summary) = crate::with_monitor(|m| {
+                m.sensors
+                    .dashboard_temperatures(&m.cpu_name)
+                    .into_iter()
+                    .filter_map(|row| {
+                        let c = row.current?;
+                        let name = if row.label == "GPU" {
+                            "GPU · WDDM"
+                        } else {
+                            &row.label
+                        };
+                        Some(format!("{name}   {}", crate::sensors::temperature(c)))
+                    })
+                    .collect::<Vec<_>>()
+                    .join("      ")
+            })
+            .filter(|s| !s.is_empty())
+            {
+                status = summary;
+            }
+        }
         label(READING + i, &status);
         let id = SOURCE + i;
         enable(id, on);
@@ -598,7 +676,7 @@ pub(super) unsafe fn refresh() {
                 display_page(false);
             }
             if page() == DISPLAYS {
-                let _ = InvalidateRect(Some(control(PREVIEW)), None, false);
+                refresh_preview();
             }
         }
         SOURCES => sources(),
@@ -728,6 +806,7 @@ unsafe fn edit(id: usize, value: u32) {
         INSET => p.inset = value,
         SKIN => p.skin = value,
         SPACING => p.compact = value == 1,
+        LAYOUT => p.layout = displays::WidgetLayout::from_index(value),
         ACCENT => p.accent = value,
         COLORS => p.thresholds = value,
         RESET => p = Profile::default(),
@@ -780,8 +859,8 @@ pub(super) unsafe fn command(id: usize, code: u32) {
         );
         return;
     }
-    let combo =
-        FIELDS.contains(&id) || [LANGUAGE, SCREEN, SOURCE, SOURCE + 1, ADAPTER].contains(&id);
+    let combo = FIELDS.contains(&id)
+        || [LANGUAGE, SCREEN, SOURCE, SOURCE + 1, ADAPTER, LAYOUT].contains(&id);
     let value = if combo {
         if code != CBN_SELCHANGE {
             return;

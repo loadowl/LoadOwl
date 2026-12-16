@@ -23,7 +23,7 @@ The following observations are from one development laptop. Counts fluctuate as 
 | Automated checks | Default flags, preference persistence, visible controls, search, numeric ranking, missing counters, group totals, rapid child exit, simulated PID reuse, stale samples and partial access. |
 | Privacy | The app worker runs only while Apps is open. The Settings page and closed window discard rows, samples and the worker. No measurement database or remote endpoint. |
 
-See the [development commands](DEVELOPMENT.md#activity-and-sensors) for reproduction and [Windows CI](https://github.com/loadowl/loadowl/actions/workflows/ci.yml) for the hosted checks. Local tests use a private desktop and a temporary registry key. Live checks print aggregate counts. Sensor diagnostics can include hardware labels.
+See the [development commands](DEVELOPMENT.md#activity-and-sensors) for reproduction and [Windows CI](https://github.com/loadowl/LoadOwl/actions/workflows/ci.yml) for the hosted checks. Local tests use a private desktop and a temporary registry key. Live checks print aggregate counts. Sensor diagnostics can include hardware labels.
 
 ## Remaining hardware and release coverage
 

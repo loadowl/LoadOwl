@@ -3,14 +3,19 @@ name = "loadowl"
 version = "0.1.0-dev"
 description = "Your PC's vitals, right on the taskbar."
 license = "MIT"
-repository = "https://github.com/loadowl/loadowl"
+repository = "https://github.com/loadowl/LoadOwl"
 publish = false
 edition = "2021"
+
+[dependencies]
+semver = "1.0"
 
 [dependencies.windows]
 version = "0.62"
 features = [
     "ApplicationModel",
+    "Data_Json",
+    "Win32_Networking_WinHttp",
     "System_Diagnostics",
     "Win32_System_Com",
     "Wdk_Graphics_Direct3D",

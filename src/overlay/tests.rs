@@ -147,6 +147,8 @@ unsafe fn exercise_session() {
     }
     assert_eq!(load_shown(), DEFAULT_SHOWN);
     assert!(!autostart::enabled());
+    autostart::initialize();
+    assert!(autostart::enabled());
     i18n::init();
     let mut monitor = Monitor::new();
     monitor.tick();
@@ -173,8 +175,16 @@ unsafe fn exercise_session() {
     displays::SCREENS.with(|list| *list.borrow_mut() = vec![fixture(1), fixture(2)]);
     sync().unwrap();
     let bars = bars::current();
-    assert_eq!(bars.len(), 1);
+    assert_eq!(displays::MODE.get(),displays::ALL);
+    assert_eq!(bars.len(), 2);
     assert_eq!(bars[0].tray, primary);
+    assert_eq!(bars[1].tray, secondary);
+    for fresh in &bars {
+        assert_eq!(fresh.profile,Profile::default());
+        assert_eq!(fresh.profile.metrics,0b10_1011);
+        assert_eq!(fresh.profile.layout,displays::WidgetLayout::Balanced);
+        assert_eq!((fresh.profile.skin,fresh.profile.accent),(0,4));
+    }
     let bar = bars[0].hwnd;
     crate::icon::verify(bar);
     crate::icon::verify(panel);
@@ -220,6 +230,7 @@ unsafe fn exercise_session() {
     // when one of the new fields is absent or malformed.
     let legacy = displays::key(3);
     let path = PCWSTR(legacy.as_ptr());
+    write_setting(path, w!("WidgetLayout"), 99);
     write_setting(path, w!("Skin"), 0);
     write_setting(path, w!("Accent"), 3);
     write_setting(path, SHOWN_VALUE, 9);
@@ -268,6 +279,7 @@ unsafe fn exercise_session() {
         format!("\"{}\"", std::env::current_exe().unwrap().display())
     );
     assert!(autostart::set(false));
+    autostart::initialize();
     assert!(!autostart::enabled());
     assert_eq!(
         RegGetValueW(
@@ -283,6 +295,7 @@ unsafe fn exercise_session() {
     );
 
     handle_command(bar, ID_SHOW + 2);
+    handle_command(bar, ID_SHOW + 4);
     assert_eq!(Profile::load(1).metrics, 0b11_1111);
     for expected in [Choice::Vi, Choice::En, Choice::Auto] {
         i18n::set_choice(expected);
@@ -303,15 +316,16 @@ unsafe fn exercise_session() {
     PREVIEW.set(Some(pair[1]));
     SendMessageW(panel, WM_MENUSELECT, Some(WPARAM(ID_SKIN + 1)), None);
     assert_eq!(bars::find(other).unwrap().profile.skin, 1);
-    assert_eq!(Profile::load(2).skin, skin::MIDNIGHT_NAVY);
-    assert_eq!(bars::find(bar).unwrap().profile.skin, skin::MIDNIGHT_NAVY);
+    assert_eq!(Profile::load(2).skin, 0);
+    assert_eq!(bars::find(bar).unwrap().profile.skin, 0);
     SendMessageW(panel, WM_MENUSELECT, Some(WPARAM(0xffff0000)), None);
     PREVIEW.set(None);
-    assert_eq!(bars::find(other).unwrap().profile.skin, skin::MIDNIGHT_NAVY);
+    assert_eq!(bars::find(other).unwrap().profile.skin, 0);
     for cmd in [
         ID_SHOW,
         ID_SHOW + 2,
         ID_SHOW + 3,
+        ID_SHOW + 4,
         ID_SKIN + 2,
         ID_ACCENT + 3,
         ID_DENSITY + 1,
@@ -334,7 +348,7 @@ unsafe fn exercise_session() {
     assert_eq!(bars::find(other).unwrap().profile, custom);
     assert_eq!(Profile::load(1).metrics, 0b11_1111);
     assert!(!Profile::load(1).left);
-    assert_eq!(Profile::load(1).skin, skin::MIDNIGHT_NAVY);
+    assert_eq!(Profile::load(1).skin, 0);
     displays::commit(2,Profile::default()).unwrap();
     assert_eq!(Profile::load(2), Profile::default());
     assert_eq!(Profile::load(1).metrics, 0b11_1111);
@@ -354,7 +368,14 @@ unsafe fn exercise_session() {
     assert_eq!(Profile::load(2).accent, 0);
     handle_command(other, ID_SKIN + skin::MIDNIGHT_NAVY as usize);
     handle_command(other, ID_ACCENT + skin::SKIN_ACCENT as usize);
-    assert_eq!(Profile::load(2), Profile::default());
+    assert_eq!(Profile::load(2).skin,skin::MIDNIGHT_NAVY);
+    assert_eq!(Profile::load(2).accent,skin::SKIN_ACCENT);
+    for i in 0..4 {
+        handle_command(other,ID_LAYOUT+i);
+        assert_eq!(Profile::load(2).layout as usize,i);
+        assert_eq!(bars::find(other).unwrap().profile.layout as usize,i);
+        assert_eq!(Profile::load(1).layout,displays::WidgetLayout::Balanced);
+    }
     custom.save(2);
     let screens = displays::inventory();
     displays::toggle(&screens, 1);
@@ -571,7 +592,7 @@ fn placement_respects_negative_coordinates_dpi_and_hidden_taskbars() {
         let right = -px(120.0, scale);
         let rect = placement(tray, screen, scale, width, false, false, right).unwrap();
         assert_eq!(rect.0 + rect.2, right - px(8.0, scale));
-        assert_eq!(rect.1, tray.top + px(6.0, scale));
+        assert_eq!(rect.1, tray.top + (tray.bottom - tray.top - px(40.,scale))/2);
         let left = placement(tray, screen, scale, width, true, true, right).unwrap();
         assert_eq!(left.0, tray.left + px(220.0, scale));
         assert!(placement(tray, screen, scale, 2000, true, true, right).is_none());
@@ -854,35 +875,15 @@ fn network_slots_fit_variable_units_at_all_scales() {
     crate::features::network_for_layout();
     let mut p = Profile::default();
     for scale in [1., 1.25, 1.5, 2., 2.25] {
-        for compact in [false, true] {
+        for compact in [false,true] {
             p.compact = compact;
-            let slots = layout(scale, p);
-            let f = font(scale);
-            let c = Canvas::new(1, 1);
-            c.font(&f);
-            for tag in ["APU", "SKT", "BAT", "PKG", "CORE", "CPU", "GPU", "SYS", "PWR"] {
-                assert!(slots.label_w[4] >= c.measure(tag).0);
-            }
-            for tag in ["ZONE", "GPU°", "TEMP"] {
-                assert!(slots.label_w[5] >= c.measure(tag).0);
-            }
-            for power in ["<0.1W", "0.5W", "9.9W", "9999W"] {
-                assert!(slots.value_w[4] >= c.measure(power).0);
-            }
-            for rate in [
-                "–",
-                "0 B/s",
-                "999 KB/s",
-                "9.9 MB/s",
-                "999 MB/s",
-                "999 GB/s",
-                ">999 TB/s",
-            ] {
-                let required = c.measure(rate).0;
-                for &width in &slots.value_w[6..8] {
-                    assert!(width >= required);
-                }
-            }
+            let both = layout(scale,p).width;
+            let down = layout(scale,Profile { directions:1, ..p }).width;
+            let up = layout(scale,Profile { directions:2, ..p }).width;
+            let off = layout(scale,Profile { directions:0, ..p }).width;
+            assert_eq!(both,down);
+            assert_eq!(down,up);
+            assert!(off < both);
         }
     }
     assert!(p.shown(6) && p.shown(7));

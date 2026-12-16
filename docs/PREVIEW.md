@@ -11,13 +11,13 @@
 
 This is the proposed first portable preview. The source still reports `0.1.0-dev`. A release version and tag have not been selected.
 
-<img src="speeds.png" width="578" alt="LoadOwl with the optional network rates visible">
+<img src="speeds.png" width="426" alt="LoadOwl with the optional network rates visible">
 
 ## What you can try
 
 - Watch CPU, GPU, VRAM, memory, power and temperature across selected taskbars. Click for recent graphs and the sensor list.
 - Enable **General → Disk space (C:)** to see capacity below RAM. Process count and uptime move next to the hardware readings.
-- Choose position, spacing, skin and readings in **Taskbar**. Expand **Advanced thresholds** to change warning colors per reading. New profiles use Midnight Navy.
+- Choose position, spacing, skin and readings in **Taskbar**. Expand **Advanced thresholds** to change warning colors per reading. New profiles use [Balanced](GUIDE.md#widget-layouts) on all taskbars and follow the Windows theme.
 - Opt into download and upload rates for one network adapter. Follow the default route or pin a particular adapter.
 - Compare current, peak and rated temperatures, then open Settings or exit LoadOwl directly from the dashboard.
 - Enable app ranking to compare grouped resource totals. [Try the walkthrough](GUIDE.md#investigate-a-cpu-spike).
@@ -38,7 +38,9 @@ Use a checksum from the approved release. Compare the signature status separatel
 
 ## First run
 
-Keep the executable in a permanent folder and run it as a standard user. Right-click the numbers and open **Settings**. Start at sign-in, network speeds and app ranking are off by default. Preferences stay in the current Windows account. [Privacy and removal](../PRIVACY.md)
+Keep the executable in a permanent folder and run it as a standard user. Right-click the numbers and open **Settings**. Start with Windows is enabled by default. You can turn it off in General. Network speeds and app ranking are off by default. Preferences stay in the current Windows account. [Privacy and removal](../PRIVACY.md)
+
+See [Settings → About](GUIDE.md#updates-and-feedback) for the installed version, manual update checks, GitHub Releases and feedback links.
 
 ## Known limits
 
@@ -47,6 +49,6 @@ Keep the executable in a permanent folder and run it as a standard user. Right-c
 - Some resource counters are inaccessible under a standard account. App grouping uses the executable name. Per-process transfers can include non-disk I/O.
 - The build has no saved timeline, agent endpoint or per-app battery attribution.
 
-[Upgrade, roll back or remove](GUIDE.md#upgrade-roll-back-or-remove) · [Report issues](https://github.com/loadowl/loadowl/issues)
+[Upgrade, roll back or remove](GUIDE.md#upgrade-roll-back-or-remove) · [Report issues](https://github.com/loadowl/LoadOwl/issues)
 
 Based on [Taskbar Monitor by Lâm Kiều](https://github.com/kieusonlam/taskbar-monitor). Distributed under the [MIT license](../LICENSE).

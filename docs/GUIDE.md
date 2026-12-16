@@ -9,9 +9,9 @@
 
 [Overview](../README.md) · [Hardware compatibility](HARDWARE.md) · [Privacy](../PRIVACY.md)
 
-Start the [portable build](../README.md#build-from-source). Look beside the notification area on the primary taskbar. New profiles use Midnight Navy. Screenshots here show the Windows UI with sample readings and fictional apps. Your sensors and available space will differ.
+Start the [portable build](../README.md#build-from-source). Look beside the notification area on each available taskbar. New profiles follow Windows with the Neutral accent, comfortable spacing and the Balanced layout. Screenshots here show the Windows UI with sample readings and fictional apps. Your sensors and available space will differ.
 
-<img src="taskbar.png" width="466" alt="Default taskbar with CPU, GPU, RAM, power and temperature">
+<img src="taskbar.png" width="314" alt="Default widget with CPU, GPU, RAM and device temperatures">
 
 **Click** to see the recent CPU, RAM and GPU graphs. Choose **Settings** to customize the display or **Exit LoadOwl** to close every overlay. Use **Tab** or **Shift+Tab** to focus an action, then **Enter** or **Space** to activate it. Press **Esc** or click elsewhere to close just the panel. **Right-click** to open the dashboard or Settings, change the readings and appearance on this display, or exit.
 
@@ -29,13 +29,13 @@ Open **Settings → General**. The default readings use Windows counters and dri
 
 ![General with power and temperature on and optional collection off](settings-general.png)
 
-Turn on **App ranking** to show the Apps tab. LoadOwl samples apps only while that tab is open. Leaving Apps discards the results. **Start with Windows** is optional.
+Turn on **App ranking** to show the Apps tab. LoadOwl samples apps only while that tab is open. Leaving Apps discards the results. **Start with Windows** appears below Network speeds and starts enabled for the portable app. On the first run of this version, including an upgrade from an older preview, LoadOwl adds a sign-in entry for the current account if one is missing. Clear the checkbox to remove it. Your choice survives restarts. If you move the executable, turn this off first, then enable it again from its new location.
 
 Expand [General → Advanced](settings-advanced.png) for two CPU options. **Processor utility** accounts for CPU speed. Leave it off for busy time, the fraction of the interval the processors spent working. **CPU core bars** adds one dashboard bar per logical processor. Both options start off.
 
 ## Show LoadOwl on multiple monitors
 
-Open **Settings → Taskbar**. Use **Show on** to select **Primary only** (the default), **All taskbars** or **Custom selection**. Select a monitor and toggle **Show on this display** to include or exclude it. Keep at least one selected. If all selected monitors disconnect, LoadOwl temporarily uses the first available taskbar.
+Open **Settings → Taskbar**. Use **Show on** to select **Primary only**, **All taskbars** (the default) or **Custom selection**. Select a monitor and toggle **Show on this display** to include or exclude it. Keep at least one selected. If all selected monitors disconnect, LoadOwl temporarily uses the first available taskbar.
 
 Choose your display in **Taskbar** to customize it. You can also right-click its bar to change readings and appearance. Position and reset are in Settings.
 
@@ -46,43 +46,62 @@ Choose your display in **Taskbar** to customize it. You can also right-click its
 | Appearance | Choose a skin, compact or comfortable spacing, accent and threshold colors. Windows contrast themes take priority. |
 | Reset this display | Restore the default layout and appearance without changing other monitors or which displays are selected. |
 
-Upgrading preserves saved choices. To use the new palette on an existing display, select **Appearance → Skin → Midnight Navy** and **Appearance → Accent → Skin default**. This keeps your layout and metrics.
+Upgrading preserves saved choices. To match the new profile manually, choose **Follow Windows**, **Neutral** and **Comfortable**. Show CPU, GPU, RAM and Temperature. Power is available on the dashboard even with its taskbar checkbox cleared. Choose **Midnight Navy** and **Skin default** for the owl colors.
 
 Highlight an option to preview the bar. Choose it to save, or press **Esc** to cancel. Click a bar to open details in the same skin. **Ctrl+Alt+Shift+L** opens the native menu on the display under the pointer when the shortcut is available. Use the arrow keys and **Enter** to make a selection.
 
 If a monitor has no Windows taskbar, enable **Show my taskbar on all displays** under **Settings → Personalization → Taskbar → Taskbar behaviors**.
 
-![Display controls with the Midnight Navy preview and right-edge placement](settings-displays.png)
+![Display controls with the Balanced preview and right-edge placement](settings-displays.png)
 
 For example, choose **All taskbars**, set the first screen to Light and the second to Dark, then change the metrics and spacing independently. These two bars share one sampler.
 
 | First screen · Light | Second screen · Dark |
 | --- | --- |
-| <img src="light.png" width="160" alt="Compact CPU and RAM bar"> | <img src="dark.png" width="171" alt="Compact GPU and VRAM bar"> |
+| <img src="light.png" width="209" alt="Balanced layout in light mode"> | <img src="dark.png" width="185" alt="Compact layout in dark mode"> |
 
 If a selected screen disappears, LoadOwl keeps the saved choice. Connecting through another port or driver can change the Windows display identity. Reselect the screen if it appears as a new display.
+
+## Widget layouts
+
+Choose **Settings → Taskbar → Widget layout** or right-click a widget and choose **Appearance → Widget layout**. Each display remembers its layout. The preview updates immediately. The widget has a flat background with no window border or shadow.
+
+![Balanced, System size, Compact and Inline rendered in light and dark](widget-layouts.png)
+
+| Layout | Label / value at 100% | Usage bars |
+| --- | --- | --- |
+| A · Balanced (default) | 12 / 14 px | 3 px below |
+| B · System size | 12 / 12 px | 4 px below |
+| C · Compact | 11 / 14 px | 4 px below, tighter spacing |
+| D · Inline | 12 / 13 px | 4 px beside each percentage |
+
+Compact temporarily uses tighter spacing. Switching layouts restores your spacing choice. The ENG and IN labels in the comparison illustrate Windows text size. They belong to Windows.
+
+The dashboard shows total GPU usage, VRAM, shared memory and the activity chart. Open **More sensors** for engine readings such as 3D, Copy and Compute.
 
 ## Set warning levels
 
 ![Default metrics and percentage thresholds on the primary display](settings-metrics.png)
 
-Most changes take effect immediately. Expand **Taskbar → Advanced thresholds**. For each reading, enter both limits with the warning below the critical level. Choose **Save thresholds** or press **Enter** before changing tabs or displays. Clear both boxes to turn off highlighting for a reading. **Restore thresholds** resets all six pairs for that display and keeps your metric selection. Power and temperature highlighting starts off. The dashboard also uses the display’s CPU and temperature thresholds. Changing these limits affects highlighting only.
+Most changes take effect immediately. Expand **Taskbar → Advanced thresholds**. For each reading, enter both limits with the warning below the critical level. Choose **Save thresholds** or press **Enter** before changing tabs or displays. Clear both boxes to remove a custom threshold pair. **Restore thresholds** resets all six pairs for that display and keeps your metric selection. Power highlighting starts off. For CPU and GPU temperatures, blank fields use the dashboard’s automatic colors. The widget and dashboard share your custom temperature thresholds. Changing these limits affects highlighting only.
 
 ## Show network speeds
 
 Open **Settings → General**, enable **Network speeds** to reveal the adapter picker, then choose **Automatic** or a specific **Network adapter**. All displays share one reading. Under **Taskbar** or the **Show on taskbar** shortcut, choose download and upload separately for each display.
 
 - **Automatic** follows one routed adapter. A VPN and its underlying Wi-Fi or Ethernet connection can carry the same bytes, so LoadOwl never adds them together. Pin an adapter to track a particular connection, including a split-tunnel VPN or a local network without a default route.
-- Rates measure all traffic on that adapter in decimal bytes per second. **0 B/s** means idle. A dash means the adapter is unavailable or the sampler needs a fresh pair of readings. A disconnected manual choice stays selected.
+- The rightmost column stacks download (↓) above upload (↑). **2.4M** means 2.4 MB/s and **386K** means 386 KB/s. Rates measure all traffic on that adapter in decimal bytes per second. **0 B/s** means idle. A dash means the adapter is unavailable or the sampler needs a fresh pair of readings. A disconnected manual choice stays selected.
 - Click the bar to see the adapter and both rates even when taskbar space is limited. Turn off **Network speeds** to stop sampling. Hiding individual arrows only changes the display.
 
-<img src="speeds.png" width="578" alt="Taskbar with separate fixed-width download and upload rates">
+<img src="speeds.png" width="426" alt="Taskbar with stacked download and upload rates">
 
 [Adapter picker](settings-network.png) · [Per-display download and upload controls](settings-network-metrics.png)
 
 ## Read the sensor panel
 
 In **Sensors**, each selector lists the original channels from the enabled providers. **Automatic** chooses a reading for you. The checkboxes control the Windows battery, energy meters, WDDM GPU temperature and ACPI thermal zones independently. Turning off a provider stops its reader. Hiding a metric under **Taskbar** only changes that taskbar.
+
+With **Temperature** selected in Taskbar, the upper row shows available CPU and GPU temperatures next to their labels. **70°** means 70°C. Fahrenheit uses **°F**. The percentage and bar below each label show utilization. A verified CPU-linked thermal zone can differ from the on-die temperature. Unknown zones never supply the CPU label. If you pin a different zone, or hide the corresponding utilization column, a separate temperature column preserves that reading.
 
 The dashboard shows battery status, the selected power reading and separate CPU and GPU temperatures when enabled. Choosing a taskbar source leaves the dashboard temperature table in place. A selected ACPI zone appears separately unless it already supplies the CPU row.
 
@@ -101,7 +120,7 @@ CPU load uses the display’s warning and critical colors, starting at 60% and 8
 | BAT | Battery discharge in watts. Automatic power prefers this while discharging. |
 | APU, SKT, PKG | APU, socket or CPU package power. Automatic power falls back to an available energy meter. |
 | CPU, GPU, CORE, SYS | CPU, graphics, individual core or system power in watts. |
-| GPU°, ZONE | GPU temperature or a thermal zone. Automatic temperature prefers the GPU, then the hottest available zone. A zone may cover several devices. |
+| CPU°, GPU°, ZONE | Verified CPU temperature, graphics temperature or a thermal zone. Automatic temperature prefers the GPU, then the hottest available zone. A zone may cover several devices. |
 | PWR, TEMP | Generic labels when the source has no short name or no reading is available. |
 
 Choose **More sensors** or press **Enter** in the popup to see GPU Copy and Compute activity, original sensor names, sources and values. A dot marks the source in use when selection is automatic. Click a row or use the arrow keys and **Enter** to pin it across all displays. **Page Up** and **Page Down** move between pages. Choose **Automatic** for that category to reset it. **Esc** returns to the summary, then closes the popup. A missing pinned source stays selected and displays a dash.
@@ -126,6 +145,18 @@ Suppose the taskbar shows **43% CPU** while you export a document. The one-minut
 3. Search for **PaperMill** and watch the CPU column as the export finishes. A drop helps connect the workload to the spike. Clear the search to compare apps again.
 
 **Partial** means some counters were inaccessible. Reads and writes include non-disk I/O. The physical disk figures at the bottom cover the entire system. A high rank is a lead for investigation. It cannot establish which app consumed the most battery. [How the counters work](PHASE-2.md#what-the-readings-mean)
+
+## Updates and feedback
+
+Open **Settings → About** to see the installed version. Choose **Check for updates** to compare it with recent public releases. Stable builds skip prereleases. Preview builds also check for newer previews. If an update is available, choose **View** to open [GitHub Releases](https://github.com/loadowl/LoadOwl/releases) and review the notes before downloading. Nothing installs automatically.
+
+![LoadOwl About with version, manual update check, feedback and GitHub links](settings-about.png)
+
+If the check cannot access the public feed, open **GitHub Releases** in your browser. Private previews require a GitHub account with repository access. An unavailable feed does not tell you whether your copy is current.
+
+- **Browse issues** lets you look for existing reports.
+- **Share feedback** and **Report an issue** open different drafts on GitHub. Review the text and remove sensitive details before submitting.
+- **Star on GitHub** opens the repository. Select **Star** there if you want to support the project.
 
 ## Upgrade, roll back or remove
 

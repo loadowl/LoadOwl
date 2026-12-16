@@ -15,7 +15,7 @@ LoadOwl should use Beszel’s approach to sampling, validation and sensor select
 
 ## Findings from the Windows code
 
-Reviewed [Beszel 530ce5c](https://github.com/henrygd/beszel/tree/530ce5c0c5817527c887d6a8d20f2a1d290c6f82/agent) against [LoadOwl fb5d18f](https://github.com/loadowl/loadowl/tree/fb5d18f/src). This was a source review with local Windows counter checks. No Beszel agent or third-party driver was installed.
+Reviewed [Beszel 530ce5c](https://github.com/henrygd/beszel/tree/530ce5c0c5817527c887d6a8d20f2a1d290c6f82/agent) against [LoadOwl fb5d18f](https://github.com/loadowl/LoadOwl/tree/fb5d18f/src). This was a source review with local Windows counter checks. No Beszel agent or third-party driver was installed.
 
 | Area | Beszel implementation | LoadOwl decision proposed for review |
 | --- | --- | --- |
@@ -84,7 +84,7 @@ More sensors                             ›
 
 The [Pixel Owl artwork](../assets/brand/README.md) includes the editable grid, outlined wordmark, transparent and monochrome graphics, palette and multi-size Windows icon. The executable embeds the icon. The widget, detail panel and Settings window each load a small and large icon at their current DPI.
 
-New and reset displays use Midnight Navy with Owl Amber labels and Warm Ivory text. Slate separates sections. Previously saved skins and accents keep their original IDs. Windows high contrast overrides every skin. See the [widget and popup](../README.md#what-works-today) and [verification steps](DEVELOPMENT.md#phase-c-checks).
+Phase C introduced Midnight Navy with Owl Amber labels and Warm Ivory text. New and reset displays now follow Windows with a Neutral accent. Slate separates sections. Previously saved skins and accents keep their original IDs. Windows high contrast overrides every skin. See the [widget and popup](../README.md#what-works-today) and [verification steps](DEVELOPMENT.md#phase-c-checks).
 
 ### D · Settings and display controls
 

@@ -1,4 +1,5 @@
 //! Native controls and a virtual report list. Sampling lives only for the Apps tab.
+mod about;
 mod preferences;
 mod table;
 use crate::i18n;
@@ -33,13 +34,15 @@ const INFO: usize = 401;
 const SEARCH: usize = 402;
 const LIST: usize = 403;
 const STATUS: usize = 404;
-const PAGES: [u32; 4] = [0, DISPLAYS, SOURCES, APPS];
-fn tabs() -> [&'static str; 4] {
+const ABOUT: u32 = 103;
+const PAGES: [u32; 5] = [0, DISPLAYS, SOURCES, APPS, ABOUT];
+fn tabs() -> [&'static str; 5] {
     [
         tr!("&General", "&Chung"),
         tr!("&Taskbar", "&Thanh tác vụ"),
         tr!("&Sensors", "Cảm &biến"),
         tr!("&Apps", "Ứ&ng dụng"),
+        tr!("A&bout", "Th&ông tin"),
     ]
 }
 const OPTIONS: [u32; 8] = [
@@ -111,8 +114,8 @@ fn options() -> [(&'static str, &'static str); 8] {
         (
             tr!("Temperature", "Nhiệt độ"),
             tr!(
-                "GPU temperature and Windows thermal zones when available",
-                "Nhiệt độ GPU và vùng nhiệt Windows khi được hỗ trợ"
+                "Show CPU and GPU temperatures where supported",
+                "Hiện nhiệt độ CPU và GPU khi được hỗ trợ"
             ),
         ),
         (
@@ -132,8 +135,8 @@ fn options() -> [(&'static str, &'static str); 8] {
         (
             tr!("App ranking", "Xếp hạng ứng dụng"),
             tr!(
-                "Group processes by executable name and rank by resource use",
-                "Nhóm theo tên tệp và xếp hạng theo tài nguyên"
+                "Compare resource use while the Apps tab is open",
+                "So sánh tài nguyên khi mở thẻ Ứng dụng"
             ),
         ),
         (
@@ -153,8 +156,8 @@ fn options() -> [(&'static str, &'static str); 8] {
         (
             tr!("Disk space (C:)", "Dung lượng ổ C:"),
             tr!(
-                "Show used and available space on C: in the dashboard",
-                "Hiển thị dung lượng đã dùng và còn trống của ổ C: trên bảng điều khiển"
+                "Show used and free space on the dashboard",
+                "Hiện dung lượng đã dùng và trống trên bảng điều khiển"
             ),
         ),
     ]
@@ -238,6 +241,7 @@ unsafe fn init() -> Result<()> {
         "",
         WS_VISIBLE | WINDOW_STYLE(0x80 /* SS_NOPREFIX */),
     )?;
+    about::create()?;
     fonts();
     localize();
     navigate(0);
@@ -276,10 +280,11 @@ unsafe fn fonts() {
         .chain(NOTE..NOTE + OPTIONS.len())
         .chain(TITLE..=STATUS)
         .chain(preferences::controls())
+        .chain(about::CONTROLS)
     {
         let index = if id == TITLE {
             1
-        } else if id < NOTE {
+        } else if id < NOTE || id == preferences::START || about::heading(id) {
             2
         } else {
             0
@@ -288,6 +293,10 @@ unsafe fn fonts() {
     }
     FONTS.replace(fonts);
 }
+fn description_x() -> i32 {
+    scale(246)
+}
+
 unsafe fn layout() {
     let mut r = RECT::default();
     if GetClientRect(WINDOW.get(), &mut r).is_err() {
@@ -299,41 +308,38 @@ unsafe fn layout() {
     };
     let visible_tabs = PAGES.len() - usize::from(!enabled(APPS));
     let step = (width + scale(8)) / visible_tabs as i32;
-    for i in 0..PAGES.len() {
+    for (slot, i) in (0..PAGES.len())
+        .filter(|&i| PAGES[i] != APPS || enabled(APPS))
+        .enumerate()
+    {
         place(
             NAV + i,
-            scale(24) + i as i32 * step,
+            scale(24) + slot as i32 * step,
             scale(18),
             step - scale(8),
             scale(36),
         );
     }
     place(TITLE, scale(24), scale(72), width, scale(36));
-    place(INFO, scale(24), scale(111), width, scale(40));
-    let offset = if enabled(NETWORK) { 38 } else { 0 };
-    for (i, y) in [
-        (0, 142),
-        (1, 175),
-        (7, 208),
-        (4, 241),
-        (5, 274),
-        (3, 411 + offset),
-        (6, 444 + offset),
-    ] {
-        let y = scale(y);
+    place(INFO, scale(24), scale(if page()==0 {105} else {111}), width, scale(if page()==0 {24} else {36}));
+    let step = if r.bottom < scale(574) { 30 } else { 33 };
+    for (i, row) in [(0, 0), (1, 1), (7, 2), (4, 3), (5, 4), (3, 8), (6, 9)] {
+        let y = scale(preferences::general_y(row, step));
         place(CHECK + i, scale(24), y, scale(207), scale(29));
         place(
             NOTE + i,
-            scale(246),
+            description_x(),
             y + scale(5),
-            width - scale(222),
+            width + scale(24) - description_x(),
             scale(29),
         );
     }
-    preferences::layout(width);
+    preferences::layout(width, step);
+    about::layout(width);
     place(SEARCH, scale(24), scale(155), width, scale(28));
     place(LIST, scale(24), scale(195), width, r.bottom - scale(257));
-    place(STATUS, scale(24), r.bottom - scale(48), width, scale(46));
+    let footer = scale(if page() == 0 && step == 30 { 35 } else { 48 });
+    place(STATUS, scale(24), r.bottom - footer, width, footer);
 }
 
 unsafe fn setup() {
@@ -388,8 +394,8 @@ unsafe fn navigate(next: u32) {
     let help=match next{
         APPS=>tr!("Select a column to sort apps by resource use. Count shows how many instances share the same name.","Chọn một cột để xếp hạng. Số lượng cho biết số phiên bản có cùng tên."),
         DISPLAYS=>tr!("Choose a display, its appearance and the readings to show.","Chọn màn hình, giao diện và chỉ số hiển thị."),
-        SOURCES=>tr!("Select the readings used on every taskbar. A pinned source stays selected if it becomes unavailable.","Chọn chỉ số dùng trên mọi thanh tác vụ. Nguồn đã ghim vẫn được chọn khi mất dữ liệu."),
-        _=>tr!("These preferences apply to all displays. Choose per-display readings under Taskbar.","Các tùy chọn áp dụng cho mọi màn hình. Tùy chỉnh từng màn hình trong Thanh tác vụ."),
+        SOURCES=>tr!("Choose shared sensor sources. Pinned readings stay selected even when unavailable.","Chọn chỉ số dùng trên mọi thanh tác vụ. Nguồn đã ghim vẫn được chọn khi mất dữ liệu."),
+        _=>tr!("These settings apply to all displays. Choose what each one shows under Taskbar.","Các tùy chọn áp dụng cho mọi màn hình. Tùy chỉnh từng màn hình trong Thanh tác vụ."),
     };
     let active = next == APPS;
     send(LIST, LVM_SETITEMCOUNT, 0, 0);
@@ -412,13 +418,20 @@ unsafe fn navigate(next: u32) {
     show(LIST, active);
     label(STATUS, "");
     preferences::sync(true);
+    about::show_page(next == ABOUT);
     label(SEARCH, "");
     headers();
     layout();
     if active {
         render();
     } else if next == 0 {
-        label(STATUS,tr!("App ranking runs only while the Apps tab is open. Only your preferences are saved.","Chỉ xếp hạng khi mở thẻ Ứng dụng. Chỉ lưu tùy chọn của bạn."));
+        label(
+            STATUS,
+            tr!(
+                "Changes are saved automatically on this PC.",
+                "Thay đổi được lưu tự động trên máy này."
+            ),
+        );
     }
 }
 
@@ -478,6 +491,10 @@ pub fn refresh() {
     if WINDOW.get().is_invalid() {
         return;
     }
+    if page() == ABOUT {
+        unsafe { about::poll() };
+        return;
+    }
     if page() != APPS {
         unsafe {
             preferences::refresh();
@@ -514,6 +531,8 @@ unsafe fn command(h: HWND, id: usize, code: u32) {
     }
     if (NAV..NAV + PAGES.len()).contains(&id) && code == BN_CLICKED {
         navigate(PAGES[id - NAV]);
+    } else if page() == ABOUT && code == BN_CLICKED && about::CONTROLS.contains(&id) {
+        about::click(id);
     } else if (CHECK..CHECK + OPTIONS.len()).contains(&id) && code == BN_CLICKED {
         let ok = toggle(OPTIONS[id - CHECK]);
         apply_features();
@@ -598,6 +617,10 @@ unsafe fn notify(l: LPARAM) {
 unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     crate::icon::handle(h, msg, w);
     match msg {
+        WM_DRAWITEM if w.0 == about::HERO && l.0 != 0 => {
+            about::draw(&*(l.0 as *const DRAWITEMSTRUCT));
+            return LRESULT(1);
+        }
         WM_DRAWITEM if w.0 == preferences::PREVIEW && l.0 != 0 => {
             preferences::draw(&*(l.0 as *const DRAWITEMSTRUCT));
             return LRESULT(1);
@@ -722,6 +745,11 @@ pub unsafe fn exercise(menu_change: impl Fn()) {
         send(id, BM_CLICK, 0, 0);
     };
     assert_eq!(page(), 0);
+    click(NAV + 4);
+    assert_eq!(page(), ABOUT);
+    about::exercise();
+    click(NAV);
+    assert!(IsWindowVisible(control(TITLE)).as_bool());
     assert!(!IsWindowVisible(control(CHECK + 3)).as_bool());
     click(preferences::ADVANCED);
     assert!(IsWindowVisible(control(CHECK + 3)).as_bool());
@@ -774,7 +802,7 @@ pub unsafe fn exercise(menu_change: impl Fn()) {
     };
     send(LIST, LVM_SETITEMSTATE, 0, &item as *const _ as isize);
     assert!(selected().is_some());
-    assert!(control(NAV + 4).is_invalid());
+    assert!(control(NAV + 5).is_invalid());
     label(SEARCH, "no_such_image_loadowl_test");
     assert_eq!(send(LIST, LVM_GETITEMCOUNT, 0, 0), 0);
     label(SEARCH, "");

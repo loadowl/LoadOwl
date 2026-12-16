@@ -15,7 +15,7 @@ The [Phase 1 features](PRD.md#phase-1--multiple-displays-and-windows-skins) are 
 | Simulated docking and primary switch | Fixtures remove the only selected taskbar, check temporary fallback, reconnect it and swap primary flags, display numbers and shell handles. The chosen profile stays with the monitor identity. A simulated resume notification invalidates the inventory. |
 | Layout | Tests cover negative coordinates, 100%, 150% and 200% scale, auto-hide, Widgets allowance, left-aligned Start, margins, and a shift that would overlap taskbar buttons. |
 | Accessibility | The private desktop routes the hotkey message to a native menu, invokes View details by mnemonic and closes with Escape. Palette tests check light and dark backgrounds, Windows contrast overrides, accent contrast and both warning boundaries. |
-| Explorer recovery | [Windows CI](https://github.com/loadowl/loadowl/actions/runs/49775090610) restarted Explorer on a disposable hosted VM. The original portable process recovered with one primary overlay. The isolated test exercises losing every bar and restoring two. |
+| Explorer recovery | [Windows CI](https://github.com/loadowl/LoadOwl/actions/runs/49775090610) restarted Explorer on a disposable hosted VM. The original portable process recovered with one primary overlay. The isolated test exercises losing every bar and restoring two. |
 
 ## Performance and privacy
 

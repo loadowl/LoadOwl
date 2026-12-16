@@ -255,6 +255,7 @@ impl Hub {
         let value = selected.as_ref().and_then(|r| r.value);
         let tag = match selected.as_ref() {
             Some(r) if r.source == "WDDM" => "GPU°",
+            Some(r) if r.source == "ACPI" && self.cpu_zone_selected(&r.label) => "CPU°",
             Some(r) if r.source == "ACPI" => "ZONE",
             Some(r) if r.pin.id == "battery" => "BAT",
             Some(r) if rapl_package(&r.label).is_some() => "PKG",

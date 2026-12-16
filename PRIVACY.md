@@ -9,7 +9,7 @@
 
 ## Current development build
 
-LoadOwl reads performance counters and hardware information locally. It holds up to 60 samples per graph in memory. Exiting the app discards those samples. It does not write a metrics database, contact an update server, or send analytics or crash reports.
+LoadOwl reads performance counters and hardware information locally. It holds up to 60 samples per graph in memory. Exiting the app discards those samples. It does not write a metrics database or send analytics or crash reports. Monitoring and opening Settings work offline.
 
 Disk space is off by default. When enabled and the dashboard is open, the C: widget asks Windows for capacity and available space on the fixed C: volume only. It does not scan folders, enumerate other drives or save disk space history.
 
@@ -23,13 +23,17 @@ Network speeds are off by default. When enabled, one local worker reads Windows 
 
 App ranking is off by default. While the Apps tab is open, a local worker reads executable names and resource counters. It uses process IDs and start times internally to calculate rates and avoid combining unrelated samples when Windows reuses an ID. Only totals grouped by executable name reach the table. Leaving Apps discards those totals and stops the worker. LoadOwl saves no search terms, command lines or activity history.
 
-The portable app saves feature switches (`Features`), disabled sensor readers (`DisabledProviders`), any pinned sensor identifiers (`PowerSource` and `TemperatureSource`), display preferences and language under `HKEY_CURRENT_USER\Software\LoadOwl`. Enabling **Start with Windows** adds a value named `LoadOwl` under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`. That value contains the executable path. Turn the option off before moving or removing the executable.
+The portable app saves feature switches (`Features`), disabled sensor readers (`DisabledProviders`), any pinned sensor identifiers (`PowerSource` and `TemperatureSource`), display preferences and language under `HKEY_CURRENT_USER\Software\LoadOwl`. **Start with Windows** is on by default. The first launch with this default sets `StartupInitialized` and, if missing, adds a value named `LoadOwl` under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`. That value contains the quoted executable path. Uncheck **Settings → General → Start with Windows** to remove the entry. LoadOwl remembers that registration was attempted and leaves the entry alone on later launches. Turn the option off before moving or removing the executable.
 
-Per-display settings live under `Software\LoadOwl\Displays` in the same user profile. The subkey name is a local hash of the Windows monitor interface or, when unavailable, its display name. The app saves visibility, metric choices, network direction visibility, warning and critical limits, placement and appearance. It checks window geometry and visibility to avoid drawing over fullscreen apps. It does not save window titles, app identities or raw monitor paths.
+Per-display settings live under `Software\LoadOwl\Displays` in the same user profile. The subkey name is a local hash of the Windows monitor interface or, when unavailable, its display name. The app saves visibility, metric choices, widget layout, network direction visibility, warning and critical limits, placement and appearance. It checks window geometry and visibility to avoid drawing over fullscreen apps. It does not save window titles, app identities or raw monitor paths.
 
-To remove LoadOwl, turn off startup, select **Exit** and delete the executable. To reset preferences, remove only the `LoadOwl` preferences key above while the app is closed. The original Taskbar Monitor uses separate settings.
+To remove LoadOwl, turn off startup, select **Exit** and delete the executable. To reset preferences, remove only the `LoadOwl` preferences key above while the app is closed. Resetting preferences also resets the startup default. The original Taskbar Monitor uses separate settings.
 
-Downloading source and dependencies uses the network. The monitoring application has no built-in updater or network service.
+## Optional GitHub actions
+
+**Settings → About → Check for updates** makes a single HTTPS request for public LoadOwl releases at `api.github.com`. GitHub receives the request IP address and a generic LoadOwl user agent. LoadOwl compares versions on your PC. It sends no installed version, account token, settings, hardware details or readings. The result stays in memory until you exit. There are no background checks, automatic downloads or automatic installations.
+
+The other About buttons open GitHub in your default browser, where your usual browser sign-in and privacy settings apply. Feedback and bug reports begin as editable drafts with generic prompts. You decide what to share and when to submit. Opening the repository does not star it for you.
 
 ## Planned features
 
@@ -37,4 +41,4 @@ Persistent history and local agent access will be separate, opt-in features. The
 
 An MCP client can forward its inputs to a remote model. For entirely on-device use, connect only a local client and model with external sharing disabled. LoadOwl cannot control what another application does with data it receives.
 
-For questions, use [LoadOwl issues](https://github.com/loadowl/loadowl/issues). Public issue reports are visible to others. Remove identifying details before sharing.
+For questions, use [LoadOwl issues](https://github.com/loadowl/LoadOwl/issues). Public issue reports are visible to others. Remove identifying details before sharing.

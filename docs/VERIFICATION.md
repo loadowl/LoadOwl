@@ -8,6 +8,32 @@
 
 # Preview verification
 
+## Four widget layouts
+
+**17 December 2026 · Windows 11 x64 · Local development build**
+
+- With fixed sample readings, the application renderer reproduced the [four light and dark previews](widget-layouts.png) at 96 DPI. Both comparison images had the same SHA-256 digest. The reference includes a simulated Windows language indicator.
+- Switched through every layout in the running portable app. With CPU, GPU, RAM and temperature visible, A, B and D measured 209 × 40 pixels. C measured 185 × 40. Screen captures confirmed flat edges without a window frame or drop shadow. The GPU dashboard retained VRAM and shared memory with the 3D meter removed.
+- The isolated desktop verified the new defaults, layout controls, per-display persistence, malformed layout fallback and reset. The actual display kept its existing accent and spacing. All 37 standard tests passed in debug and release. Clippy passed with warnings denied. Connected placement and layout checks passed on one physical taskbar. The unsigned portable build measured 650,240 bytes and matched its checksum.
+
+## Compact taskbar and General settings
+
+**17 December 2026 · Windows 11 x64 · Local development build**
+
+- The live widget at 96 DPI went from 471 × 36 to 278 × 40 pixels with the same five metric selections. Both device temperatures matched the dashboard in the observed sample. The compact dark example with power hidden and network speeds visible measures 253 × 40 pixels. Network speeds remain optional.
+- The live Settings window showed Start with Windows checked under Network speeds. The per-user startup entry matched the quoted path of the running portable build. On a private desktop, the startup test covered removal, repeat initialization and re-enabling. No sign-out or restart was performed.
+- Reviewed the General, Taskbar, Sensors, Apps and About pages, including keyboard focus, preview sizing, sensor sources and the expanded General layout at 760 × 560 in English and Vietnamese. Checked the dashboard, source picker and menu labels against the widget. The live preview and the widget use the same renderer.
+- Clippy passed with warnings denied. All 37 standard tests passed in debug and release, including text sizing at eight scale factors from 100% to 300%. The two additional connected taskbar and layout tests passed. The 648,704-byte portable build matched its checksum. The revised fresh-account check requires a disposable Windows CI runner.
+
+## About and GitHub links
+
+**17 December 2026 · Windows 11 x64 · Local development build**
+
+- All 43 local tests passed. Debug and release each passed 34 standard tests. Seven additional live checks passed in release, plus connected taskbar placement and Windows counter comparison in debug. Clippy passed with warnings denied.
+- Checked the [About tab](settings-about.png) with Apps hidden and visible. Simulated releases exercised newer versions, prereleases, empty and malformed responses, and a failed worker. Verified the available-update layout at minimum window size in English and Vietnamese.
+- The manual check in the running portable app received the private repository response and offered the GitHub Releases page. Checked the five browser destinations and draft prompts in source. No issues, stars or releases were created. A live newer public release remains untested.
+- The 60-second default run measured 0.0179% machine CPU and 7.28 MiB peak private memory. Thirty popup opens through synchronous paint measured 7.59 ms median and 11.39 ms p95. The unsigned portable executable matched the staged checksum at 644,096 bytes.
+
 ## Dashboard temperatures
 
 **17 December 2026 · Windows 11 x64 · Development build**
@@ -27,8 +53,8 @@
 - A hidden startup test reproduced a first-click Settings window that remained invisible. After the fix, the first click opened Settings on a fresh launch. The C: checkbox persisted across restart. A second launch exited with code zero and the original overlay remained responsive.
 - Local tests cover zero and inconsistent capacities, full, empty and multi-terabyte volumes, failed reads, refresh timing and clearing the cached sample. The private Windows desktop exercises the widget with and without hardware sensors and verifies that the expanded sensor view skips the disk query.
 - The Windows counter comparison matched 59 pairs within 500 ms. The mean differences in percentage points were +0.011 for processor utility, +0.020 for busy time and −0.008 for RAM. This compares independent counter samples. The visible Task Manager check remains open.
-- The [C: preview build](https://github.com/loadowl/loadowl/actions/runs/49881554959) passed hosted CI. With the user's saved preferences and a two-minute warmup, the running executable averaged 0.0404% machine CPU over 900 seconds. Peak private memory was 11.75 MiB. None of 180 polls found a TCP or UDP endpoint. Windows recorded 15 write operations totaling 252 bytes across all I/O types. The counters cannot distinguish file writes from other I/O. This measurement predates the temperature table.
-- The [first Windows CI run](https://github.com/loadowl/loadowl/actions/runs/49879824050) covered the dashboard layout. The next build added the opt-in setting and startup fix.
+- The [C: preview build](https://github.com/loadowl/LoadOwl/actions/runs/49881554959) passed hosted CI. With the user's saved preferences and a two-minute warmup, the running executable averaged 0.0404% machine CPU over 900 seconds. Peak private memory was 11.75 MiB. None of 180 polls found a TCP or UDP endpoint. Windows recorded 15 write operations totaling 252 bytes across all I/O types. The counters cannot distinguish file writes from other I/O. This measurement predates the temperature table.
+- The [first Windows CI run](https://github.com/loadowl/LoadOwl/actions/runs/49879824050) covered the dashboard layout. The next build added the opt-in setting and startup fix.
 
 ## Compact dashboard and taskbar settings
 
@@ -52,9 +78,9 @@
 
 **16 December 2026 · Windows 11 x64 · 0.1.0-dev · Awaiting maintainer review**
 
-[Hardware tested](HARDWARE.md) · [Preview notes](PREVIEW.md) · [Release checklist](PLAN.md#release-checklist) · [Windows CI](https://github.com/loadowl/loadowl/actions/workflows/ci.yml)
+[Hardware tested](HARDWARE.md) · [Preview notes](PREVIEW.md) · [Release checklist](PLAN.md#release-checklist) · [Windows CI](https://github.com/loadowl/LoadOwl/actions/workflows/ci.yml)
 
-This historical checkpoint covers the [Phase G build](https://github.com/loadowl/loadowl/commit/2a8c65b61de331d07cd4debd12b9a5d8a386f163). For the simplified dashboard and current feature set, see the [user guide](GUIDE.md). No version tag, GitHub release or public download exists for this preview. The application code is unchanged since [635f34c](https://github.com/loadowl/loadowl/commit/635f34c). The work here updates documentation, verification and packaging.
+This historical checkpoint covers the [Phase G build](https://github.com/loadowl/LoadOwl/commit/2a8c65b61de331d07cd4debd12b9a5d8a386f163). For the simplified dashboard and current feature set, see the [user guide](GUIDE.md). No version tag, GitHub release or public download exists for this preview. The application code is unchanged since [635f34c](https://github.com/loadowl/LoadOwl/commit/635f34c). The work here updates documentation, verification and packaging.
 
 ## What passed
 
@@ -69,7 +95,7 @@ This historical checkpoint covers the [Phase G build](https://github.com/loadowl
 
 ### Disposable Windows runner
 
-The [Windows CI rehearsal](https://github.com/loadowl/loadowl/actions/runs/49862651810) built from a clean checkout. A fresh standard account passed first launch, duplicate exit, restart from a user-owned folder, preservation of simulated legacy preferences and removal. The private desktop exercise covered menu interaction, startup opt-in, exit and endpoint checks. A separate test restarted Explorer and checked overlay recovery on the disposable VM.
+The [Windows CI rehearsal](https://github.com/loadowl/LoadOwl/actions/runs/49862651810) built from a clean checkout. A fresh standard account passed first launch, duplicate exit, restart from a user-owned folder, preservation of simulated legacy preferences and removal. The private desktop exercise covered menu interaction, startup opt-in, exit and endpoint checks. A separate test restarted Explorer and checked overlay recovery on the disposable VM.
 
 Three [kernel traces](../.github/scripts/Test-Privacy.ps1) covered 22 seconds each, including startup. File and network controls fired in each trace. Named pipes are counted separately from other writes.
 

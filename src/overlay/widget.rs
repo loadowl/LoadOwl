@@ -1,0 +1,313 @@
+//! Two-line widget shared by the Explorer overlay and the live settings preview.
+use super::*;
+use displays::WidgetLayout;
+
+fn widget_font(size: i32) -> Font {
+    Font::with_face(size.max(8), 400, "Segoe UI Variable Text")
+}
+use crate::{features, sensors};
+
+pub(super) struct Layout {
+    pub width: i32,
+    pad: i32,
+    gap: i32,
+    widths: [i32; 7], // CPU, GPU, VRAM, RAM, watts, standalone temperature, network
+}
+
+fn separate_temperature(profile: Profile, source: &str) -> bool {
+    if !profile.shown(5) {
+        return false;
+    }
+    match source {
+        "CPU°" => !profile.shown(0),
+        "GPU°" => !profile.shown(1),
+        "ZONE" => true,
+        _ => !profile.shown(0) && !profile.shown(1),
+    }
+}
+
+pub(super) fn layout(scale: f32, profile: Profile) -> Layout {
+    let source = if profile.shown(5) {
+        with_monitor(|m| m.sensors.reading(false).0).unwrap_or("TEMP")
+    } else {
+        ""
+    };
+    slots(scale, profile, source)
+}
+
+fn slots(scale: f32, profile: Profile, source: &str) -> Layout {
+    let p = |n| px(n, scale);
+    let (pad, gap) = if profile.compact_spacing() {
+        (p(6.), p(6.))
+    } else {
+        (p(11.), p(13.))
+    };
+    let mut widths = [0; 7];
+    for (i, w) in widths[..4].iter_mut().enumerate() {
+        if profile.shown(i) {
+            *w = if i < 2 && profile.shown(5) {
+                p(if features::enabled(features::FAHRENHEIT) {
+                    66.
+                } else {
+                    58.
+                })
+            } else {
+                p(45.)
+            };
+        }
+    }
+    if profile.shown(4) {
+        widths[4] = p(56.);
+    }
+    if separate_temperature(profile, source) {
+        widths[5] = p(56.);
+    }
+    if profile.effective() & NETWORK_MASK != 0 {
+        widths[6] = p(62.);
+    }
+    let count = widths.iter().filter(|w| **w > 0).count() as i32;
+    let width = pad * 2 + widths.iter().sum::<i32>() + gap * (count - 1);
+    Layout {
+        width,
+        pad,
+        gap,
+        widths,
+    }
+}
+
+// The dashboard carries the full per-second units. Keep the same decimal
+// rounding and prefixes in the widget, including the upper bound.
+fn short_rate(rate: &str) -> String {
+    match rate.split_once(' ') {
+        Some((number, unit)) => format!("{number}{}", unit.chars().next().unwrap_or_default()),
+        None => rate.into(),
+    }
+}
+
+fn degrees(c: f64) -> String {
+    sensors::temperature(c).trim_end_matches('C').to_owned()
+}
+
+fn center(c: &Canvas, x: i32, y: i32, w: i32, s: &str, color: COLORREF) {
+    c.text(x + (w - c.measure(s).0) / 2, y, s, color);
+}
+
+pub(crate) fn draw_bar(hdc: HDC, rc: RECT, scale: f32, profile: Profile) {
+    if rc.right <= 0 || rc.bottom <= 0 {
+        return;
+    }
+    let mut l = layout(scale, profile);
+    if !profile.compact_spacing() && l.width > rc.right {
+        l = layout(
+            scale,
+            Profile {
+                compact: true,
+                ..profile
+            },
+        );
+    }
+    let colors = Palette::resolve(profile);
+    let size = scale.min(rc.bottom as f32 / 40.);
+    let p = |n| px(n, size);
+    let (label_px, value_px, value_y, thickness) = match profile.layout {
+        WidgetLayout::Balanced => (12., 14., 15., 3.),
+        WidgetLayout::SystemSize => (12., 12., 17., 4.),
+        WidgetLayout::Compact => (11., 14., 15., 4.),
+        WidgetLayout::Inline => (12., 13., 16., 4.),
+    };
+    let small = widget_font(p(label_px));
+    let large = widget_font(p(value_px));
+    let c = Canvas::new(rc.right, rc.bottom);
+    c.fill(0, 0, c.w, c.h, colors.bg);
+    let (vals, temps, rated) = with_monitor(|m| {
+        let g = m.snap.main_gpu();
+        let (temps, rated) = if profile.shown(5) {
+            (
+                m.sensors.device_temperatures(),
+                m.sensors.device_limits(&m.cpu_name),
+            )
+        } else {
+            ([None; 2], [None; 2])
+        };
+        (
+            [
+                m.snap.cpu,
+                g.map(|g| g.util),
+                g.map(|g| g.vram_pct()),
+                Some(m.snap.ram_pct()),
+            ],
+            temps,
+            rated,
+        )
+    })
+    .unwrap_or(([None; 4], [None; 2], [None; 2]));
+    let mut x = (c.w - l.width) / 2 + l.pad;
+    let bar_y = p(34.);
+    let h = p(thickness).max(1);
+    for (i, w) in l.widths.into_iter().enumerate() {
+        if w == 0 {
+            continue;
+        }
+        if i == 6 {
+            c.font(&large);
+            let both = profile.shown(6) && profile.shown(7);
+            let height = c.measure("0").1;
+            for j in [6, 7] {
+                if !profile.shown(j) {
+                    continue;
+                }
+                let rate = with_monitor(|m| short_rate(&m.network.rate(j == 7)))
+                    .unwrap_or_else(|| "–".into());
+                let cy = if !both {
+                    c.h / 2
+                } else if j == 6 {
+                    c.h / 4
+                } else {
+                    c.h * 3 / 4
+                };
+                let y = cy - height / 2;
+                c.text(x, y, LABELS[j], colors.accent);
+                c.text_right(x + w, y, &rate, colors.text);
+            }
+            break;
+        }
+        let (label, text, value) = if i < 4 {
+            let v = vals[i];
+            (
+                LABELS[i],
+                v.map_or_else(|| "–".into(), |v| format!("{v:.0}%")),
+                v.map(f64::from),
+            )
+        } else {
+            with_monitor(|m| m.sensors.reading(i == 4))
+                .unwrap_or_else(|| (LABELS[i], "–".into(), None))
+        };
+        let level = value.map_or(0, |v| match label {
+            "CPU°" => sensors::heat_level(v, rated[0], profile.limits[5]),
+            "GPU°" => sensors::heat_level(v, rated[1], profile.limits[5]),
+            _ if i == 5 => profile.limits[i].level(v * 9.),
+            _ => profile.limits[i].level(v),
+        });
+        let ink = if value.is_some() {
+            colors.load_color(level)
+        } else {
+            colors.dim
+        };
+        c.font(&small);
+        let y = p(2.);
+        if let Some(t) = temps.get(i).copied().flatten() {
+            let digits = degrees(t);
+            let heat = sensors::heat_level(t, rated[i], profile.limits[5]);
+            let color = colors.load_color(heat);
+            let span = c.measure(label).0 + p(4.) + c.measure(&digits).0;
+            let start = x + (w - span) / 2;
+            c.text(start, y, label, colors.text);
+            c.text_right(start + span, y, &digits, color);
+            if heat > 0 {
+                c.fill(
+                    start + span - c.measure(&digits).0,
+                    p(15.),
+                    c.measure(&digits).0,
+                    p(heat as f32).max(1),
+                    color,
+                );
+            }
+        } else {
+            center(&c, x, y, w, label, colors.text);
+        }
+        c.font(&large);
+        let bar_color = if level > 0 { ink } else { colors.accent };
+        if profile.layout == WidgetLayout::Inline && i < 4 {
+            c.text(x, p(18.), &text, ink);
+            if let Some(v) = value {
+                let start = x + c.measure(&text).0 + p(4.);
+                c.bar(
+                    (start, p(25.), x + w - start, h),
+                    v as f32,
+                    bar_color,
+                    colors.track,
+                );
+            }
+        } else {
+            center(&c, x, p(value_y), w, &text, ink);
+            if let Some(v) = value {
+                if i < 4 {
+                    c.bar((x, bar_y, w, h), v as f32, bar_color, colors.track);
+                } else if level > 0 {
+                    c.fill(x, bar_y, w, h, ink);
+                }
+            }
+        }
+        x += w + l.gap;
+    }
+    c.release_font();
+    c.blit(hdc);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn fixed_columns_fit_labels_and_values_at_common_dpis() {
+        for scale in [1., 1.25, 1.5, 1.75, 2., 2.25, 2.5, 3.] {
+            let p = |n| px(n, scale);
+            let small = widget_font(p(12.));
+            let large = widget_font(p(14.));
+            let inline = widget_font(p(13.));
+            let c = Canvas::new(1, 1);
+            c.font(&small);
+            for label in ["CPU", "GPU"] {
+                for (t, w) in [("100°", 58.), ("302°F", 66.)] {
+                    let span = c.measure(label).0 + p(4.) + c.measure(t).0;
+                    assert!(span <= p(w), "{scale} {label} {t}: {span} > {}", p(w));
+                }
+            }
+            c.font(&large);
+            for (value, w) in [
+                ("100%", 45.),
+                ("9999W", 56.),
+                ("<0.1W", 56.),
+                ("399°F", 56.),
+            ] {
+                assert!(c.measure(value).0 <= p(w), "{scale} {value}");
+            }
+            c.font(&inline);
+            assert!(c.measure("100%").0 + p(4.) < p(45.));
+            c.font(&large);
+            for rate in ["0B", "9.9M", "999K", ">999T"] {
+                assert!(
+                    c.measure("↓").0 + c.measure(rate).0 + p(2.) <= p(62.),
+                    "{scale} {rate}"
+                );
+            }
+            c.release_font();
+        }
+    }
+
+    #[test]
+    fn short_rates_keep_direction_independent_units() {
+        for (s, expected) in [
+            ("–", "–"),
+            ("0 B/s", "0B"),
+            ("9.9 KB/s", "9.9K"),
+            ("999 MB/s", "999M"),
+            (">999 TB/s", ">999T"),
+        ] {
+            assert_eq!(short_rate(s), expected);
+        }
+    }
+    #[test]
+    fn inline_temperatures_do_not_hide_other_sources() {
+        crate::features::network_for_layout();
+        let mut profile = Profile::default();
+        assert!(!separate_temperature(profile, "GPU°"));
+        assert!(!separate_temperature(profile, "CPU°"));
+        assert!(separate_temperature(profile, "ZONE"));
+        profile.metrics &= !2;
+        assert!(separate_temperature(profile, "GPU°"));
+        profile.metrics = 32;
+        assert!(separate_temperature(profile, "TEMP"));
+        profile.metrics = 1;
+        assert!(!separate_temperature(profile, "ZONE"));
+    }
+}
