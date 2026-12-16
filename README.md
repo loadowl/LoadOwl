@@ -22,7 +22,18 @@ LoadOwl puts CPU, GPU, video memory and RAM usage on the taskbar. Click the numb
 
 The screenshots show the interface inherited from [Taskbar Monitor](https://github.com/kieusonlam/taskbar-monitor). LoadOwl is an independent project in development. There is no LoadOwl installer or stable release yet.
 
-The [Phase 0 test record](docs/PHASE-0.md) covers Windows startup, privacy checks, measured overhead and how to repeat the tests.
+## Performance baseline
+
+These Phase 0 measurements come from one Windows 11 laptop with three displays attached and one active taskbar overlay.
+
+| Metric | Measured | Target |
+| --- | ---: | ---: |
+| Average CPU | 0.0091% | <1% |
+| Peak private memory | 7.99 MiB | <40 MiB |
+| Popup opening p95 | 8.37 ms | <200 ms |
+| Executable size | 235.5 KiB | — |
+
+CPU and memory were measured over 15 minutes with the popup closed. The popup time is the 95th percentile across 30 opens through the first synchronous paint. See the [Phase 0 test record](docs/PHASE-0.md#first-performance-baseline) for hardware, build versions and reproduction steps.
 
 ## What's coming
 

@@ -31,6 +31,8 @@ The reference laptop ran Windows 11 Home build 26300 on AC with the Standard pow
 
 The 15-minute run on `62893ff` followed two minutes of warmup. It collected 900 samples and counted 2.609375 CPU seconds. Process I/O included 43 writes totaling 716 bytes. Those counters include device and pipe operations and cannot identify a file. The separate kernel trace above checked file activity on another system. The 30 panel opens and timer measurements used the clean release test build at `8e248a3` after the startup fix. The paint measurement excludes physical display latency.
 
+The final [Phase 0 build at `11da877`](https://github.com/loadowl/loadowl/actions/runs/49769825702) repeated the 30 opens with a median of 5.08 ms and p95 of 8.37 ms. Its executable was 241,152 bytes (235.5 KiB). The README pairs this repeat with the original 15-minute CPU and memory results.
+
 ## Counter comparison
 
 The [comparison script](../scripts/Compare-Counters.ps1) paired 60 one-second LoadOwl samples with independent PowerShell `Get-Counter` readings within 500 ms. Mean values below are rounded to two decimal places. The Windows RAM reference used Available Bytes and the OS-visible memory size.
