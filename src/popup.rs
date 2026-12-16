@@ -14,7 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::gdi::{blend, px, rgb, round_corners, Canvas, Font};
 use crate::metrics::{Monitor, Ring, ENGINE_LABELS};
-use crate::{with_monitor, OVERLAY, POPUP};
+use crate::{with_monitor, POPUP};
 
 const CLASS: PCWSTR = w!("LoadOwl.Popup");
 
@@ -33,7 +33,11 @@ const COL_W: f32 = 300.0;
 const GUTTER: f32 = 32.0;
 const PAD: f32 = 16.0;
 
+// This window lives for the whole session, even when hidden or between displays.
+pub(crate) const TIMER_TICK: usize = 1;
+
 thread_local! {
+    static ANCHOR: Cell<HWND> = Cell::new(HWND::default());
     static HIDDEN_AT: Cell<u64> = const { Cell::new(0) };
 }
 
@@ -62,21 +66,37 @@ pub unsafe fn create(hinst: HINSTANCE) -> Result<HWND> {
         None,
     )?;
     round_corners(hwnd, DWMWCP_ROUND);
+    if SetTimer(Some(hwnd), TIMER_TICK, 1000, None) == 0 {
+        let error = windows::core::Error::from_thread();
+        let _ = DestroyWindow(hwnd);
+        return Err(error);
+    }
     Ok(hwnd)
 }
 
-pub fn toggle() {
+pub fn detach(bar: HWND) {
+    if ANCHOR.get() == bar {
+        close();
+        ANCHOR.set(HWND::default());
+    }
+}
+
+pub fn toggle(bar: HWND) {
     let p = POPUP.get();
     unsafe {
-        if IsWindowVisible(p).as_bool() {
-            hide(p);
-            return;
+        if ANCHOR.get() == bar {
+            if IsWindowVisible(p).as_bool() {
+                hide(p);
+                return;
+            }
+            // A click can first deactivate the panel. Debounce only the same bar.
+            if GetTickCount64().saturating_sub(HIDDEN_AT.get()) < 250 {
+                return;
+            }
         }
-        // If this click just closed the popup by stealing focus, don't reopen it
-        if GetTickCount64().saturating_sub(HIDDEN_AT.get()) < 250 {
-            return;
-        }
+        ANCHOR.set(bar);
         place(p);
+        let _ = InvalidateRect(Some(p), None, false);
         let _ = ShowWindow(p, SW_SHOW);
         let _ = SetForegroundWindow(p);
     }
@@ -109,7 +129,7 @@ unsafe fn hide(p: HWND) {
 }
 
 fn scale() -> f32 {
-    unsafe { GetDpiForWindow(OVERLAY.get()).max(96) as f32 / 96.0 }
+    unsafe { GetDpiForWindow(ANCHOR.get()).max(96) as f32 / 96.0 }
 }
 
 fn width(s: f32) -> i32 {
@@ -125,7 +145,7 @@ unsafe fn place(p: HWND) {
         with_monitor(|m| draw(&c, s, m)).unwrap_or(px(200.0, s))
     };
     let mut a = RECT::default();
-    let _ = GetWindowRect(OVERLAY.get(), &mut a);
+    let _ = GetWindowRect(ANCHOR.get(), &mut a);
     let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     let _ = GetMonitorInfoW(MonitorFromRect(&a, MONITOR_DEFAULTTONEAREST), &mut mi);
     let work = mi.rcWork;
@@ -351,6 +371,9 @@ fn uptime(secs: u64) -> String {
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
+        WM_TIMER if wp.0 == TIMER_TICK => crate::tick(),
+        // Alt+F4 closes the panel, but its window must keep the session timer.
+        WM_CLOSE => hide(hwnd),
         WM_PAINT => paint(hwnd),
         WM_ERASEBKGND => return LRESULT(1),
         WM_ACTIVATE if (wp.0 & 0xffff) as u32 == WA_INACTIVE => hide(hwnd),

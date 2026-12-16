@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Monitor, MONITOR, OVERLAY, POPUP};
+use crate::{Monitor, MONITOR, POPUP};
 use std::process::Command;
 use std::time::{Duration, Instant};
 use windows::Win32::System::StationsAndDesktops::*;
@@ -91,6 +91,36 @@ impl Drop for TestProfile {
     }
 }
 
+// Minimal Explorer stand-ins on the private desktop. No user taskbar is touched.
+unsafe fn fake_tray(instance: HINSTANCE, class: PCWSTR) -> HWND {
+    unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+        DefWindowProcW(hwnd, msg, wp, lp)
+    }
+    let wc = WNDCLASSEXW {
+        cbSize: size_of::<WNDCLASSEXW>() as u32,
+        lpfnWndProc: Some(proc),
+        hInstance: instance,
+        lpszClassName: class,
+        ..Default::default()
+    };
+    RegisterClassExW(&wc);
+    CreateWindowExW(
+        WS_EX_TOOLWINDOW,
+        class,
+        PCWSTR::null(),
+        WS_POPUP,
+        0,
+        0,
+        1920,
+        48,
+        None,
+        None,
+        Some(instance),
+        None,
+    )
+    .unwrap()
+}
+
 unsafe fn exercise_session() {
     let mutex = HSTRING::from(format!("Local\\LoadOwl.Test.{}", std::process::id()));
     let first = crate::single_instance(PCWSTR(mutex.as_ptr()))
@@ -125,13 +155,18 @@ unsafe fn exercise_session() {
     let instance = GetModuleHandleW(None).unwrap().into();
     let panel = popup::create(instance).unwrap();
     POPUP.set(panel);
-    let bar = create(instance).unwrap();
-    OVERLAY.set(bar);
+    let primary = fake_tray(instance, w!("Shell_TrayWnd"));
+    let secondary = fake_tray(instance, w!("Shell_SecondaryTrayWnd"));
+    sync().unwrap();
+    let bars = bars::current();
+    assert_eq!(bars.len(), 1);
+    assert_eq!(bars[0].tray, primary);
+    let bar = bars[0].hwnd;
     assert!(!IsWindowVisible(panel).as_bool());
 
     let menu = build_menu().unwrap();
-    assert_eq!(GetMenuItemCount(Some(menu)), 8);
-    assert_eq!(GetMenuItemID(menu, 7), ID_EXIT as u32);
+    assert_eq!(GetMenuItemCount(Some(menu)), 9);
+    assert_eq!(GetMenuItemID(menu, 8), ID_EXIT as u32);
     DestroyMenu(menu).unwrap();
 
     handle_command(bar, ID_AUTOSTART);
@@ -186,19 +221,60 @@ unsafe fn exercise_session() {
     assert_eq!(read_dword(ORIGINAL, SHOWN_VALUE), Some(sentinel));
     assert_eq!(read_dword(RUN, w!("TaskbarMonitor")), Some(sentinel));
 
+    handle_command(bar, ID_ALL);
+    assert_eq!(read_dword(SETTINGS_KEY, ALL_VALUE), Some(1));
+    let pair = bars::current();
+    assert_eq!(pair.len(), 2);
+    assert_eq!(pair[0].hwnd, bar);
+    assert_eq!(pair[1].tray, secondary);
+    let other = pair[1].hwnd;
+    let samples = || crate::with_monitor(|m| m.cpu_hist.len()).unwrap();
+    let before = samples();
+    for hwnd in [bar, other] {
+        SendMessageW(hwnd, WM_TIMER, Some(WPARAM(popup::TIMER_TICK)), None);
+    }
+    assert_eq!(
+        samples(),
+        before,
+        "overlays must never sample independently"
+    );
+    SendMessageW(panel, WM_TIMER, Some(WPARAM(popup::TIMER_TICK)), None);
+    assert_eq!(samples(), before + 1);
+    assert_eq!(bars::current().len(), 2);
+    assert_eq!(bars::current()[1].hwnd, other);
+
+    popup::toggle(bar);
+    popup::toggle(other);
+    assert!(
+        IsWindowVisible(panel).as_bool(),
+        "the popup follows a different bar"
+    );
+    DestroyWindow(secondary).unwrap();
+    sync().unwrap();
+    assert!(!IsWindowVisible(panel).as_bool());
+    assert!(!IsWindow(Some(other)).as_bool());
+    assert_eq!(bars::current().len(), 1);
+    let secondary = fake_tray(instance, w!("Shell_SecondaryTrayWnd"));
+    sync().unwrap();
+    assert_eq!(bars::current().len(), 2);
+    handle_command(bar, ID_PRIMARY);
+    assert_eq!(read_dword(SETTINGS_KEY, ALL_VALUE), Some(0));
+    assert_eq!(bars::current().len(), 1);
+    assert_eq!(bars::current()[0].hwnd, bar);
+
     let benchmark = std::env::var_os("LOADOWL_MEASURE_UI").is_some();
     let mut timings = Vec::new();
     let mut ticks = Vec::new();
     for _ in 0..if benchmark { 30 } else { 1 } {
         let start = Instant::now();
-        popup::toggle();
+        popup::toggle(bar);
         assert!(IsWindowVisible(panel).as_bool());
         assert!(UpdateWindow(panel).as_bool());
         timings.push(start.elapsed().as_micros());
         popup::close();
         assert!(!IsWindowVisible(panel).as_bool());
         if benchmark {
-            // Respect the normal click debounce and pump the real overlay timer.
+            // Respect the normal click debounce and pump the shared timer.
             pump_for(Duration::from_millis(300), &mut ticks);
         }
     }
@@ -209,9 +285,9 @@ unsafe fn exercise_session() {
             (timings[14] + timings[15]) as f64 / 2000.0,
             timings[28] as f64 / 1000.0
         );
-        assert!(ticks.len() >= 2, "no recurring overlay timer");
+        assert!(ticks.len() >= 2, "no recurring shared timer");
         println!(
-            "Overlay tick intervals (ms): {:?}",
+            "Shared tick intervals (ms): {:?}",
             ticks
                 .windows(2)
                 .map(|pair| (pair[1] - pair[0]).as_millis())
@@ -219,8 +295,28 @@ unsafe fn exercise_session() {
         );
     }
 
-    handle_command(bar, ID_EXIT);
-    assert!(!IsWindow(Some(bar)).as_bool());
+    // Simulate a shell restart. Sampling continues with zero bars and
+    // the shared popup survives a close request.
+    SendMessageW(panel, WM_CLOSE, None, None);
+    assert!(IsWindow(Some(panel)).as_bool());
+    DestroyWindow(primary).unwrap();
+    DestroyWindow(secondary).unwrap();
+    let before = samples();
+    SendMessageW(panel, WM_TIMER, Some(WPARAM(popup::TIMER_TICK)), None);
+    assert!(bars::current().is_empty());
+    assert_eq!(samples(), before + 1);
+    let primary = fake_tray(instance, w!("Shell_TrayWnd"));
+    let secondary = fake_tray(instance, w!("Shell_SecondaryTrayWnd"));
+    sync().unwrap();
+    let restored = bars::current();
+    assert_eq!(restored.len(), 1);
+    handle_command(restored[0].hwnd, ID_ALL);
+    assert_eq!(bars::current().len(), 2);
+    handle_command(restored[0].hwnd, ID_EXIT);
+    assert!(bars::current().is_empty());
+    DestroyWindow(primary).unwrap();
+    DestroyWindow(secondary).unwrap();
+    assert!(!IsWindow(Some(restored[0].hwnd)).as_bool());
     let mut msg = MSG::default();
     // PostQuitMessage generates WM_QUIT after the pending queue drains.
     let deadline = Instant::now() + Duration::from_secs(2);
@@ -248,12 +344,108 @@ unsafe fn pump_for(duration: Duration, ticks: &mut Vec<Instant>) {
     let mut msg = MSG::default();
     while start.elapsed() < duration {
         if PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
-            if msg.hwnd == OVERLAY.get() && msg.message == WM_TIMER && msg.wParam.0 == TIMER_TICK {
+            if msg.hwnd == POPUP.get()
+                && msg.message == WM_TIMER
+                && msg.wParam.0 == popup::TIMER_TICK
+            {
                 ticks.push(Instant::now());
             }
             DispatchMessageW(&msg);
         } else {
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+}
+
+#[test]
+fn placement_respects_negative_coordinates_dpi_and_hidden_taskbars() {
+    let screen = RECT {
+        left: -1920,
+        top: -120,
+        right: 0,
+        bottom: 960,
+    };
+    for scale in [1.0, 1.5, 2.0] {
+        let tray = RECT {
+            top: screen.bottom - px(48.0, scale),
+            ..screen
+        };
+        let width = px(285.0, scale);
+        let right = -px(120.0, scale);
+        let rect = placement(tray, screen, scale, width, false, false, right).unwrap();
+        assert_eq!(rect.0 + rect.2, right - px(8.0, scale));
+        assert_eq!(rect.1, tray.top + px(6.0, scale));
+        let left = placement(tray, screen, scale, width, true, true, right).unwrap();
+        assert_eq!(left.0, tray.left + px(220.0, scale));
+        assert!(placement(tray, screen, scale, 2000, true, true, right).is_none());
+        let hidden = RECT {
+            top: screen.bottom - 1,
+            bottom: screen.bottom + 50,
+            ..tray
+        };
+        assert!(placement(hidden, screen, scale, width, false, false, right).is_none());
+    }
+}
+
+#[test]
+#[ignore = "briefly displays overlays on the current desktop, run alone"]
+fn connected_taskbars() {
+    use windows::Win32::UI::HiDpi::{
+        SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    };
+    unsafe {
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let _lock = crate::single_instance(w!("Local\\LoadOwl.SingleInstance"))
+            .unwrap()
+            .expect("Exit LoadOwl first");
+        let _profile = TestProfile::new();
+        let mut monitor = Monitor::new();
+        monitor.tick();
+        MONITOR.with(|m| *m.borrow_mut() = Some(monitor));
+        let panel = popup::create(GetModuleHandleW(None).unwrap().into()).unwrap();
+        POPUP.set(panel);
+        ALL.set(true);
+        let trays = bars::taskbars(true);
+        println!(
+            "{} displays, {} Explorer taskbars",
+            GetSystemMetrics(SM_CMONITORS),
+            trays.len()
+        );
+        assert!(!trays.is_empty());
+        sync().unwrap();
+        let mut ticks = vec![];
+        pump_for(Duration::from_millis(3200), &mut ticks);
+        assert!(ticks.len() >= 2);
+        let samples = crate::with_monitor(|m| m.cpu_hist.len()).unwrap();
+        println!(
+            "{} timer ticks, {} samples after initialization",
+            ticks.len(),
+            samples - 1
+        );
+        assert_eq!(samples, ticks.len() + 1);
+        assert_eq!(bars::current().len(), trays.len());
+        for tray in trays {
+            let bar = bars::current()
+                .into_iter()
+                .find(|b| b.tray == tray)
+                .unwrap();
+            let visible = IsWindowVisible(bar.hwnd).as_bool();
+            let mut rect = RECT::default();
+            GetWindowRect(bar.hwnd, &mut rect).unwrap();
+            println!(
+                "{} DPI, visible={visible}, bounds={rect:?}",
+                GetDpiForWindow(tray)
+            );
+            assert_eq!(visible, target_rect(tray).is_some());
+            if visible {
+                assert_eq!(
+                    MonitorFromWindow(bar.hwnd, MONITOR_DEFAULTTONULL),
+                    MonitorFromWindow(tray, MONITOR_DEFAULTTONULL)
+                );
+                assert_eq!(GetDpiForWindow(bar.hwnd), GetDpiForWindow(tray));
+            }
+        }
+        quit();
+        DestroyWindow(panel).unwrap();
     }
 }

@@ -34,14 +34,26 @@ Review fixes on a topic branch and preserve attribution. Keep `main` tracking `o
 
 | Source | Responsibility |
 | --- | --- |
-| `src/main.rs` | Single instance, message loop, one-second sampling and overlay recreation |
+| `src/main.rs` | Single instance, message loop and shared sampler |
 | `src/metrics.rs` | PDH counters, DXGI adapters, memory and bounded graphs |
-| `src/overlay.rs` | Taskbar position, visibility, menus and settings |
+| `src/overlay.rs`, `src/overlay/bars.rs` | Taskbar discovery, overlay lifetime, position, visibility, menus and settings |
 | `src/popup.rs`, `src/gdi.rs` | Detail panel, DPI scaling and double-buffered drawing |
 | `src/i18n.rs` | English and Vietnamese strings via `tr!` |
 | `src/autostart.rs`, `src/package.rs` | Startup preference and package detection |
 
 Keep window calls on the UI thread. Start and Quick Settings can lift the taskbar into a higher z-order band. Keep the taskbar as the initial overlay owner and use the ordinary popup window to host menus. Preserve the recreation path when Explorer exits. The appbar subscription receives fullscreen notifications without reserving desktop space.
+
+## Multiple taskbars
+
+The detail window owns the one-second timer even while hidden. On each tick, LoadOwl samples once, finds the selected Explorer taskbars and updates their overlays. Losing a single taskbar closes its anchored popup. The next tick can restore missing bars without resetting the history. The only new preference is `AllTaskbars` under the existing LoadOwl registry key. Zero or missing means primary only.
+
+The standard test suite uses stand-in taskbar windows on a private desktop and covers removal, recovery, popup switching, timer ownership and negative coordinates. To check real monitors, exit LoadOwl and run the following test alone. It briefly shows the overlays on the current desktop using a temporary preferences key.
+
+```powershell
+cargo test --locked -- --exact overlay::tests::connected_taskbars --ignored --nocapture
+```
+
+On 16 December 2026 the live check found three taskbars at 120, 120 and 216 DPI. All three overlays were visible on their respective monitors. Three ticks produced three new samples. Physical docking, changes to the primary display and an actual Explorer restart remain in the [Phase 1 exit test](PRD.md#phase-1--multiple-displays-and-windows-skins).
 
 ## Before merging
 

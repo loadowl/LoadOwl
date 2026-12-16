@@ -26,8 +26,8 @@ Dates after January are in 2027. Each release needs a maintainer decision. No mi
 | --- | --- | --- |
 | 1 | Extend the [initial laptop baseline](PHASE-0.md#first-performance-baseline) | Complete the Task Manager visual check and repeat under controlled idle on laptop and desktop before release. Keep results local until sanitized. |
 | 2 | Maintain [Windows CI](../.github/workflows/ci.yml) | Require locked tests, clean Clippy, a release build and fresh-profile and privacy checks on pull requests. |
-| 3 | Split the sampling clock from the primary overlay | Simulate two windows and assert one global sample per second. |
-| 4 | Add the display inventory and placement model | Test negative coordinates, taskbar availability, scaling and monitor removal with fixtures. |
+| 3 | Shared sampling and primary or all taskbars · implemented | [Three-display check](DEVELOPMENT.md#multiple-taskbars) and automated tests confirm one sample per tick. |
+| 4 | Add individual display selection and settings | Preserve per-display choices through docking and primary-display changes. Check placement against shell controls. |
 | 5 | Ship the skin and placement settings together | Validate the first preview against the phase 1 matrix. |
 | 6 | Prototype power and thermal sources in parallel with display work | Record available sensors, units, access requirements and missing values before committing to supported hardware. |
 

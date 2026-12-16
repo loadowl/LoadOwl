@@ -45,6 +45,8 @@ Budgets are acceptance targets. The first measurements belong in the phase 0 tes
 
 ## Phase 1 · Multiple displays and Windows skins
 
+**In progress.** The first build supports primary or all taskbars, one shared sampler and a popup that follows the selected bar. See the [three-display check](DEVELOPMENT.md#multiple-taskbars). Individual display settings, skins and the full exit test remain open.
+
 **User story.** I dock my laptop and want a compact CPU and RAM view on the laptop, with GPU and VRAM on the external display.
 
 - Enumerate active displays and taskbars. Let users choose primary, all eligible displays or specific displays. Explain when Windows has no taskbar on a secondary display.

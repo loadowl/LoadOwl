@@ -12,7 +12,7 @@ LoadOwl puts CPU, GPU, video memory and RAM usage on the taskbar. Click the numb
 
 ## What works today
 
-- A one-second refresh on the primary taskbar. Show any combination of CPU, GPU, VRAM and RAM.
+- A one-second refresh shared across the primary taskbar or all Windows taskbars. Show any combination of CPU, GPU, VRAM and RAM.
 - A detail panel with per-thread CPU load, clock speed, memory, process counts, uptime and per-adapter GPU graphs.
 - In-memory graphs for the last 60 samples. Yellow starts at 60% usage and red at 85%.
 - A choice of positions near the notification area or at the left edge when taskbar icons are centered.
@@ -41,7 +41,7 @@ The goal is to answer questions like *“What made the fans spin up during my ca
 
 | Planned milestone | What you'll be able to do |
 | --- | --- |
-| Display and skins | Pick taskbars on multiple monitors, match Windows light or dark mode, and adjust colors and spacing. |
+| Displays and skins | Pick individual monitors, set different metrics and positions per display, match Windows light or dark mode, and adjust colors and spacing. |
 | Apps and services | Sort running apps by resource use and inspect running, stopped and shared-host Windows services. |
 | Power and temperature | See supported sensor readings and battery discharge. Compare apps by estimated energy impact when evidence is available. |
 | Local history | Revisit a slowdown, inspect the processes active at that time, and pause or delete saved history. |
@@ -63,6 +63,12 @@ cargo build --release --locked
 ```
 
 Click the bar to open the panel. Press **Esc** or click elsewhere to close it. Right-click the bar for settings or **Exit**. Exit before replacing the executable. If you enable **Start with Windows**, keep the executable in a permanent location.
+
+### Show LoadOwl on multiple monitors
+
+Right-click the bar and choose **Displays → All taskbars**. Click any bar to open the details on that screen. The current build shares metric and position settings across displays. Choose **Displays → Primary only** to return to the default.
+
+If a monitor has no Windows taskbar, enable **Show my taskbar on all displays** under **Settings → Personalization → Taskbar → Taskbar behaviors**.
 
 The app stores preferences separately from Taskbar Monitor. Both overlays can occupy the same spot, so use one at a time. See [development notes](docs/DEVELOPMENT.md) for local setup and upstream synchronization.
 

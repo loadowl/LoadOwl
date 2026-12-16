@@ -11,7 +11,6 @@
 //! but leaves the bar in band 6 for good.
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 use windows::core::{s, w, Result, BOOL, HSTRING, PCWSTR};
@@ -20,7 +19,6 @@ use windows::Win32::Graphics::Dwm::DWMWCP_ROUNDSMALL;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::System::Registry::*;
-use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
@@ -29,19 +27,18 @@ use crate::gdi::{px, rgb, round_corners, Canvas, Font};
 use crate::i18n::{self, Choice};
 use crate::{autostart, popup, with_monitor};
 
+mod bars;
+
 const CLASS: PCWSTR = w!("LoadOwl.Overlay");
-const TIMER_TICK: usize = 1;
+const ID_PRIMARY: usize = 140;
+const ID_ALL: usize = 141;
+const ALL_VALUE: PCWSTR = w!("AllTaskbars");
 const ID_AUTOSTART: usize = 101;
 const ID_EXIT: usize = 102;
 const ID_LANG_AUTO: usize = 110;
 const ID_LANG_EN: usize = 111;
 const ID_LANG_VI: usize = 112;
 const MA_NOACTIVATE: isize = 3;
-/// Set before destroying the bar on purpose. Otherwise its destruction came from the taskbar (its
-/// owner) going away with Explorer, and the bar is recreated instead of quitting.
-static QUITTING: AtomicBool = AtomicBool::new(false);
-/// Posted to the UI thread (no window) to recreate the bar after it was destroyed with its owner.
-pub const WM_APP_RECREATE: u32 = WM_APP + 3;
 /// Appbar notifications from the shell. wParam: ABN_* code.
 const WM_APP_APPBAR: u32 = WM_APP + 4;
 
@@ -67,8 +64,7 @@ const EXPLORER_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\E
 
 thread_local! {
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
-    // An Explorer window in another logon context may reject ownership.
-    static REJECTED_OWNER: Cell<HWND> = Cell::new(HWND::default());
+    static ALL: Cell<bool> = Cell::new(read_dword(SETTINGS_KEY, ALL_VALUE) == Some(1));
     static SHOWN: Cell<u32> = Cell::new(load_shown());
     static LEFT: Cell<bool> = Cell::new(read_dword(SETTINGS_KEY, POSITION_VALUE) == Some(1));
 }
@@ -121,7 +117,12 @@ fn shown(i: usize) -> bool {
     SHOWN.get() & (1 << i) != 0
 }
 
-pub unsafe fn create(hinst: HINSTANCE) -> Result<HWND> {
+pub fn sync() -> Result<()> {
+    unsafe { bars::reconcile(&bars::taskbars(ALL.get())) }
+}
+
+unsafe fn create(tray: HWND) -> Result<bars::Bar> {
+    let hinst = GetModuleHandleW(None)?.into();
     let wc = WNDCLASSEXW {
         cbSize: size_of::<WNDCLASSEXW>() as u32,
         lpfnWndProc: Some(wndproc),
@@ -131,7 +132,6 @@ pub unsafe fn create(hinst: HINSTANCE) -> Result<HWND> {
         ..Default::default()
     };
     RegisterClassExW(&wc);
-    let owner = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()).ok();
     let make_window = |owner| CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
         CLASS,
@@ -146,21 +146,19 @@ pub unsafe fn create(hinst: HINSTANCE) -> Result<HWND> {
         Some(hinst),
         None,
     );
-    REJECTED_OWNER.set(HWND::default());
-    let hwnd = match make_window(owner) {
-        Err(e) if e.code() == E_ACCESSDENIED && owner.is_some() => {
-            let hwnd = make_window(None)?;
-            REJECTED_OWNER.set(owner.unwrap());
-            hwnd
-        }
-        result => result?,
+    // Explorer in another logon context may reject ownership.
+    let (hwnd, detached) = match make_window(Some(tray)) {
+        Err(e) if e.code() == E_ACCESSDENIED => (make_window(None)?, true),
+        result => (result?, false),
     };
-    SetLayeredWindowAttributes(hwnd, COLORREF(0), 245, LWA_ALPHA)?;
+    if let Err(err) = SetLayeredWindowAttributes(hwnd, COLORREF(0), 245, LWA_ALPHA) {
+        let _ = DestroyWindow(hwnd);
+        return Err(err);
+    }
     round_corners(hwnd, DWMWCP_ROUNDSMALL);
     TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
-    SetTimer(Some(hwnd), TIMER_TICK, 1000, None);
     appbar(hwnd, ABM_NEW);
-    Ok(hwnd)
+    Ok(bars::Bar { hwnd, tray, detached })
 }
 
 /// Registered as an appbar (without reserving any screen space) only to get ABN_FULLSCREENAPP the
@@ -176,9 +174,12 @@ unsafe fn appbar(hwnd: HWND, msg: u32) {
     SHAppBarMessage(msg, &mut abd);
 }
 
-unsafe fn quit(hwnd: HWND) {
-    QUITTING.store(true, Ordering::SeqCst);
-    let _ = DestroyWindow(hwnd);
+unsafe fn quit() {
+    let _ = KillTimer(Some(host()), popup::TIMER_TICK);
+    for bar in bars::current() {
+        let _ = DestroyWindow(bar.hwnd);
+    }
+    PostQuitMessage(0);
 }
 
 /// Owner for menus and message boxes. Windows refuses to open them (access denied) from a window in
@@ -238,8 +239,11 @@ fn load_color(v: f32) -> COLORREF {
 pub fn update_position(hwnd: HWND) {
     unsafe {
         let visible = IsWindowVisible(hwnd).as_bool();
-        let Some((tray, (x, y, w, h))) = target_rect() else {
+        let Some(bar) = bars::find(hwnd) else { return };
+        let tray = bar.tray;
+        let Some((x, y, w, h)) = target_rect(tray) else {
             if visible {
+                popup::detach(hwnd);
                 let _ = ShowWindow(hwnd, SW_HIDE);
             }
             return;
@@ -268,27 +272,19 @@ pub fn update_position(hwnd: HWND) {
 
 /// Some top-level window changed z-order (fires often): only do the full update when the taskbar
 /// has just come over the bar.
-pub fn on_reorder(hwnd: HWND) {
-    unsafe {
-        if let Ok(tray) = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) {
-            if IsWindowVisible(hwnd).as_bool() && is_above(tray, hwnd) {
-                update_position(hwnd);
-            }
+pub fn reposition(reorder_only: bool) {
+    for bar in bars::current() {
+        if !reorder_only || unsafe { IsWindowVisible(bar.hwnd).as_bool() && is_above(bar.tray, bar.hwnd) } {
+            update_position(bar.hwnd);
         }
     }
 }
 
-/// The bar is only lifted with the taskbar while the taskbar owns it. If the shell dropped the
-/// ownership without lifting it (the bar was created while the taskbar was already up in band 6),
-/// recreate it, owned again, once the taskbar is back down.
-pub fn ensure_lifted(hwnd: HWND) {
-    unsafe {
-        let Ok(tray) = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) else { return };
-        if tray != REJECTED_OWNER.get() && band(hwnd) == Some(1) && band(tray) == Some(1) && GetWindow(hwnd, GW_OWNER).is_err() {
-            // WM_DESTROY asks the UI thread to create a new one
-            let _ = DestroyWindow(hwnd);
-        }
-    }
+// If Explorer dropped ownership without lifting this bar, recreate it once
+// both windows are back in the ordinary desktop band.
+unsafe fn needs_owner(bar: bars::Bar) -> bool {
+    !bar.detached && band(bar.hwnd) == Some(1) && band(bar.tray) == Some(1)
+        && GetWindow(bar.hwnd, GW_OWNER).is_err()
 }
 
 /// The z-band a window is in (undocumented user32 GetWindowBand). 1 is the ordinary desktop band.
@@ -315,42 +311,48 @@ unsafe fn is_above(a: HWND, b: HWND) -> bool {
     false
 }
 
-unsafe fn target_rect() -> Option<(HWND, (i32, i32, i32, i32))> {
-    let tray = FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()).ok()?;
+unsafe fn target_rect(tray: HWND) -> Option<(i32, i32, i32, i32)> {
     if !IsWindowVisible(tray).as_bool() || fullscreen_app_active(tray) {
         return None;
     }
     let mut tr = RECT::default();
     GetWindowRect(tray, &mut tr).ok()?;
 
-    // Auto-hidden taskbar is tucked away: hide too
     let mut mi = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
-    if GetMonitorInfoW(MonitorFromWindow(tray, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool()
-        && tr.bottom > mi.rcMonitor.bottom + 1
-    {
+    if !GetMonitorInfoW(MonitorFromWindow(tray, MONITOR_DEFAULTTONEAREST), &mut mi).as_bool() {
         return None;
     }
+    let scale = GetDpiForWindow(tray).max(96) as f32 / 96.0;
+    let width = layout(scale).width;
+    // Secondary taskbars often expose only a clock, with no TrayNotifyWnd.
+    let left = on_left();
+    let widgets = left && read_dword(EXPLORER_KEY, w!("TaskbarDa")) != Some(0);
+    let right = [w!("TrayNotifyWnd"), w!("ClockButton")].into_iter().find_map(|class| {
+        let child = FindWindowExW(Some(tray), None, class, PCWSTR::null()).ok()?;
+        let mut r = RECT::default();
+        GetWindowRect(child, &mut r).ok()?;
+        (IsWindowVisible(child).as_bool() && r.left > tr.left && r.left < tr.right).then_some(r.left)
+    }).unwrap_or_else(|| {
+        let primary = mi.dwFlags & MONITORINFOF_PRIMARY != 0;
+        tr.right - px(if primary { 300.0 } else { 120.0 }, scale)
+    });
+    placement(tr, mi.rcMonitor, scale, width, left, widgets, right)
+}
 
-    let scale = GetDpiForWindow(tray) as f32 / 96.0;
-    let l = layout(scale);
-    let th = tr.bottom - tr.top;
-    let h = (th - px(12.0, scale)).max(px(24.0, scale)).min(th);
-    let y = tr.top + (th - h) / 2;
-    if on_left() {
-        // The Widgets button (on unless turned off) takes the left edge of a centered taskbar
-        let widgets = read_dword(EXPLORER_KEY, w!("TaskbarDa")) != Some(0);
-        let x = tr.left + px(if widgets { 220.0 } else { 8.0 }, scale);
-        return Some((tray, (x, y, l.width, h)));
+fn placement(
+    tray: RECT, screen: RECT, scale: f32, width: i32, left: bool, widgets: bool, right: i32,
+) -> Option<(i32, i32, i32, i32)> {
+    let height = tray.bottom - tray.top;
+    // Ignore auto-hidden, off-monitor or transient zero-sized taskbars.
+    if height < px(24.0, scale) || tray.bottom > screen.bottom + 1 || tray.top < screen.top - 1 {
+        return None;
     }
-    let right = match FindWindowExW(Some(tray), None, w!("TrayNotifyWnd"), PCWSTR::null()) {
-        Ok(n) => {
-            let mut r = RECT::default();
-            let _ = GetWindowRect(n, &mut r);
-            r.left
-        }
-        Err(_) => tr.right - px(300.0, scale),
-    };
-    Some((tray, (right - px(8.0, scale) - l.width, y, l.width, h)))
+    let h = (height - px(12.0, scale)).max(px(24.0, scale)).min(height);
+    let y = tray.top + (height - h) / 2;
+    let start = tray.left.max(screen.left) + px(if widgets { 220.0 } else { 8.0 }, scale);
+    let end = right.min(tray.right).min(screen.right) - px(8.0, scale);
+    let x = if left { start } else { end - width };
+    (x >= start && x + width <= end).then_some((x, y, width, h))
 }
 
 /// Whether a fullscreen app (game, video) is active on the taskbar's monitor.
@@ -438,6 +440,18 @@ unsafe fn build_menu() -> Result<HMENU> {
         item(sub, MF_STRING | check(left) | left_ok, ID_POS_LEFT, tr!("Left edge of the taskbar", "Mép trái taskbar"));
         item(menu, MF_POPUP, sub.0 as usize, tr!("Position", "Vị trí"));
     }
+    if let Ok(sub) = CreatePopupMenu() {
+        item(sub, MF_STRING | check(!ALL.get()), ID_PRIMARY, tr!("Primary only", "Chỉ màn hình chính"));
+        item(sub, MF_STRING | check(ALL.get()), ID_ALL, tr!("All taskbars", "Tất cả thanh tác vụ"));
+        if (GetSystemMetrics(SM_CMONITORS) as usize) > bars::taskbars(true).len() {
+            item(sub, MF_SEPARATOR, 0, "");
+            item(sub, MF_STRING | MF_GRAYED, 0, tr!(
+                "Enable taskbars on all displays in Windows Settings",
+                "Bật thanh tác vụ trên mọi màn hình trong Cài đặt Windows",
+            ));
+        }
+        item(menu, MF_POPUP, sub.0 as usize, tr!("Displays", "Màn hình"));
+    }
     item(menu, MF_STRING | check(autostart::enabled()), ID_AUTOSTART, tr!("Start with Windows", "Khởi động cùng Windows"));
     if let Ok(sub) = CreatePopupMenu() {
         // Language names stay in their own language so anyone can find theirs
@@ -487,14 +501,21 @@ unsafe fn handle_command(hwnd: HWND, command: usize) {
             }
         }
         id if (ID_SHOW..ID_SHOW + LABELS.len()).contains(&id) => {
-            set_shown(SHOWN.get() ^ (1 << (id - ID_SHOW)));
-            update_position(hwnd);
-            let _ = InvalidateRect(Some(hwnd), None, false);
+            let next = SHOWN.get() ^ (1 << (id - ID_SHOW));
+            if next != 0 {
+                set_shown(next);
+                let _ = sync();
+            }
         }
         id @ (ID_POS_RIGHT | ID_POS_LEFT) => {
             LEFT.set(id == ID_POS_LEFT);
             write_setting(POSITION_VALUE, LEFT.get() as u32);
-            update_position(hwnd);
+            reposition(false);
+        }
+        id @ (ID_PRIMARY | ID_ALL) => {
+            ALL.set(id == ID_ALL);
+            write_setting(ALL_VALUE, ALL.get() as u32);
+            let _ = sync();
         }
         id @ (ID_LANG_AUTO | ID_LANG_EN | ID_LANG_VI) => {
             i18n::set_choice(match id {
@@ -504,28 +525,23 @@ unsafe fn handle_command(hwnd: HWND, command: usize) {
             });
             let _ = InvalidateRect(Some(hwnd), None, false);
         }
-        ID_EXIT => quit(hwnd),
+        ID_EXIT => quit(),
         _ => {}
     }
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     match msg {
-        WM_TIMER if wp.0 == TIMER_TICK => crate::tick(),
         WM_PAINT => paint(hwnd),
         WM_ERASEBKGND => return LRESULT(1),
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE),
-        WM_LBUTTONUP => popup::toggle(),
+        WM_LBUTTONUP => popup::toggle(hwnd),
         WM_RBUTTONUP => context_menu(hwnd),
         WM_DPICHANGED | WM_DISPLAYCHANGE | WM_SETTINGCHANGE => update_position(hwnd),
         WM_APP_APPBAR if wp.0 as u32 == ABN_FULLSCREENAPP => update_position(hwnd),
         WM_DESTROY => {
             appbar(hwnd, ABM_REMOVE);
-            if QUITTING.load(Ordering::SeqCst) {
-                PostQuitMessage(0);
-            } else {
-                let _ = PostThreadMessageW(GetCurrentThreadId(), WM_APP_RECREATE, WPARAM(0), LPARAM(0));
-            }
+            bars::forget(hwnd);
         }
         m if m == TASKBAR_CREATED.get() => {
             // A new Explorer has forgotten the appbar registration

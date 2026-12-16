@@ -14,7 +14,6 @@ use std::cell::{Cell, RefCell};
 
 use windows::core::{w, Result, PCWSTR};
 use windows::Win32::Foundation::*;
-use windows::Win32::Graphics::Gdi::InvalidateRect;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
@@ -26,7 +25,6 @@ use metrics::Monitor;
 // The whole app runs on a single UI thread, so state lives in thread_locals.
 thread_local! {
     static MONITOR: RefCell<Option<Monitor>> = const { RefCell::new(None) };
-    pub static OVERLAY: Cell<HWND> = Cell::new(HWND::default());
     pub static POPUP: Cell<HWND> = Cell::new(HWND::default());
 }
 
@@ -35,7 +33,7 @@ pub fn with_monitor<T>(f: impl FnOnce(&Monitor) -> T) -> Option<T> {
     MONITOR.with(|m| m.try_borrow().ok().and_then(|m| m.as_ref().map(f)))
 }
 
-/// Every second: sample, reposition the bar, repaint.
+/// One timer for the whole session, even while Explorer is rebuilding its taskbars.
 pub fn tick() {
     MONITOR.with(|m| {
         if let Ok(mut m) = m.try_borrow_mut() {
@@ -44,13 +42,9 @@ pub fn tick() {
             }
         }
     });
-    let ov = OVERLAY.get();
-    overlay::update_position(ov);
-    unsafe {
-        let _ = InvalidateRect(Some(ov), None, false);
-    }
+    // A taskbar can disappear between discovery and window creation. Retry next tick.
+    let _ = overlay::sync();
     popup::refresh();
-    overlay::ensure_lifted(ov);
 }
 
 /// The taskbar reclaims the top of the z-order on foreground changes, and also on its own (e.g. when
@@ -58,9 +52,9 @@ pub fn tick() {
 /// window, so react to those as well as to foreground changes.
 unsafe extern "system" fn on_win_event(_: HWINEVENTHOOK, event: u32, hwnd: HWND, _: i32, _: i32, _: u32, _: u32) {
     if event == EVENT_SYSTEM_FOREGROUND {
-        overlay::update_position(OVERLAY.get());
+        overlay::reposition(false);
     } else if hwnd == GetDesktopWindow() {
-        overlay::on_reorder(OVERLAY.get());
+        overlay::reposition(true);
     }
 }
 
@@ -99,25 +93,13 @@ fn run() -> std::result::Result<(), (&'static str, windows::core::Error)> {
 
         let hinst: HINSTANCE = GetModuleHandleW(None).map_err(|e| ("module lookup", e))?.into();
         POPUP.set(popup::create(hinst).map_err(|e| ("detail window", e))?);
-        OVERLAY.set(overlay::create(hinst).map_err(|e| ("taskbar overlay", e))?);
-        overlay::update_position(OVERLAY.get());
+        overlay::sync().map_err(|e| ("taskbar overlay", e))?;
 
         let hooks = [EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_REORDER]
             .map(|e| SetWinEventHook(e, e, None, Some(on_win_event), 0, 0, WINEVENT_OUTOFCONTEXT));
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-            if msg.hwnd.is_invalid() && msg.message == overlay::WM_APP_RECREATE {
-                // The bar went away with Explorer, or was dropped to be owned by the taskbar again
-                match overlay::create(hinst) {
-                    Ok(h) => {
-                        OVERLAY.set(h);
-                        overlay::update_position(h);
-                    }
-                    Err(_) => break,
-                }
-                continue;
-            }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
