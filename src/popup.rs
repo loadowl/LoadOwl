@@ -1,6 +1,7 @@
-//! Detail panel shown when the bar is clicked. Two columns: CPU, RAM and system on the left; GPUs on the right.
+//! Detail panel shown when the bar is clicked. CPU, RAM and C: on the left, GPUs and system details on the right.
 //! Closes on focus loss or Esc.
 
+mod disk;
 mod sensors;
 #[cfg(test)]
 pub(crate) use sensors::{exercise_actions, exercise_sensors, measure_sensors};
@@ -120,6 +121,7 @@ pub fn refresh() {
 }
 
 unsafe fn hide(p: HWND) {
+    disk::clear();
     sensors::reset();
     let _ = ShowWindow(p, SW_HIDE);
     HIDDEN_AT.set(GetTickCount64());
@@ -135,6 +137,9 @@ fn width(s: f32) -> i32 {
 
 /// Place the popup just above the bar, aligned with its outer edge, kept inside the work area.
 unsafe fn place(p: HWND) {
+    if !sensors::expanded() {
+        disk::refresh(GetTickCount64());
+    }
     let mut a = RECT::default();
     let _ = GetWindowRect(ANCHOR.get(), &mut a);
     let mut mi = MONITORINFO {
@@ -224,9 +229,7 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
     );
     d.spark(&m.ram_hist, colors.ram, None);
     d.divider();
-    d.header(tr!("System", "Hệ thống"), "", colors.text);
-    d.line(tr!("Processes", "Tiến trình"), &thousands(snap.processes as u64));
-    d.line(tr!("Up time", "Thời gian chạy"), &uptime(snap.uptime_s));
+    disk::draw(&mut d);
     if crate::features::enabled(crate::features::NETWORK) {
         d.divider();
         d.header(tr!("Network", "Mạng"), "", colors.accent);
@@ -267,8 +270,17 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
         );
         d.spark(&m.gpu_hist[i], colors.gpu, Some((&m.vram_hist[i], colors.vram)));
     }
-    if crate::features::enabled(crate::features::SENSORS) {
-        d.divider();
+    d.divider();
+    let sensors = crate::features::enabled(crate::features::SENSORS);
+    let heading = if sensors {
+        tr!("System & hardware", "Hệ thống và phần cứng")
+    } else {
+        tr!("System", "Hệ thống")
+    };
+    d.header(heading, "", colors.text);
+    d.line(tr!("Processes", "Tiến trình"), &thousands(snap.processes as u64));
+    d.line(tr!("Up time", "Thời gian chạy"), &uptime(snap.uptime_s));
+    if sensors {
         sensors::summary(&mut d, m);
     }
     // Reserve one aligned action row below both columns, including network
@@ -462,6 +474,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_CLOSE => hide(hwnd),
         WM_DISPLAYCHANGE | WM_DEVICECHANGE | WM_POWERBROADCAST => {
             if msg == WM_POWERBROADCAST && matches!(wp.0 as u32, PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND) {
+                disk::clear();
                 crate::MONITOR.with(|m| {
                     if let Ok(mut m) = m.try_borrow_mut() {
                         if let Some(m) = m.as_mut() {

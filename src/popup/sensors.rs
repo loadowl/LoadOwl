@@ -68,7 +68,6 @@ fn button(d: &Doc, x: i32, w: i32, text: &str, action: Action) {
 }
 pub(super) fn summary(d: &mut Doc, m: &Monitor) {
     let hub = &m.sensors;
-    d.header(tr!("Hardware", "Phần cứng"), "", d.colors.accent);
     if enabled(POWER)
         && crate::features::provider(crate::features::BATTERY)
         && hub.battery_text() != "—"
@@ -502,6 +501,7 @@ pub(crate) unsafe fn exercise_actions(bar: HWND, exit: bool) {
     detach(bar);
     toggle(bar);
     let _ = UpdateWindow(panel);
+    assert!(disk::sampled());
     let (settings, quit) = PANEL.with_borrow(|p| {
         assert_eq!(
             p.targets.len(),
@@ -528,6 +528,7 @@ pub(crate) unsafe fn exercise_actions(bar: HWND, exit: bool) {
     SendMessageW(panel, WM_LBUTTONDOWN, None, Some(pt));
     SendMessageW(panel, WM_LBUTTONUP, None, Some(pt));
     assert!(!IsWindowVisible(panel).as_bool());
+    assert!(!disk::sampled());
 }
 
 #[cfg(test)]
@@ -624,7 +625,9 @@ pub(crate) fn measure_sensors(m: &Monitor, scale: f32) -> (i32, i32, i32) {
     reset();
     let w = width(scale);
     let canvas = Canvas::new(w, 1);
+    disk::refresh(0);
     let summary = draw(&canvas, scale, m);
+    disk::clear();
     PANEL.with_borrow_mut(|p| p.open = true);
     let expanded = draw(&canvas, scale, m);
     reset();

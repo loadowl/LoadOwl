@@ -15,11 +15,12 @@ LoadOwl keeps CPU, GPU, memory, power and temperature in view while you work. Cl
 
 ## What works today
 
-<p align="center"><img src="docs/popup.png" width="664" alt="Details panel with CPU and GPU activity, memory usage, native sensors, Settings and Exit LoadOwl"></p>
+<p align="center"><img src="docs/popup.png" width="664" alt="Details panel with CPU and GPU activity, memory usage, C: disk space, system and hardware readings, Settings and Exit LoadOwl"></p>
 
 *Screenshots use sample data.* Choose **Settings** at the bottom of the dashboard to customize the display. **Exit LoadOwl** closes the app on all screens.
 
 - **One sampler for all taskbars.** Show the same measurements everywhere or give each display its own metrics, position, spacing, skin and thresholds. LoadOwl hides the bar on a fullscreen display.
+- **C: disk space.** Check used and available space below RAM. Process count and uptime sit beside battery, power and temperature under **System & hardware**.
 - **See the source at a glance.** For example, **APU 47W** shows chip power and **GPU° 55°C** shows graphics temperature. Open **More sensors** for the original meters, sample ages and GPU engine activity. A dash means a reading is pending or unavailable.
 - **Optional app ranking.** See which apps use the most CPU, memory, GPU or I/O. [Follow a sample CPU spike](docs/GUIDE.md#investigate-a-cpu-spike).
 - **Local preferences.** Keep 60 graph samples in memory. Exit to discard them. English and Vietnamese are available.

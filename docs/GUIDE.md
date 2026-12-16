@@ -17,6 +17,12 @@ Start the [portable build](../README.md#build-from-source). Look beside the noti
 
 <img src="menu.png" width="185" alt="View dashboard, Settings, Show on taskbar, Appearance and Exit">
 
+## Read the dashboard
+
+**Disk (C:)** shows how much of the fixed C: volume is in use. The bar and percentage show the fraction used. The two rows show used, total and available space in GiB for your Windows account. LoadOwl checks on opening and every ten seconds while the dashboard is in view. If C: is missing, inaccessible or not a fixed drive, the widget shows a dash. It never substitutes another drive.
+
+**System & hardware** groups process count and uptime with battery status and the selected power and temperature readings. With both sensor categories turned off, **System** still shows process count and uptime.
+
 ## Choose what runs
 
 Open **Settings → General**. The default readings use Windows counters and drivers already available on your PC. Select English, Vietnamese or the Windows language. If the Windows language is unsupported, LoadOwl uses English.
