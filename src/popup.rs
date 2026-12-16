@@ -12,22 +12,13 @@ use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_ESCAPE;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-use crate::gdi::{blend, px, rgb, round_corners, Canvas, Font};
+use crate::gdi::{blend, px, round_corners, Canvas, Font};
 use crate::metrics::{Monitor, Ring, ENGINE_LABELS};
 use crate::{with_monitor, POPUP};
 
 const CLASS: PCWSTR = w!("LoadOwl.Popup");
 
-const BG: COLORREF = rgb(0x20, 0x20, 0x20);
-const PANEL: COLORREF = rgb(0x2a, 0x2a, 0x2a);
-const TRACK: COLORREF = rgb(0x3a, 0x3a, 0x3a);
-const DIV: COLORREF = rgb(0x34, 0x34, 0x34);
-const TEXT: COLORREF = rgb(0xf2, 0xf2, 0xf2);
-const DIM: COLORREF = rgb(0x9a, 0x9a, 0x9a);
-const C_CPU: COLORREF = rgb(0x4f, 0xa3, 0xff);
-const C_RAM: COLORREF = rgb(0xb0, 0x7c, 0xff);
-const C_GPU: COLORREF = rgb(0x3d, 0xd6, 0x8c);
-const C_VRAM: COLORREF = rgb(0xf5, 0xa5, 0x24);
+use crate::overlay::{self,skin::Palette};
 
 const COL_W: f32 = 300.0;
 const GUTTER: f32 = 32.0;
@@ -170,28 +161,29 @@ unsafe fn paint(hwnd: HWND) {
 
 /// Draw all content and return the height needed. Call with a 1px-tall canvas to measure.
 fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
+    let colors=overlay::palette(ANCHOR.get());
     let snap = &m.snap;
-    c.fill(0, 0, c.w, c.h, BG);
+    c.fill(0, 0, c.w, c.h, colors.bg);
     let pad = px(PAD, s);
     let col_w = px(COL_W, s);
-    let mut d = Doc::new(c, s, pad, col_w);
+    let mut d = Doc::new(c, s, pad, col_w, colors);
 
     // Left column
-    d.header("CPU", &pct(snap.cpu), C_CPU);
+    d.header("CPU", &pct(snap.cpu), colors.accent);
     d.line(&m.cpu_name, "");
     let ghz = if snap.cpu_mhz > 0.0 { format!("{:.2} GHz", snap.cpu_mhz / 1000.0) } else { String::new() };
     let n = snap.cores.len();
     d.line(&tr!(format!("{n} threads"), format!("{n} luồng")), &ghz);
-    d.spark(&m.cpu_hist, C_CPU, None);
+    d.spark(&m.cpu_hist, colors.accent, None);
     d.cores(&snap.cores);
     d.divider();
-    d.header("RAM", &pct(snap.ram_pct()), C_RAM);
+    d.header("RAM", &pct(snap.ram_pct()), colors.ram);
     d.line(tr!("In use", "Đang dùng"), &format!("{} / {} GB", gb(snap.ram_used), gb(snap.ram_total)));
     d.line(tr!("Available", "Còn trống"), &format!("{} GB", gb(snap.ram_total.saturating_sub(snap.ram_used))));
     d.line(tr!("Committed", "Bộ nhớ cam kết"), &format!("{} / {} GB", gb(snap.commit_used), gb(snap.commit_limit)));
-    d.spark(&m.ram_hist, C_RAM, None);
+    d.spark(&m.ram_hist, colors.ram, None);
     d.divider();
-    d.header(tr!("System", "Hệ thống"), "", TEXT);
+    d.header(tr!("System", "Hệ thống"), "", colors.text);
     d.line(tr!("Processes", "Tiến trình"), &thousands(snap.processes as u64));
     d.line(tr!("Threads", "Luồng"), &thousands(snap.threads as u64));
     d.line(tr!("Handles", "Handle"), &thousands(snap.handles as u64));
@@ -202,7 +194,7 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
     d.x = pad + col_w + px(GUTTER, s);
     d.y = pad;
     if snap.gpus.is_empty() {
-        d.header("GPU", "–", DIM);
+        d.header("GPU", "–", colors.dim);
         d.line(tr!("GPU information unavailable", "Không đọc được thông tin GPU"), "");
     }
     for (i, g) in snap.gpus.iter().enumerate() {
@@ -210,27 +202,28 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
             d.divider();
         }
         let title = if snap.gpus.len() > 1 { format!("GPU {i}") } else { "GPU".into() };
-        d.header(&title, &pct(g.util), C_GPU);
+        d.header(&title, &pct(g.util), colors.gpu);
         d.line(&g.name, "");
         for &(k, v) in &g.engines {
-            d.meter(ENGINE_LABELS[k], v, C_GPU);
+            d.meter(ENGINE_LABELS[k], v, colors.gpu);
         }
         d.line("VRAM", &format!("{} / {} GB", gb(g.vram_used), gb(g.vram_total)));
-        d.thin_bar(g.vram_pct(), C_VRAM);
+        d.thin_bar(g.vram_pct(), colors.vram);
         d.line(tr!("Shared memory", "Bộ nhớ dùng chung"), &format!("{} GB", gb(g.shared_used)));
-        d.spark(&m.gpu_hist[i], C_GPU, Some((&m.vram_hist[i], C_VRAM)));
+        d.spark(&m.gpu_hist[i], colors.gpu, Some((&m.vram_hist[i], colors.vram)));
     }
     let right_h = d.y;
 
     let h = left_h.max(right_h) + pad;
     // Column divider
-    c.fill(pad + col_w + px(GUTTER / 2.0, s), pad, px(1.0, s).max(1), h - 2 * pad, DIV);
+    c.fill(pad + col_w + px(GUTTER / 2.0, s), pad, px(1.0, s).max(1), h - 2 * pad, colors.divider);
     h
 }
 
 /// Line-by-line drawing cursor within a column.
 struct Doc<'a> {
     c: &'a Canvas,
+    colors: Palette,
     s: f32,
     x: i32,
     y: i32,
@@ -241,9 +234,10 @@ struct Doc<'a> {
 }
 
 impl<'a> Doc<'a> {
-    fn new(c: &'a Canvas, s: f32, pad: i32, w: i32) -> Self {
+    fn new(c: &'a Canvas, s: f32, pad: i32, w: i32, colors: Palette) -> Self {
         Self {
             c,
+            colors,
             s,
             x: pad,
             y: pad,
@@ -260,7 +254,7 @@ impl<'a> Doc<'a> {
 
     fn header(&mut self, label: &str, value: &str, color: COLORREF) {
         self.c.font(&self.title);
-        self.c.text(self.x, self.y + self.p(5.0), label, TEXT);
+        self.c.text(self.x, self.y + self.p(5.0), label, self.colors.text);
         self.c.font(&self.big);
         self.c.text_right(self.x + self.w, self.y, value, color);
         self.y += self.p(30.0);
@@ -270,33 +264,33 @@ impl<'a> Doc<'a> {
     fn line(&mut self, left: &str, right: &str) {
         self.c.font(&self.body);
         let rw = if right.is_empty() { 0 } else { self.c.measure(right).0 + self.p(8.0) };
-        self.c.text_fit(self.x, self.y, self.w - rw, self.p(18.0), left, DIM);
+        self.c.text_fit(self.x, self.y, self.w - rw, self.p(18.0), left, self.colors.dim);
         if !right.is_empty() {
-            self.c.text_right(self.x + self.w, self.y, right, TEXT);
+            self.c.text_right(self.x + self.w, self.y, right, self.colors.text);
         }
         self.y += self.p(19.0);
     }
 
     fn meter(&mut self, label: &str, v: f32, color: COLORREF) {
         self.c.font(&self.body);
-        self.c.text(self.x, self.y, label, DIM);
+        self.c.text(self.x, self.y, label, self.colors.dim);
         let (bx, bw, bh) = (self.x + self.p(96.0), self.w - self.p(96.0 + 44.0), self.p(6.0));
-        self.c.bar((bx, self.y + self.p(7.0), bw, bh), v, color, TRACK);
-        self.c.text_right(self.x + self.w, self.y, &pct(v), TEXT);
+        self.c.bar((bx, self.y + self.p(7.0), bw, bh), v, color, self.colors.track);
+        self.c.text_right(self.x + self.w, self.y, &pct(v), self.colors.text);
         self.y += self.p(20.0);
     }
 
     fn thin_bar(&mut self, v: f32, color: COLORREF) {
-        self.c.bar((self.x, self.y + self.p(2.0), self.w, self.p(6.0)), v, color, TRACK);
+        self.c.bar((self.x, self.y + self.p(2.0), self.w, self.p(6.0)), v, color, self.colors.track);
         self.y += self.p(14.0);
     }
 
     fn spark(&mut self, data: &Ring, color: COLORREF, second: Option<(&Ring, COLORREF)>) {
         let (y, h) = (self.y + self.p(6.0), self.p(44.0));
-        self.c.fill(self.x, y, self.w, h, PANEL);
+        self.c.fill(self.x, y, self.w, h, self.colors.panel);
         let thick = self.p(1.5);
         let bounds = (self.x, y, self.w, h);
-        self.c.spark(bounds, data, color, Some(blend(color, PANEL, 0.22)), thick);
+        self.c.spark(bounds, data, color, Some(blend(color, self.colors.panel, 0.22)), thick);
         if let Some((d2, c2)) = second {
             self.c.spark(bounds, d2, c2, None, thick);
         }
@@ -317,16 +311,16 @@ impl<'a> Doc<'a> {
         for (i, &v) in cores.iter().enumerate() {
             let bx = self.x + (i % per_row) as i32 * (bw + gap);
             let by = self.y + (i / per_row) as i32 * (bh + gap);
-            self.c.fill(bx, by, bw, bh, TRACK);
+            self.c.fill(bx, by, bw, bh, self.colors.track);
             let fh = (bh as f32 * v / 100.0).round() as i32;
-            self.c.fill(bx, by + bh - fh, bw, fh, C_CPU);
+            self.c.fill(bx, by + bh - fh, bw, fh, self.colors.accent);
         }
         self.y += rows as i32 * (bh + gap) + self.p(2.0);
     }
 
     fn divider(&mut self) {
         self.y += self.p(10.0);
-        self.c.fill(self.x, self.y, self.w, self.p(1.0).max(1), DIV);
+        self.c.fill(self.x, self.y, self.w, self.p(1.0).max(1), self.colors.divider);
         self.y += self.p(12.0);
     }
 }
@@ -374,6 +368,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_TIMER if wp.0 == TIMER_TICK => crate::tick(),
         // Alt+F4 closes the panel, but its window must keep the session timer.
         WM_CLOSE => hide(hwnd),
+        WM_DISPLAYCHANGE | WM_DEVICECHANGE | WM_POWERBROADCAST => {
+            overlay::reload_displays();
+            return DefWindowProcW(hwnd,msg,wp,lp);
+        }
+        WM_MENUSELECT => overlay::preview(wp),
+        WM_HOTKEY => overlay::keyboard_menu(),
+        WM_SYSCOLORCHANGE | WM_THEMECHANGED | WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => {
+            overlay::redraw();
+            refresh();
+        }
         WM_PAINT => paint(hwnd),
         WM_ERASEBKGND => return LRESULT(1),
         WM_ACTIVATE if (wp.0 & 0xffff) as u32 == WA_INACTIVE => hide(hwnd),

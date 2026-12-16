@@ -28,6 +28,19 @@ use crate::i18n::{self, Choice};
 use crate::{autostart, popup, with_monitor};
 
 mod bars;
+mod displays;
+mod menu;
+pub(crate) mod skin;
+use displays::Profile;
+use skin::Palette;
+pub(crate) use menu::{preview,keyboard_menu};
+use menu::*;
+
+pub(crate) unsafe fn redraw() {
+    for b in bars::current() {
+        let _=InvalidateRect(Some(b.hwnd),None,false);
+    }
+}
 
 const CLASS: PCWSTR = w!("LoadOwl.Overlay");
 const ID_PRIMARY: usize = 140;
@@ -41,12 +54,6 @@ const ID_LANG_VI: usize = 112;
 const MA_NOACTIVATE: isize = 3;
 /// Appbar notifications from the shell. wParam: ABN_* code.
 const WM_APP_APPBAR: u32 = WM_APP + 4;
-
-const BG: COLORREF = rgb(0x1c, 0x1c, 0x1c);
-const LABEL: COLORREF = rgb(0xb4, 0xb4, 0xb4);
-const VALUE: COLORREF = rgb(0xf2, 0xf2, 0xf2);
-const WARN: COLORREF = rgb(0xff, 0xd1, 0x66);
-const HOT: COLORREF = rgb(0xff, 0x6b, 0x6b);
 
 const LABELS: [&str; 4] = ["CPU", "GPU", "VRAM", "RAM"];
 const ID_SHOW: usize = 120; // + index into LABELS
@@ -64,9 +71,6 @@ const EXPLORER_KEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\E
 
 thread_local! {
     static TASKBAR_CREATED: Cell<u32> = const { Cell::new(0) };
-    static ALL: Cell<bool> = Cell::new(read_dword(SETTINGS_KEY, ALL_VALUE) == Some(1));
-    static SHOWN: Cell<u32> = Cell::new(load_shown());
-    static LEFT: Cell<bool> = Cell::new(read_dword(SETTINGS_KEY, POSITION_VALUE) == Some(1));
 }
 
 fn read_dword(key: PCWSTR, name: PCWSTR) -> Option<u32> {
@@ -86,9 +90,9 @@ fn read_dword(key: PCWSTR, name: PCWSTR) -> Option<u32> {
     (r == ERROR_SUCCESS).then_some(v)
 }
 
-fn write_setting(name: PCWSTR, v: u32) {
+fn write_setting(key: PCWSTR, name: PCWSTR, v: u32) {
     unsafe {
-        let _ = RegSetKeyValueW(HKEY_CURRENT_USER, SETTINGS_KEY, name, REG_DWORD.0, Some(&v as *const u32 as _), 4);
+        let _ = RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_DWORD.0, Some(&v as *const u32 as _), 4);
     }
 }
 
@@ -99,29 +103,24 @@ fn load_shown() -> u32 {
     }
 }
 
-fn set_shown(bits: u32) {
-    SHOWN.set(bits);
-    write_setting(SHOWN_VALUE, bits);
-}
-
 /// With left-aligned taskbar icons the Start button is at the left edge, so the bar can't go there.
 fn taskbar_centered() -> bool {
     read_dword(EXPLORER_KEY, w!("TaskbarAl")) != Some(0)
 }
 
-fn on_left() -> bool {
-    LEFT.get() && taskbar_centered()
-}
-
-fn shown(i: usize) -> bool {
-    SHOWN.get() & (1 << i) != 0
-}
-
 pub fn sync() -> Result<()> {
-    unsafe { bars::reconcile(&bars::taskbars(ALL.get())) }
+    unsafe { bars::reconcile(&displays::selected(&displays::inventory())) }
 }
 
-unsafe fn create(tray: HWND) -> Result<bars::Bar> {
+pub fn reload_displays() {
+    displays::invalidate();
+}
+
+pub(crate) fn palette(anchor: HWND) -> Palette {
+    Palette::resolve(bars::find(anchor).map(|bar|bar.profile).unwrap_or_default())
+}
+
+unsafe fn create(tray: HWND,id:u64) -> Result<bars::Bar> {
     let hinst = GetModuleHandleW(None)?.into();
     let wc = WNDCLASSEXW {
         cbSize: size_of::<WNDCLASSEXW>() as u32,
@@ -151,14 +150,14 @@ unsafe fn create(tray: HWND) -> Result<bars::Bar> {
         Err(e) if e.code() == E_ACCESSDENIED => (make_window(None)?, true),
         result => (result?, false),
     };
-    if let Err(err) = SetLayeredWindowAttributes(hwnd, COLORREF(0), 245, LWA_ALPHA) {
+    if let Err(err) = SetLayeredWindowAttributes(hwnd, COLORREF(0), 255, LWA_ALPHA) {
         let _ = DestroyWindow(hwnd);
         return Err(err);
     }
     round_corners(hwnd, DWMWCP_ROUNDSMALL);
     TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
     appbar(hwnd, ABM_NEW);
-    Ok(bars::Bar { hwnd, tray, detached })
+    Ok(bars::Bar { hwnd, tray, detached,id,profile:Profile::load(id) })
 }
 
 /// Registered as an appbar (without reserving any screen space) only to get ABN_FULLSCREENAPP the
@@ -205,7 +204,7 @@ fn font(scale: f32) -> Font {
     Font::new(px(14.0, scale), 700)
 }
 
-fn layout(scale: f32) -> Layout {
+fn layout(scale: f32, profile:Profile) -> Layout {
     let f = font(scale);
     let c = Canvas::new(1, 1);
     c.font(&f);
@@ -213,23 +212,13 @@ fn layout(scale: f32) -> Layout {
     let label_w = LABELS.map(|l| c.measure(l).0);
     // Value slots are sized for "100%" so the bar doesn't change width as numbers change
     let value_w = c.measure("100%").0;
-    let (pad, gap_label, gap_item) = (p(12.0), p(6.0), p(16.0));
-    let n = (0..LABELS.len()).filter(|&i| shown(i)).count() as i32;
+    let (pad, gap_label, gap_item) = if profile.compact {(p(7.0),p(3.0),p(8.0))} else {(p(12.0), p(6.0), p(16.0))};
+    let n = (0..LABELS.len()).filter(|&i| profile.shown(i)).count() as i32;
     let width = 2 * pad
-        + (0..LABELS.len()).filter(|&i| shown(i)).map(|i| label_w[i]).sum::<i32>()
+        + (0..LABELS.len()).filter(|&i| profile.shown(i)).map(|i| label_w[i]).sum::<i32>()
         + n * (gap_label + value_w)
         + (n - 1) * gap_item;
     Layout { pad, gap_label, gap_item, label_w, value_w, width }
-}
-
-fn load_color(v: f32) -> COLORREF {
-    if v >= 85.0 {
-        HOT
-    } else if v >= 60.0 {
-        WARN
-    } else {
-        VALUE
-    }
 }
 
 /// Reposition, resize and push above the taskbar. Called every second and on every foreground change.
@@ -241,7 +230,7 @@ pub fn update_position(hwnd: HWND) {
         let visible = IsWindowVisible(hwnd).as_bool();
         let Some(bar) = bars::find(hwnd) else { return };
         let tray = bar.tray;
-        let Some((x, y, w, h)) = target_rect(tray) else {
+        let Some((x, y, w, h)) = target_rect(tray,bar.profile) else {
             if visible {
                 popup::detach(hwnd);
                 let _ = ShowWindow(hwnd, SW_HIDE);
@@ -311,7 +300,7 @@ unsafe fn is_above(a: HWND, b: HWND) -> bool {
     false
 }
 
-unsafe fn target_rect(tray: HWND) -> Option<(i32, i32, i32, i32)> {
+unsafe fn target_rect(tray: HWND,profile:Profile) -> Option<(i32, i32, i32, i32)> {
     if !IsWindowVisible(tray).as_bool() || fullscreen_app_active(tray) {
         return None;
     }
@@ -323,9 +312,10 @@ unsafe fn target_rect(tray: HWND) -> Option<(i32, i32, i32, i32)> {
         return None;
     }
     let scale = GetDpiForWindow(tray).max(96) as f32 / 96.0;
-    let width = layout(scale).width;
+    let width = layout(scale,profile).width;
     // Secondary taskbars often expose only a clock, with no TrayNotifyWnd.
-    let left = on_left();
+    let centered=taskbar_centered();
+    let left = profile.left && centered;
     let widgets = left && read_dword(EXPLORER_KEY, w!("TaskbarDa")) != Some(0);
     let right = [w!("TrayNotifyWnd"), w!("ClockButton")].into_iter().find_map(|class| {
         let child = FindWindowExW(Some(tray), None, class, PCWSTR::null()).ok()?;
@@ -336,7 +326,29 @@ unsafe fn target_rect(tray: HWND) -> Option<(i32, i32, i32, i32)> {
         let primary = mi.dwFlags & MONITORINFOF_PRIMARY != 0;
         tr.right - px(if primary { 300.0 } else { 120.0 }, scale)
     });
-    placement(tr, mi.rcMonitor, scale, width, left, widgets, right)
+    let mut target=placement(tr, mi.rcMonitor, scale, width, left, widgets, right)?;
+    let shift=px([0.,16.,32.,64.][profile.inset as usize],scale);
+    target.0+=if left {shift}else{-shift};
+    let center=tr.left+(tr.right-tr.left)/2;
+    // Reserve the Start area and the notification boundary. Some builds expose
+    // a narrower button strip, while others report the whole taskbar.
+    let mut start=if centered {center-px(64.,scale)} else {tr.left};
+    let mut end=if centered {center+px(64.,scale)} else {tr.left+px(180.,scale)};
+    if let Some(buttons)=button_strip(tray,tr) {
+        start=start.min(buttons.left);
+        end=end.max(buttons.right);
+    }
+    if (left && target.0+width>start) || (!left && target.0<end) {return None;}
+    Some(target)
+}
+
+unsafe fn button_strip(tray: HWND, bounds:RECT)->Option<RECT> {
+    let rebar=FindWindowExW(Some(tray),None,w!("ReBarWindow32"),PCWSTR::null()).unwrap_or(tray);
+    let host=FindWindowExW(Some(rebar),None,w!("MSTaskSwWClass"),PCWSTR::null()).unwrap_or(rebar);
+    let list=FindWindowExW(Some(host),None,w!("MSTaskListWClass"),PCWSTR::null()).ok()?;
+    let mut r=RECT::default();
+    GetWindowRect(list,&mut r).ok()?;
+    (IsWindowVisible(list).as_bool() && r.right>r.left && r.right-r.left < (bounds.right-bounds.left)*3/4).then_some(r)
 }
 
 fn placement(
@@ -388,11 +400,18 @@ unsafe fn paint(hwnd: HWND) {
     let mut rc = RECT::default();
     let _ = GetClientRect(hwnd, &mut rc);
     let scale = GetDpiForWindow(hwnd) as f32 / 96.0;
-    let l = layout(scale);
+    let profile=bars::find(hwnd).map(|b|b.profile).unwrap_or_default();
+    let l = layout(scale,profile);
+    let colors=Palette::resolve(profile);
 
     let f = font(scale);
     let c = Canvas::new(rc.right, rc.bottom);
-    c.fill(0, 0, c.w, c.h, BG);
+    c.fill(0, 0, c.w, c.h, colors.bg);
+    if colors.contrast {
+        let line=px(1.0,scale).max(1);
+        c.fill(0,0,c.w,line,colors.text);
+        c.fill(0,c.h-line,c.w,line,colors.text);
+    }
     c.font(&f);
 
     let vals = with_monitor(|m| {
@@ -403,131 +422,24 @@ unsafe fn paint(hwnd: HWND) {
 
     let y = (c.h - c.measure("0").1) / 2;
     let mut x = l.pad;
-    for (i, label) in LABELS.iter().enumerate().filter(|&(i, _)| shown(i)) {
-        c.text(x, y, label, LABEL);
+    for (i, label) in LABELS.iter().enumerate().filter(|&(i, _)| profile.shown(i)) {
+        c.text(x, y, label, if profile.accent==4 {colors.dim} else {colors.accent});
         x += l.label_w[i] + l.gap_label + l.value_w;
         match vals[i] {
-            Some(v) => c.text_right(x, y, &format!("{v:.0}%"), load_color(v)),
-            None => c.text_right(x, y, "–", LABEL),
+            Some(v) => {
+                let ink=colors.load_color(v);
+                c.text_right(x, y, &format!("{v:.0}%"), ink);
+                if v>=60.0 {
+                    let line=px(if v>=85.0 {3.0} else {1.0},scale).max(1);
+                    c.fill(x-l.value_w,y+c.measure("0").1,l.value_w,line,ink);
+                }
+            },
+            None => c.text_right(x, y, "–", colors.dim),
         }
         x += l.gap_item;
     }
     c.blit(hdc);
     let _ = EndPaint(hwnd, &ps);
-}
-
-unsafe fn build_menu() -> Result<HMENU> {
-    let menu = CreatePopupMenu()?;
-    let item = |m: HMENU, flags: MENU_ITEM_FLAGS, id: usize, text: &str| {
-        let _ = AppendMenuW(m, flags, id, &HSTRING::from(text));
-    };
-    item(menu, MF_STRING | MF_GRAYED, 0, concat!("LoadOwl v", env!("CARGO_PKG_VERSION")));
-    item(menu, MF_SEPARATOR, 0, "");
-    let check = |on: bool| if on { MF_CHECKED } else { MF_UNCHECKED };
-    if let Ok(sub) = CreatePopupMenu() {
-        let last = SHOWN.get().count_ones() == 1;
-        for (i, label) in LABELS.iter().enumerate() {
-            // The last metric left can't be turned off, or the bar would be empty
-            let grayed = if last && shown(i) { MF_GRAYED } else { MF_ENABLED };
-            item(sub, MF_STRING | check(shown(i)) | grayed, ID_SHOW + i, label);
-        }
-        item(menu, MF_POPUP, sub.0 as usize, tr!("Show on taskbar", "Hiển thị trên taskbar"));
-    }
-    if let Ok(sub) = CreatePopupMenu() {
-        let left = on_left();
-        let left_ok = if taskbar_centered() { MF_ENABLED } else { MF_GRAYED };
-        item(sub, MF_STRING | check(!left), ID_POS_RIGHT, tr!("Right, next to the notification area", "Bên phải, cạnh khay hệ thống"));
-        item(sub, MF_STRING | check(left) | left_ok, ID_POS_LEFT, tr!("Left edge of the taskbar", "Mép trái taskbar"));
-        item(menu, MF_POPUP, sub.0 as usize, tr!("Position", "Vị trí"));
-    }
-    if let Ok(sub) = CreatePopupMenu() {
-        item(sub, MF_STRING | check(!ALL.get()), ID_PRIMARY, tr!("Primary only", "Chỉ màn hình chính"));
-        item(sub, MF_STRING | check(ALL.get()), ID_ALL, tr!("All taskbars", "Tất cả thanh tác vụ"));
-        if (GetSystemMetrics(SM_CMONITORS) as usize) > bars::taskbars(true).len() {
-            item(sub, MF_SEPARATOR, 0, "");
-            item(sub, MF_STRING | MF_GRAYED, 0, tr!(
-                "Enable taskbars on all displays in Windows Settings",
-                "Bật thanh tác vụ trên mọi màn hình trong Cài đặt Windows",
-            ));
-        }
-        item(menu, MF_POPUP, sub.0 as usize, tr!("Displays", "Màn hình"));
-    }
-    item(menu, MF_STRING | check(autostart::enabled()), ID_AUTOSTART, tr!("Start with Windows", "Khởi động cùng Windows"));
-    if let Ok(sub) = CreatePopupMenu() {
-        // Language names stay in their own language so anyone can find theirs
-        let current = i18n::choice();
-        item(sub, MF_STRING | check(current == Choice::Auto), ID_LANG_AUTO, tr!("Automatic (Windows)", "Tự động (theo Windows)"));
-        item(sub, MF_STRING | check(current == Choice::En), ID_LANG_EN, "English");
-        item(sub, MF_STRING | check(current == Choice::Vi), ID_LANG_VI, "Tiếng Việt");
-        item(menu, MF_POPUP, sub.0 as usize, tr!("Language", "Ngôn ngữ"));
-    }
-    item(menu, MF_SEPARATOR, 0, "");
-    item(menu, MF_STRING, ID_EXIT, tr!("Exit", "Thoát"));
-    Ok(menu)
-}
-
-unsafe fn context_menu(hwnd: HWND) {
-    popup::close();
-    let Ok(menu) = build_menu() else { return };
-    let mut pt = POINT::default();
-    let _ = GetCursorPos(&mut pt);
-    // Open above the bar: the menu is in the ordinary band, so the taskbar may be drawn over it
-    let mut r = RECT::default();
-    let _ = GetWindowRect(hwnd, &mut r);
-    // Must be foreground or the menu won't close when clicking elsewhere
-    let _ = SetForegroundWindow(host());
-    let cmd = TrackPopupMenu(
-        menu,
-        TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_RIGHTALIGN,
-        pt.x,
-        r.top,
-        None,
-        host(),
-        None,
-    );
-    let _ = DestroyMenu(menu);
-    handle_command(hwnd, cmd.0 as usize);
-}
-
-unsafe fn handle_command(hwnd: HWND, command: usize) {
-    match command {
-        ID_AUTOSTART => {
-            if !autostart::set(!autostart::enabled()) {
-                let text = tr!(
-                    "Windows didn't allow starting with Windows. Turn LoadOwl on in Settings > Apps > Startup.",
-                    "Windows không cho bật khởi động cùng Windows. Hãy bật LoadOwl trong Cài đặt > Ứng dụng > Khởi động.",
-                );
-                message(text, MB_OK | MB_ICONINFORMATION);
-            }
-        }
-        id if (ID_SHOW..ID_SHOW + LABELS.len()).contains(&id) => {
-            let next = SHOWN.get() ^ (1 << (id - ID_SHOW));
-            if next != 0 {
-                set_shown(next);
-                let _ = sync();
-            }
-        }
-        id @ (ID_POS_RIGHT | ID_POS_LEFT) => {
-            LEFT.set(id == ID_POS_LEFT);
-            write_setting(POSITION_VALUE, LEFT.get() as u32);
-            reposition(false);
-        }
-        id @ (ID_PRIMARY | ID_ALL) => {
-            ALL.set(id == ID_ALL);
-            write_setting(ALL_VALUE, ALL.get() as u32);
-            let _ = sync();
-        }
-        id @ (ID_LANG_AUTO | ID_LANG_EN | ID_LANG_VI) => {
-            i18n::set_choice(match id {
-                ID_LANG_EN => Choice::En,
-                ID_LANG_VI => Choice::Vi,
-                _ => Choice::Auto,
-            });
-            let _ = InvalidateRect(Some(hwnd), None, false);
-        }
-        ID_EXIT => quit(),
-        _ => {}
-    }
 }
 
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -536,7 +448,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_ERASEBKGND => return LRESULT(1),
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE),
         WM_LBUTTONUP => popup::toggle(hwnd),
-        WM_RBUTTONUP => context_menu(hwnd),
+        WM_RBUTTONUP => context_menu(hwnd, false),
         WM_DPICHANGED | WM_DISPLAYCHANGE | WM_SETTINGCHANGE => update_position(hwnd),
         WM_APP_APPBAR if wp.0 as u32 == ABN_FULLSCREENAPP => update_position(hwnd),
         WM_DESTROY => {
@@ -544,6 +456,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             bars::forget(hwnd);
         }
         m if m == TASKBAR_CREATED.get() => {
+            reload_displays();
             // A new Explorer has forgotten the appbar registration
             appbar(hwnd, ABM_REMOVE);
             appbar(hwnd, ABM_NEW);

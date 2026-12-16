@@ -157,6 +157,20 @@ unsafe fn exercise_session() {
     POPUP.set(panel);
     let primary = fake_tray(instance, w!("Shell_TrayWnd"));
     let secondary = fake_tray(instance, w!("Shell_SecondaryTrayWnd"));
+    // Two independent screen identities on the same private desktop.
+    let fixture = |id| displays::Display {
+        id,
+        number: id as u32,
+        monitor: MonitorFromWindow(primary, MONITOR_DEFAULTTONEAREST),
+        primary: id == 1,
+        bounds: RECT {
+            right: 1920,
+            bottom: 1080,
+            ..Default::default()
+        },
+        tray: None,
+    };
+    displays::SCREENS.with(|list| *list.borrow_mut() = vec![fixture(1), fixture(2)]);
     sync().unwrap();
     let bars = bars::current();
     assert_eq!(bars.len(), 1);
@@ -164,9 +178,9 @@ unsafe fn exercise_session() {
     let bar = bars[0].hwnd;
     assert!(!IsWindowVisible(panel).as_bool());
 
-    let menu = build_menu().unwrap();
-    assert_eq!(GetMenuItemCount(Some(menu)), 9);
-    assert_eq!(GetMenuItemID(menu, 8), ID_EXIT as u32);
+    let menu = build_menu(bars[0], &displays::inventory()).unwrap();
+    assert_eq!(GetMenuItemCount(Some(menu)), 13);
+    assert_eq!(GetMenuItemID(menu, 12), ID_EXIT as u32);
     DestroyMenu(menu).unwrap();
 
     handle_command(bar, ID_AUTOSTART);
@@ -205,11 +219,11 @@ unsafe fn exercise_session() {
     );
 
     handle_command(bar, ID_SHOW + 2);
-    assert_eq!(load_shown(), 0b1111);
+    assert_eq!(Profile::load(1).metrics, 0b1111);
     handle_command(bar, ID_POS_LEFT);
-    assert_eq!(read_dword(SETTINGS_KEY, POSITION_VALUE), Some(1));
+    assert!(Profile::load(1).left);
     handle_command(bar, ID_POS_RIGHT);
-    assert_eq!(read_dword(SETTINGS_KEY, POSITION_VALUE), Some(0));
+    assert!(!Profile::load(1).left);
     for (cmd, expected) in [
         (ID_LANG_VI, Choice::Vi),
         (ID_LANG_EN, Choice::En),
@@ -228,6 +242,71 @@ unsafe fn exercise_session() {
     assert_eq!(pair[0].hwnd, bar);
     assert_eq!(pair[1].tray, secondary);
     let other = pair[1].hwnd;
+    // Menu highlighting changes only this window and never persists a preview.
+    PREVIEW.set(Some(pair[1]));
+    SendMessageW(panel, WM_MENUSELECT, Some(WPARAM(ID_SKIN + 1)), None);
+    assert_eq!(bars::find(other).unwrap().profile.skin, 1);
+    assert_eq!(Profile::load(2).skin, 0);
+    assert_eq!(bars::find(bar).unwrap().profile.skin, 0);
+    SendMessageW(panel, WM_MENUSELECT, Some(WPARAM(0xffff0000)), None);
+    PREVIEW.set(None);
+    assert_eq!(bars::find(other).unwrap().profile.skin, 0);
+    for cmd in [
+        ID_SHOW,
+        ID_SHOW + 2,
+        ID_SHOW + 3,
+        ID_SKIN + 2,
+        ID_ACCENT + 3,
+        ID_DENSITY + 1,
+        ID_WARN + 1,
+        ID_POS_LEFT,
+        ID_INSET + 2,
+    ] {
+        handle_command(other, cmd);
+    }
+    let custom = Profile {
+        metrics: 0b0110,
+        left: true,
+        inset: 2,
+        skin: 2,
+        compact: true,
+        accent: 3,
+        thresholds: 1,
+    };
+    assert_eq!(Profile::load(2), custom);
+    assert_eq!(bars::find(other).unwrap().profile, custom);
+    assert_eq!(Profile::load(1).metrics, 0b1111);
+    assert!(!Profile::load(1).left);
+    assert_eq!(Profile::load(1).skin, 0);
+    handle_command(other, ID_RESET);
+    assert_eq!(Profile::load(2), Profile::default());
+    assert_eq!(Profile::load(1).metrics, 0b1111);
+    custom.save(2);
+    let screens = displays::inventory();
+    displays::toggle(&screens, 1);
+    sync().unwrap();
+    assert_eq!(bars::current().len(), 1);
+    assert_eq!(bars::current()[0].hwnd, other);
+    displays::toggle(&screens, 2); // Last selected display is protected.
+    assert_eq!(displays::selected(&screens)[0].id, 2);
+    let mut unplugged = screens.clone();
+    unplugged[1].tray = None;
+    assert_eq!(displays::selected(&unplugged)[0].id, 1);
+    assert_eq!(displays::selected(&screens)[0].id, 2);
+    let mut swapped = screens.clone();
+    swapped[0].primary = false;
+    swapped[1].primary = true;
+    swapped.swap(0, 1);
+    assert_eq!(displays::selected(&swapped)[0].id, 2);
+    displays::mode(displays::PRIMARY);
+    bars::reconcile(&displays::selected(&swapped)).unwrap();
+    assert_eq!(bars::current()[0].id, 2);
+    sync().unwrap();
+    assert_eq!(bars::current()[0].id, 1);
+    let bar = bars::current()[0].hwnd;
+    handle_command(bar, ID_ALL);
+    let other = bars::current()[1].hwnd;
+    assert_eq!(bars::find(other).unwrap().profile, custom);
     let samples = || crate::with_monitor(|m| m.cpu_hist.len()).unwrap();
     let before = samples();
     for hwnd in [bar, other] {
@@ -257,6 +336,7 @@ unsafe fn exercise_session() {
     let secondary = fake_tray(instance, w!("Shell_SecondaryTrayWnd"));
     sync().unwrap();
     assert_eq!(bars::current().len(), 2);
+    assert_eq!(bars::current()[1].profile, custom);
     handle_command(bar, ID_PRIMARY);
     assert_eq!(read_dword(SETTINGS_KEY, ALL_VALUE), Some(0));
     assert_eq!(bars::current().len(), 1);
@@ -295,6 +375,12 @@ unsafe fn exercise_session() {
         );
     }
 
+    // Exercise keyboard panel dismissal, then verify the timer survives Alt+F4.
+    popup::detach(bar);
+    SendMessageW(bar, WM_LBUTTONUP, None, None);
+    assert!(IsWindowVisible(panel).as_bool());
+    SendMessageW(panel, WM_KEYDOWN, Some(WPARAM(27)), None);
+    assert!(!IsWindowVisible(panel).as_bool());
     // Simulate a shell restart. Sampling continues with zero bars and
     // the shared popup survives a close request.
     SendMessageW(panel, WM_CLOSE, None, None);
@@ -404,7 +490,26 @@ fn connected_taskbars() {
         MONITOR.with(|m| *m.borrow_mut() = Some(monitor));
         let panel = popup::create(GetModuleHandleW(None).unwrap().into()).unwrap();
         POPUP.set(panel);
-        ALL.set(true);
+        displays::MODE.set(displays::ALL);
+        let screens = displays::inventory();
+        let ids: Vec<_> = screens.iter().map(|s| s.id).collect();
+        let unique: std::collections::HashSet<_> = ids.iter().copied().collect();
+        assert_eq!(unique.len(), screens.len());
+        for (i, s) in screens.iter().enumerate() {
+            let p = Profile {
+                metrics: if i % 2 == 0 { 9 } else { 6 },
+                left: i == 1,
+                skin: (i % 3 + 1) as u32,
+                compact: i != 0,
+                inset: 1,
+                accent: 2,
+                thresholds: 1,
+            };
+            p.save(s.id);
+        }
+        SendMessageW(panel, WM_DISPLAYCHANGE, None, None);
+        let after = displays::inventory();
+        assert_eq!(ids, after.iter().map(|s| s.id).collect::<Vec<_>>());
         let trays = bars::taskbars(true);
         println!(
             "{} displays, {} Explorer taskbars",
@@ -429,6 +534,11 @@ fn connected_taskbars() {
                 .into_iter()
                 .find(|b| b.tray == tray)
                 .unwrap();
+            assert_eq!(bar.profile, Profile::load(bar.id));
+            assert_eq!(
+                screens.iter().find(|s| s.id == bar.id).unwrap().tray,
+                Some(tray)
+            );
             let visible = IsWindowVisible(bar.hwnd).as_bool();
             let mut rect = RECT::default();
             GetWindowRect(bar.hwnd, &mut rect).unwrap();
@@ -436,7 +546,7 @@ fn connected_taskbars() {
                 "{} DPI, visible={visible}, bounds={rect:?}",
                 GetDpiForWindow(tray)
             );
-            assert_eq!(visible, target_rect(tray).is_some());
+            assert_eq!(visible, target_rect(tray, bar.profile).is_some());
             if visible {
                 assert_eq!(
                     MonitorFromWindow(bar.hwnd, MONITOR_DEFAULTTONULL),
@@ -444,6 +554,18 @@ fn connected_taskbars() {
                 );
                 assert_eq!(GetDpiForWindow(bar.hwnd), GetDpiForWindow(tray));
             }
+        }
+        if screens.iter().filter(|s| s.tray.is_some()).count() > 1 {
+            let primary = screens.iter().find(|s| s.primary).unwrap();
+            displays::toggle(&screens, primary.id);
+            sync().unwrap();
+            assert!(bars::current().iter().all(|b| b.id != primary.id));
+            displays::toggle(&screens, primary.id);
+            sync().unwrap();
+            assert_eq!(
+                bars::current().len(),
+                screens.iter().filter(|s| s.tray.is_some()).count()
+            );
         }
         quit();
         DestroyWindow(panel).unwrap();

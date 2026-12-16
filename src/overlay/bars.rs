@@ -8,6 +8,8 @@ pub(super) struct Bar {
     pub hwnd: HWND,
     pub tray: HWND,
     pub detached: bool,
+    pub id: u64,
+    pub profile: Profile,
 }
 
 thread_local! {
@@ -47,18 +49,31 @@ pub(super) unsafe fn taskbars(all: bool) -> Vec<HWND> {
     trays
 }
 
-pub(super) unsafe fn reconcile(trays: &[HWND]) -> Result<()> {
+pub(super) fn set_profile(hwnd: HWND, profile: Profile) {
+    BARS.with(|bars| {
+        if let Some(bar) = bars.borrow_mut().iter_mut().find(|b| b.hwnd == hwnd) {
+            bar.profile = profile;
+        }
+    });
+}
+
+pub(super) unsafe fn reconcile(displays: &[displays::Display]) -> Result<()> {
     for bar in current() {
-        if !trays.contains(&bar.tray) || needs_owner(bar) {
+        if !displays
+            .iter()
+            .any(|d| d.tray == Some(bar.tray) && d.id == bar.id)
+            || needs_owner(bar)
+        {
             let _ = DestroyWindow(bar.hwnd);
         }
     }
     let mut failure = None;
-    for &tray in trays {
+    for display in displays {
+        let Some(tray) = display.tray else { continue };
         if BARS.with(|bars| bars.borrow().iter().any(|bar| bar.tray == tray)) {
             continue;
         }
-        match create(tray) {
+        match create(tray, display.id) {
             Ok(bar) => BARS.with(|bars| bars.borrow_mut().push(bar)),
             Err(err) => failure = Some(err),
         }

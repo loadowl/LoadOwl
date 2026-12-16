@@ -93,6 +93,8 @@ fn run() -> std::result::Result<(), (&'static str, windows::core::Error)> {
 
         let hinst: HINSTANCE = GetModuleHandleW(None).map_err(|e| ("module lookup", e))?.into();
         POPUP.set(popup::create(hinst).map_err(|e| ("detail window", e))?);
+        use windows::Win32::UI::Input::KeyboardAndMouse::{RegisterHotKey,MOD_ALT,MOD_CONTROL,MOD_SHIFT,MOD_NOREPEAT};
+        let _=RegisterHotKey(Some(POPUP.get()),1,MOD_ALT|MOD_CONTROL|MOD_SHIFT|MOD_NOREPEAT,b'L' as u32);
         overlay::sync().map_err(|e| ("taskbar overlay", e))?;
 
         let hooks = [EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_REORDER]
