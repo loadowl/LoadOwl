@@ -72,7 +72,11 @@ try {
 }
 # Reinstall in the temporary user's own folder. Simulate upgrading from
 # a pre-network profile. No opt-ins should appear or be rewritten on startup.
-$install = Join-Path ([IO.Path]::GetTempPath()) ("LoadOwl-" + [guid]::NewGuid().ToString('N'))
+# Start-Process -Credential can inherit TEMP from the runner. Resolve the
+# loaded account by SID so this test uses only the standard user's profile.
+$sid = $principal.Identity.User.Value
+$homePath = Get-ItemPropertyValue -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid" -Name ProfileImagePath
+$install = Join-Path $homePath ("LoadOwl-" + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $install
 $copy = Join-Path $install 'loadowl.exe'
 Copy-Item -LiteralPath $exe -Destination $copy
