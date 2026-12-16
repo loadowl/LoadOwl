@@ -8,6 +8,8 @@ $session = "LoadOwl-$([guid]::NewGuid().ToString('N'))"
 $trace = Join-Path $env:RUNNER_TEMP "$session.etl"
 $control = Join-Path $env:RUNNER_TEMP "$session.control"
 $bin = (Resolve-Path 'target/release/loadowl.exe').Path
+$profileKey = $null
+$restoreFeatures = $false
 
 # File creates, writes and new files, plus IPv4/IPv6 events. Keep the ETL private
 # to this VM. Only counts from our own processes are printed.
@@ -31,11 +33,11 @@ try {
     }
     if ($NetworkSpeeds) {
         # Only the disposable runner's profile, after the default trace.
-        $key = 'HKCU:\Software\LoadOwl'
-        if (!(Test-Path -LiteralPath $key)) { New-Item -Path $key | Out-Null }
-        $previous = Get-ItemPropertyValue -LiteralPath $key -Name Features -ErrorAction SilentlyContinue
-        New-ItemProperty -LiteralPath $key -Name Features -Value 131 -PropertyType DWord -Force | Out-Null
-        if ((Get-ItemPropertyValue -LiteralPath $key -Name Features) -ne 131) { throw 'Network opt-in failed' }
+        $profileKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\LoadOwl')
+        $previous = $profileKey.GetValue('Features', $null)
+        $profileKey.SetValue('Features', 131, [Microsoft.Win32.RegistryValueKind]::DWord)
+        $restoreFeatures = $true
+        if ($profileKey.GetValue('Features') -ne 131) { throw 'Network opt-in failed' }
     }
     $app = Start-Process -FilePath $bin -WindowStyle Hidden -PassThru
     try {
@@ -45,11 +47,15 @@ try {
         if (!$app.HasExited) { $app.Kill(); $app.WaitForExit() }
     }
 } finally {
-    logman.exe stop $session -ets
-    if ($LASTEXITCODE) { throw 'Could not stop the privacy trace.' }
-    if ($NetworkSpeeds -and $key) {
-        if ($null -eq $previous) { Remove-ItemProperty -LiteralPath $key -Name Features }
-        else { Set-ItemProperty -LiteralPath $key -Name Features -Value $previous }
+    try {
+        logman.exe stop $session -ets
+        if ($LASTEXITCODE) { throw 'Could not stop the privacy trace.' }
+    } finally {
+        if ($restoreFeatures) {
+            if ($null -eq $previous) { $profileKey.DeleteValue('Features', $false) }
+            else { $profileKey.SetValue('Features', $previous, [Microsoft.Win32.RegistryValueKind]::DWord) }
+        }
+        if ($profileKey) { $profileKey.Dispose() }
     }
 }
 
