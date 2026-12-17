@@ -1,5 +1,7 @@
 # Phase 2 verification
 
+[Latest Windows installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) · [Current verification](VERIFICATION.md#beta-3)
+
 **16 December 2026 · Windows 11 x64 · development build**
 
 Open **Settings** on the dashboard. Power and temperature start enabled. App ranking starts disabled and runs only while Apps is visible. In beta 2, minimizing Settings also stops ranking and discards the totals. Restoring Apps starts a new sample while keeping search and sorting. [Follow the example](GUIDE.md#investigate-a-cpu-spike).

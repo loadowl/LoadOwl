@@ -7,24 +7,24 @@
 
 # LoadOwl roadmap
 
-**17 December 2026 · Windows 11 x64 · Portable beta 2**
+**17 December 2026 · Windows 11 x64 · Beta 3 · Installer and portable ZIP**
 
-[Requirements](PRD.md) · [Verification](VERIFICATION.md) · [Hardware coverage](HARDWARE.md) · [Beta notes](PREVIEW.md) · [User guide](GUIDE.md)
+[Requirements](PRD.md) · [Verification](VERIFICATION.md) · [Hardware coverage](HARDWARE.md) · [Installation guide](PREVIEW.md) · [User guide](GUIDE.md)
 
 ## Current beta
 
-[Download LoadOwl for Windows 11 x64](https://github.com/loadowl/LoadOwl/releases/latest/download/loadowl.exe) · [Release notes and files](https://github.com/loadowl/LoadOwl/releases/latest) · [Verify the download](PREVIEW.md#files-and-verification)
+[Download the latest Windows installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) · [Release notes and files](https://github.com/loadowl/LoadOwl/releases/latest) · [Verify the download](PREVIEW.md#files-and-verification)
 
-Beta 2 remembers monitor setups, fits the dashboard to small screens and reduces repeated work at each refresh. The dashboard and quick menu ask before exiting.
+Beta 3 adds per-user setup, migration from a portable copy and optional daily update checks. Installed copies can verify and apply future updates on request. [Upgrade instructions](GUIDE.md#upgrade-roll-back-or-remove)
 
 <img src="taskbar.png" width="420" alt="Beta 2 widget with CPU, GPU, RAM and network readings">
 
-| Area | Beta 2 behavior |
+| Area | Beta 3 behavior |
 | --- | --- |
 | Taskbar | [Four layouts](GUIDE.md#widget-layouts), shared readings, adjustable background opacity and a quick menu. A welcome tip points to the widget on each launch. |
 | Displays | [Remembered monitor selections](GUIDE.md#show-loadowl-on-multiple-monitors), temporary fallback, vertical and horizontal previews and automatic fitting. |
 | Dashboard | [Responsive graphs](GUIDE.md#read-the-dashboard), current, peak and rated temperatures, battery and power, network rates and optional C: capacity. |
-| Settings | English and Vietnamese, keyboard access, scrolling, startup path repair, shared thresholds, pinned sensors and manual update checks. |
+| Settings | English and Vietnamese, keyboard access, scrolling, startup path repair, shared thresholds, pinned sensors and manual or optional daily update checks. |
 | Reliability | Missing counters leave gaps. History resets after long interruptions. Returning monitors and graphics adapter changes keep the correct identity. |
 | Performance | Matching widgets share rendering work. Adapter information is cached. App ranking stops when Settings is minimized. [Measurements](VERIFICATION.md#beta-2) |
 
@@ -41,6 +41,7 @@ The original estimates predated the compact widget and first beta review. The ta
 | 2 · App ranking | Implemented | [Grouped app totals and limitations](PHASE-2.md). Keep collection limited to the open Apps tab. |
 | First portable beta | [Published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1) | Track feedback on the unsigned x64 build and verify the remaining hardware configurations. |
 | Second portable beta | [Published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) | [Updates from beta 1 verified](https://github.com/loadowl/LoadOwl/actions/runs/50029400202). Track feedback on monitor selection, automatic fitting and upgrade behavior. |
+| Installer and updates | [Beta 3 published](https://github.com/loadowl/LoadOwl/releases/latest) | [Verified migration and release files](VERIFICATION.md#beta-3). Verify a live in-app upgrade when the next compatible version ships. |
 | 3 · Power and battery | Native readings available | Validate discharge across unplugged sessions before calculating watt-hours or estimating app impact. |
 | 4 · Local history | Planned, opt-in | Reconstruct a known spike after restart and verify retention, pause, deletion and recovery. |
 | 5 · Read-only local MCP | Planned, opt-in | Compare bounded results with the UI and test access denial and revocation. |
@@ -48,14 +49,14 @@ The original estimates predated the compact widget and first beta review. The ta
 | 7 · Stable launch | Planned | Review 1.0 acceptance tests and verify the published assets on a clean machine. |
 | 8 · Follow-up | Proposed | Use reported problems to prioritize fixes and evaluate reversible controls. |
 
-The [A–G engineering checkpoints](BESZEL-REVIEW.md#delivery-checkpoints) record how the monitor evolved. Saved history, app energy attribution and agent access remain outside both portable betas.
+The [A–G engineering checkpoints](BESZEL-REVIEW.md#delivery-checkpoints) record how the monitor evolved. Saved history, app energy attribution and agent access remain outside Beta 3.
 
 ## Release checklist
 
-### Beta 2 preparation
+### Beta 3 release
 
-- [x] Refresh the [user guide](GUIDE.md), README and [beta 2 notes](releases/v0.1.0-beta.2.md) using sample screens and fictional workloads. Verify the new defaults, upgrade path, physical test limits and unsigned status.
-- [x] Run the local tests, stage the portable x64 files and check the checksum, license and dependency notices. [Local results](VERIFICATION.md#beta-2)
+- [x] Publish the regular release and verify the installer, ZIP, checksums, notices and signed update manifest. [Release record](VERIFICATION.md#beta-3)
+- [x] Verify the [Beta 2 update notification](https://github.com/loadowl/LoadOwl/actions/runs/50060983464) and the one-time installation path on a standard account.
 - [ ] Repeat the [outstanding physical checks](VERIFICATION.md#remaining-hardware-checks) on dedicated hardware. Keep untested configurations visible in the coverage record.
 
 ### Publishing future betas
@@ -63,9 +64,9 @@ The [A–G engineering checkpoints](BESZEL-REVIEW.md#delivery-checkpoints) recor
 1. Check [Windows CI](../.github/workflows/ci.yml) for the exact commit. Review the hosted Explorer, clean account and privacy traces with network speeds off and on.
 2. Verify the [update key and release environment](RELEASING.md). Push the matching version tag from main. The [release workflow](../.github/workflows/release.yml) builds and tests the packages. The signing job automatically prepares a draft after verification.
 3. Check the draft notes and all nine assets. Verify the signed manifest, the three detached checksums, the portable ZIP, the Windows signature status and both notices. Keep the draft unpublished until the maintainer approves it.
-4. After approval, publish the prerelease and verify the downloads while signed out. [Test the public update check](DEVELOPMENT.md#manual-update-checks) from the preceding beta and switch the [README](../README.md#quick-start) and [portable guide](PREVIEW.md) to the verified files.
+4. After approval, publish with the approved release status and verify the downloads while signed out. [Test the public update check](DEVELOPMENT.md#manual-update-checks) from the preceding beta and switch the [README](../README.md#quick-start) and [installation guide](PREVIEW.md) to the verified files.
 
-See the [published beta 2 checks](VERIFICATION.md#beta-2) and [beta 1 verification record](VERIFICATION.md#public-beta-verification).
+See the [published Beta 3 checks](VERIFICATION.md#beta-3), [Beta 2 checks](VERIFICATION.md#beta-2) and [beta 1 verification record](VERIFICATION.md#public-beta-verification).
 
 ### First week and rollback
 
@@ -76,21 +77,21 @@ See the [published beta 2 checks](VERIFICATION.md#beta-2) and [beta 1 verificati
 
 ## Installation and updates
 
-Beta 2 remains portable on GitHub. The next distribution milestone is a per-user Windows installer. Review each stage before moving to the next.
+Beta 3 ships as a per-user Windows installer and a portable ZIP. The installed app can update in place. Portable users replace the files manually.
 
 | Phase | Scope |
 | --- | --- |
-| A · [Installer preview](DEVELOPMENT.md#local-installer-preview) | Local preview tested for one-click installation, startup, shortcuts, launch and uninstall. |
-| B · [Migration](DEVELOPMENT.md#portable-migration) | Local preview tested for portable startup migration, disabled startup, repair and retained monitor settings. |
-| C · Update controls | Local preview with manual checks by default, optional daily checks and beta releases, dashboard notifications, release notes, skip and 24-hour reminders. |
-| D · [In-app updates](UPDATES.md) | Local preview tested with a temporary signing key. A user action starts verification, installation, restart and recovery on failure. The tagged app embeds the production update key. |
-| E · [Release packaging](RELEASING.md) | Local package and signing rehearsal passed. CI tests disposable keys. Tagged releases require the production update key. Windows binaries remain unsigned. |
-| F · [Beta 3 candidate](releases/v0.1.0-beta.3.md) | Verify migration from the published portable Beta 2, signed update recovery and draft contents. Keep the public download on Beta 2 until manual approval. |
+| A · [Installer preview](DEVELOPMENT.md#local-installer-preview) | Verified one-click installation, startup, shortcuts, launch and uninstall. |
+| B · [Migration](DEVELOPMENT.md#portable-migration) | Verified portable startup migration, disabled startup, repair and retained monitor settings. |
+| C · Update controls | Manual checks by default, optional daily checks and beta releases, dashboard notifications, release notes, skip and 24-hour reminders. |
+| D · [In-app updates](UPDATES.md) | Recovery tested with a temporary signing key. A user action starts verification, installation, restart and recovery on failure. The tagged app embeds the production update key. |
+| E · [Release packaging](RELEASING.md) | Tagged packaging and signing passed. CI tests disposable keys. Tagged releases require the production update key. Windows binaries remain unsigned. |
+| F · [Beta 3](releases/v0.1.0-beta.3.md) | Published and verified. The main download now uses the latest installer. |
 | G · Distribution | Evaluate WinGet and Microsoft Store packaging. |
 
 ## Deferred decisions
 
-The initial distribution is a portable executable. Store packaging needs a separate LoadOwl identity. Decide on signing, WinGet and additional architectures after validating the portable release. A driver, cloud dashboard, remote agent endpoint and unattended system changes are outside 1.0.
+Windows code signing, WinGet and additional architectures remain open. Store packaging needs a separate LoadOwl identity. A driver, cloud dashboard, remote agent endpoint and unattended system changes are outside 1.0.
 
 ## Credit
 

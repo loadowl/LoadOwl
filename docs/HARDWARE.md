@@ -9,7 +9,7 @@
 
 [User guide](GUIDE.md) · [Verification](VERIFICATION.md) · [Report an issue](https://github.com/loadowl/LoadOwl/issues)
 
-The portable build targets **Windows 11 x64**. LoadOwl runs as a standard user. Available counters depend on the device, Windows configuration, firmware and drivers. In beta 2 an ellipsis marks a CPU or GPU counter warming up. A dash indicates an unavailable reading. A measured 0% means idle. Coverage is limited to the configurations below.
+The [latest installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) and [portable ZIP](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Portable-x64.zip) target **Windows 11 x64**. LoadOwl runs as a standard user. Available counters depend on the device, Windows configuration, firmware and drivers. An ellipsis marks a CPU or GPU counter warming up. A dash indicates an unavailable reading. A measured 0% means idle. Coverage is limited to the configurations below.
 
 ## Physical hardware
 
@@ -60,7 +60,7 @@ Automatic temperature selection tries GPU temperature first, then a labeled zone
 
 On 17 December 2026 we checked the ASUS ProArt PX13 HN7306EAC with BIOS HN7306EAC.310. The firmware’s ACPI table links the THRM zone’s `_TMP` method to `RTMP`, which reads the embedded controller’s `ECPU` field. The zone also lists the processors under `_PSL`. LoadOwl identifies this board and firmware version and uses the Windows thermal-zone counter for **CPU · THRM**. It does not read the embedded controller directly or treat the hottest zone on other machines as CPU temperature.
 
-The beta 2 dashboard shows **No verified sensor** on PCs without a confirmed CPU mapping. A known CPU rating can still appear in **Rated max**.
+The dashboard shows **No verified sensor** on PCs without a confirmed CPU mapping. A known CPU rating can still appear in **Rated max**.
 
 The **Current** and **Peak** numbers for **CPU · THRM** reflect the firmware zone. AMD lists a [100°C maximum operating junction temperature for the Ryzen AI Max+ 395](https://www.amd.com/en/support/downloads/drivers.html/processors/ryzen/ryzen-ai-max-series/amd-ryzen-ai-max-plus-395.html). The two measurements may differ. Other CPU models show a dash until their ratings are verified.
 

@@ -7,9 +7,9 @@
 
 # LoadOwl privacy
 
-## Beta 2
+## Beta 3
 
-This page covers the [published Windows beta 2](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2). The [beta 1 privacy notes](https://github.com/loadowl/LoadOwl/blob/v0.1.0-beta.1/PRIVACY.md) describe the earlier defaults.
+The [Windows installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) and portable ZIP share the same monitoring and privacy defaults. See the [Beta 2 privacy notes](https://github.com/loadowl/LoadOwl/blob/v0.1.0-beta.2/PRIVACY.md) for the earlier portable version.
 
 LoadOwl reads performance counters and hardware information locally. It holds up to 60 samples per graph in memory. Exiting the app discards those samples. It does not write a metrics database or send analytics or crash reports. Monitoring and opening Settings work offline.
 
@@ -25,9 +25,9 @@ Network speeds are on by default for new profiles. LoadOwl keeps existing saved 
 
 App ranking is off by default. While the Apps tab is open, a local worker reads executable names and resource counters. It uses process IDs and start times internally to calculate rates and avoid combining unrelated samples when Windows reuses an ID. Only totals grouped by executable name reach the table. Leaving Apps or minimizing Settings discards those totals and stops the worker. Restoring Settings starts a new sample if Apps is still selected. LoadOwl saves no search terms, command lines or activity history.
 
-The portable app saves feature switches (`Features`), disabled sensor readers (`DisabledProviders`), any pinned sensor identifiers (`PowerSource` and `TemperatureSource`), display preferences and language under `HKEY_CURRENT_USER\Software\LoadOwl`. **Start with Windows** is on by default. The first launch with this default sets `StartupInitialized` and, if missing, adds a value named `LoadOwl` under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`. That value contains the quoted executable path. Uncheck **Settings → General → Start with Windows** to remove the entry. LoadOwl remembers that registration was attempted and leaves the entry alone on later launches. If it points to another copy, choose **Use this version** to replace the path with the running executable. Simply testing a preview leaves your existing path intact.
+LoadOwl saves feature switches (`Features`), disabled sensor readers (`DisabledProviders`), any pinned sensor identifiers (`PowerSource` and `TemperatureSource`), display preferences and language under `HKEY_CURRENT_USER\Software\LoadOwl`. **Start with Windows** is on by default. Setup or the first portable launch with this default sets `StartupInitialized` and, if missing, adds a value named `LoadOwl` under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`. That value contains the quoted executable path. Uncheck **Settings → General → Start with Windows** to remove the entry. LoadOwl remembers that registration was attempted and leaves the entry alone on later launches. When using portable files alone, choose **Use this version** to replace an old sign-in path.
 
-The local installer preview checks the current user's LoadOwl startup entry, profile and Windows uninstall record. It can move a recognized portable startup path to the installed copy. It leaves other files and saved settings in place. The preview app uses the installed copy for new startup registrations when the Windows record and the expected executable match. **Repair startup** is available if the entry points elsewhere. These checks run locally.
+The installer checks the current user's LoadOwl startup entry, profile and Windows uninstall record. It can move a recognized portable startup path to the installed copy. It leaves other files and saved settings in place. LoadOwl uses the installed copy for new startup registrations when the Windows record and the expected executable match. **Repair startup** is available if the entry points elsewhere. These checks run locally.
 
 The welcome tip runs locally each time the app starts. It appears once per launch, can be replayed from **About** and keeps no record of whether you have seen it. Older versions may have left a `WelcomePending` value, which this version ignores.
 
@@ -35,13 +35,13 @@ The shared layout, readings, opacity, position and thresholds live under `Softwa
 
 On vertical taskbars, LoadOwl uses Windows UI Automation to find free space. It requests control types, visibility and bounding rectangles from the taskbar. It keeps button positions in memory and does not request button names or inspect window contents.
 
-To remove LoadOwl, turn off startup, select **Exit LoadOwl** and delete the executable. To reset preferences, remove only the `LoadOwl` preferences key above while the app is closed. Resetting preferences also resets the startup default. The original Taskbar Monitor uses separate settings.
+To uninstall, choose **Exit LoadOwl** and remove LoadOwl in **Windows Settings → Apps → Installed apps**. The uninstaller removes only a sign-in entry pointing to the installation. For a portable-only copy, disable startup before exiting and deleting its files. To reset preferences, remove only the `LoadOwl` preferences key above while the app is closed. Resetting preferences also resets the startup default. The original Taskbar Monitor uses separate settings.
 
 ## Optional updates and external links
 
-**Settings → About → Check for updates** makes a single HTTPS request for public LoadOwl releases at `api.github.com`. GitHub receives the request IP address and a generic LoadOwl user agent. LoadOwl compares versions on your PC. It sends no installed version, account token, settings, hardware details or readings. In the published Beta 2 build the result stays in memory until you exit, and checks are manual.
+**Settings → About → Check for updates** makes a single HTTPS request for public LoadOwl releases at `api.github.com`. GitHub receives the request IP address and a generic LoadOwl user agent. LoadOwl compares versions on your PC. It sends no installed version, account token, settings, hardware details or readings.
 
-In the **local installer preview**, checks also default to manual. You can allow one automatic GitHub check every 24 hours while LoadOwl runs. A manual check restarts that interval. Beta releases require separate opt-in. The preview saves the two preferences, the last attempt time, an available release tag and any reminder or skip choice under `HKEY_CURRENT_USER\Software\LoadOwl\Updates`. Disabling daily checks prevents future automatic requests. Neither build automatically downloads or installs updates.
+Update checks default to manual. You can allow one automatic GitHub check every 24 hours while LoadOwl runs. A manual check restarts that interval. Beta releases require separate opt-in. LoadOwl saves the two preferences, the last attempt time, an available release tag and any reminder or skip choice under `HKEY_CURRENT_USER\Software\LoadOwl\Updates`. Disabling daily checks prevents future automatic requests. Updates download and install only on request.
 
 On an eligible installed build, selecting **Update & restart** requests the selected release's signed manifest and installer from `github.com` and GitHub's release asset servers. GitHub receives the requested tag and filenames, IP address and generic user agent. These requests include no readings or preferences. [Update files and rollback copies](docs/UPDATES.md) stay under the installation folder in `.update`. The previous files are kept if recovery fails.
 

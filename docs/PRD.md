@@ -7,13 +7,13 @@
 
 # LoadOwl product requirements
 
-**Revision 3 · 17 December 2026 · Windows 11 x64 · MIT**
+**Revision 4 · 17 December 2026 · Windows 11 x64 · MIT**
 
-[Roadmap and launch checklist](PLAN.md) · [Development notes](DEVELOPMENT.md) · [Privacy](../PRIVACY.md)
+[Latest Windows installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) · [Roadmap and launch checklist](PLAN.md) · [Development notes](DEVELOPMENT.md) · [Privacy](../PRIVACY.md)
 
 ## Product decision
 
-[LoadOwl beta 2](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) focuses on live taskbar readings and working across different monitor setups. A user can check CPU, GPU and memory load, inspect recent graphs, compare supported sensors and optionally rank active apps. The widget must work without saved history, a server or an account. See the [beta scope and open checks](PLAN.md#current-beta).
+[LoadOwl Beta 3](https://github.com/loadowl/LoadOwl/releases/latest) focuses on live taskbar readings and working across different monitor setups. A user can check CPU, GPU and memory load, inspect recent graphs, compare supported sensors and optionally rank active apps. The widget must work without saved history, a server or an account. See the [beta scope and open checks](PLAN.md#current-beta).
 
 The following scenario guides longer-term work. A user hears the fans spin up during a call. Twenty minutes later, the machine is quiet. They should be able to select the time, see which resources changed and identify the apps most likely involved. If LoadOwl has no evidence for that period, it must say so.
 
@@ -30,9 +30,9 @@ The primary users are Windows laptop owners, people working across several displ
 ## Release rules
 
 - **Local processing.** No accounts, telemetry, remote inference, automatic downloads or network listener. Monitoring works offline as an ordinary Windows user. No mandatory driver or background Windows service.
-- **Feature defaults.** Enable power, temperature, network speeds and portable sign-in startup on new profiles. Honor saved switches during upgrades. C: capacity, app ranking, CPU core bars and processor utility remain opt-in.
+- **Feature defaults.** Enable power, temperature, network speeds and sign-in startup on new profiles. Honor saved switches during upgrades. C: capacity, app ranking, CPU core bars and processor utility remain opt-in.
 - **Startup and navigation.** Once per launch, point to one visible widget for ten seconds without taking focus. Respect reduced motion and contrast themes. Keep the welcome tip replayable in About. The quick menu changes multiple readings without reopening. On a narrow display, stack dashboard sections and keep the actions reachable. Settings must scroll to the focused control.
-- **Opt-in persistence.** Default to a 60-sample memory buffer. Saving history, recording app identities and allowing agent queries are separate choices. Portable startup at sign-in defaults to on, with a persistent opt-out in General.
+- **Opt-in persistence.** Default to a 60-sample memory buffer. Saving history, recording app identities and allowing agent queries are separate choices. Daily online checks and beta notifications are opt-in. Installed copies require user approval for a verified update and restart. Portable copies use manual replacement.
 - **Evidence quality.** Each reading carries a timestamp, unit, source and status. Distinguish measured, estimated, unavailable, stale and access denied. Do not turn missing data into zero. Show coverage when ranking apps and avoid claims of proven causality.
 - **Low overhead.** Proposed budgets on a documented reference laptop and desktop are average CPU below 1% of total machine capacity and private memory under 40 MiB for the default collapsed view. After a two-minute warmup, sample for 15 minutes at idle, then repeat with two displays and separately with history enabled. Record median and 95th-percentile UI latency. Aim for panel opening under 200 ms at the 95th percentile over 30 opens. Report hardware, Windows build, power mode and feature settings.
 - **Usability.** Preserve English and Vietnamese. Support Windows scaling, keyboard navigation, high contrast and text labels for warnings. Do not cover shell controls or take focus during periodic refreshes.
@@ -135,13 +135,13 @@ Default to aggregate metrics. Require separate access for identities and history
 - Show an evidence summary with time, affected metric, comparison window, probable contributors and missing evidence. Link to Task Manager or Power settings after a click.
 - Offer no automatic changes. Explain trade-offs such as performance versus battery life. Suppress suggestions when data is insufficient.
 - Complete a seven-day trial covering resume, multi-monitor docking, unsupported hardware, storage limits, startup and upgrade. Measure overhead with optional features off and on.
-- Verify the portable package, checksum, license, privacy notice, screenshots, release notes and removal instructions. Test upgrading and returning to the prior build without destroying data.
+- Verify the installer, portable ZIP, signed update manifest, checksums, license, privacy notice, screenshots, release notes and removal instructions. Test upgrading and returning to the prior build without destroying data.
 
 **Exit test.** A tester unfamiliar with the code can diagnose the sample incident using the UI alone, repeat it through the optional agent and remove all saved history. Meet the release rules and close all launch blockers.
 
 ## Phase 7 · Launch and support
 
-Follow the [release checklist](PLAN.md#release-checklist). Publish the portable executable with attribution and checksum. Verify a signed-out download, hash and clean-machine launch. Only then mark 1.0 available in the README. Record the public URL, tag, commit, artifact hash, verification environment and known issues. Review reports on days 1, 3 and 7 without collecting telemetry.
+Follow the [release checklist](PLAN.md#release-checklist). Publish the installer, portable ZIP, attribution, checksums and signed update manifest. Verify a signed-out download, hash and clean-machine launch. Only then mark 1.0 available in the README. Record the public URL, tag, commit, artifact hash, verification environment and known issues. Review reports on days 1, 3 and 7 without collecting telemetry.
 
 ## Phase 8 · Optional management after 1.0
 

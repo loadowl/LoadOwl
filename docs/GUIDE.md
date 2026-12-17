@@ -7,11 +7,11 @@
 
 # User guide
 
-**[Download LoadOwl](https://github.com/loadowl/LoadOwl/releases/latest/download/loadowl.exe)** · [Latest release and all files](https://github.com/loadowl/LoadOwl/releases/latest) · [Verify the download](PREVIEW.md#files-and-verification)
+**[Download the Windows installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe)** · [Latest release and all files](https://github.com/loadowl/LoadOwl/releases/latest) · [Verify the download](PREVIEW.md#files-and-verification)
 
 [Overview](../README.md) · [Hardware compatibility](HARDWARE.md) · [Privacy](../PRIVACY.md)
 
-Run `loadowl.exe` from a permanent folder as a standard Windows user. Look beside the notification area on each available taskbar. New profiles follow Windows with the Blue accent, comfortable spacing and the Balanced layout. CPU, GPU, RAM, temperatures where supported, and upload and download speeds are visible by default. Screenshots here show the Windows UI with sample readings and fictional apps. Your sensors and available space will differ.
+Run `LoadOwl-Setup.exe` as a standard user. Setup installs for your account and adds LoadOwl to Start. For a [portable copy](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Portable-x64.zip), extract the ZIP into a permanent folder and launch `loadowl.exe`. Look beside the notification area on each available taskbar. New profiles follow Windows with the Blue accent, comfortable spacing and the Balanced layout. CPU, GPU, RAM, temperatures where supported, and upload and download speeds are visible by default. Screenshots here show the Windows UI with sample readings and fictional apps. Your sensors and available space will differ.
 
 <img src="taskbar.png" width="420" alt="Balanced widget with CPU, GPU, temperatures, RAM, upload and download">
 
@@ -64,7 +64,9 @@ Open **Settings → General**. The default readings use Windows counters and dri
 
 Settings opens on the display where you invoked the widget. If the window is too small for the controls, use the scrollbars or the mouse wheel. **Tab** and **Shift+Tab** move between controls and bring the focused control into view. On a button, **Page Up** and **Page Down** scroll the page. Press **Alt** to see tab shortcuts.
 
-Turn on **App ranking** to show the Apps tab. LoadOwl samples apps only while the Apps tab is open and Settings is visible. Minimizing Settings stops the worker and clears the results. Restoring Settings keeps the search and sort order and starts a fresh sample. Leaving Apps also stops the worker. **Start with Windows** appears below Network speeds and starts enabled for the portable app. When you first run the portable app, LoadOwl registers it for your Windows account. If you turned startup off in beta 1, that choice carries over. Clear the checkbox to remove it. Your choice survives restarts. If another copy is registered, General shows **Startup points to another copy**. Choose **Use this version** to start the running copy at sign-in. Leave the setting alone when testing a temporary preview.
+Turn on **App ranking** to show the Apps tab. LoadOwl samples apps only while the Apps tab is open and Settings is visible. Minimizing Settings stops the worker and clears the results. Restoring Settings keeps the search and sort order and starts a fresh sample. Leaving Apps also stops the worker.
+
+**Start with Windows** appears below Network speeds. New profiles default to on. Setup preserves a previous opt-out. Clear the checkbox to remove the sign-in entry. If startup points elsewhere, choose **Repair startup** to use the registered installation. Without an installation, **Use this version** registers the running portable copy.
 
 Expand [General → Advanced](settings-advanced.png) for two CPU options. **Processor utility** accounts for CPU speed. Leave it off for busy time, the fraction of the interval the processors spent working. **CPU core bars** adds one dashboard bar per logical processor. Both options start off.
 
@@ -211,7 +213,9 @@ Suppose the taskbar shows **18% CPU** while you export a document. The one-minut
 
 ## Updates and feedback
 
-Open **Settings → About** to see the installed version. Choose **Check for updates** to compare it with recent public releases. Stable builds skip prereleases. Preview builds also check for newer previews. If an update is available, choose **View** to open [GitHub Releases](https://github.com/loadowl/LoadOwl/releases) and review the notes before downloading. Nothing installs automatically.
+Open **Settings → About → Check for updates**. Choose **View** to read the release notes. A dot on the dashboard gear signals an available update. You can skip that version, request a reminder in 24 hours or restore its notification.
+
+**Check GitHub daily for updates** and **Include beta releases** default to off. Enable the second option to see future beta tags, even when GitHub lists them as regular releases. Daily checks run only while LoadOwl is open. Updates download only when you choose **Update & restart**.
 
 ![LoadOwl About with version, manual update check, feedback and author links](settings-about.png)
 
@@ -224,8 +228,10 @@ If the check cannot access the public feed, open **GitHub Releases** in your bro
 
 ## Upgrade, roll back or remove
 
-- **Upgrade from beta 1.** Open **Settings → About → Check for updates** and choose **View v0.1.0-beta.2**. On [GitHub Releases](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2), download the four files under **Assets** and [verify the checksum](PREVIEW.md#files-and-verification). Keep a backup of the previous files. Choose **Exit LoadOwl**, replace the files in the same folder and start `loadowl.exe` again. Check the version in About and confirm your startup path and display selection.
-- **Roll back.** Exit the new copy. Restore the previous files from your backup or [download beta 1](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1). Keep your preferences and check any options the older build does not recognize. A first-time installation can simply be removed.
-- **Remove.** Clear **Start with Windows**, choose **Exit LoadOwl** and delete the portable files. Preferences remain in your account until you remove them. See the [registry locations and reset instructions](../PRIVACY.md). LoadOwl does not own the original Taskbar Monitor settings.
+- **From Beta 2 or earlier.** Choose **Exit LoadOwl** and confirm. Run the [latest installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) once and review **Start with Windows**. Verify the new version under **About** and check your display selection before removing the old portable files.
+- **Installed copy.** For future releases, choose **Update & restart**. LoadOwl checks the signed manifest and installer before closing. If the new build fails to start, the helper tries to restore the previous files. See [recovery instructions](UPDATES.md#restart-and-recovery) if a backup remains.
+- **Stay portable.** Exit LoadOwl, keep a backup and replace the four files with the contents of the [verified ZIP](PREVIEW.md#files-and-verification).
+- **Roll back manually.** Exit and uninstall the installed version first. Restore a trusted backup or use the [Beta 2 portable release](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2). Confirm your startup preference after switching.
+- **Remove.** Exit LoadOwl and uninstall through **Windows Settings → Apps → Installed apps**. For a portable-only setup, disable startup before exiting and delete the extracted files. [Preferences remain in your account](../PRIVACY.md) until you reset them.
 
 Use one overlay at a time to avoid covering the same taskbar area. To report a problem, include the Windows build, display scale, selected options and steps to reproduce. Omit real process names, usernames, serial numbers and full desktop screenshots.

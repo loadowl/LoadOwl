@@ -5,47 +5,56 @@
 
 **Your PC's vitals, right on the taskbar.**
 
-# Portable beta
+# Install LoadOwl on Windows 11 x64
 
-**Windows 11 x64 · Portable · Unsigned**
+**[Download the latest installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe)** · [Installer SHA-256](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe.sha256) · [All release files](https://github.com/loadowl/LoadOwl/releases/latest)
 
-**[Download LoadOwl for Windows 11 x64](https://github.com/loadowl/LoadOwl/releases/latest/download/loadowl.exe)** · [Latest release and all files](https://github.com/loadowl/LoadOwl/releases/latest)
+## Choose a download
 
-Keep the [SHA-256 checksum](https://github.com/loadowl/LoadOwl/releases/latest/download/loadowl.exe.sha256), [MIT license](https://github.com/loadowl/LoadOwl/releases/latest/download/LICENSE) and [third-party notices](https://github.com/loadowl/LoadOwl/releases/latest/download/THIRD-PARTY.txt) in the same folder. [Beta 1](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1) remains available for rollback.
+| | Installer | Portable |
+| --- | --- | --- |
+| Download | [LoadOwl-Setup.exe](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) | [LoadOwl-Portable-x64.zip](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Portable-x64.zip) |
+| Setup | Installs for your Windows account and adds a Start menu shortcut | Extract all four files into a permanent folder and run `loadowl.exe` |
+| Startup | Choose during setup or change it later in **General** | On for a new profile, adjustable in **General** |
+| Updates | Choose **Update & restart** when a compatible release is available | Exit the widget and replace the extracted files manually |
+| Removal | Use **Windows Settings → Apps → Installed apps → LoadOwl** | Disable startup, exit and delete the extracted files |
 
-<img src="taskbar.png" width="420" alt="Beta 2 with CPU, GPU, RAM, temperatures and both network directions">
+Both versions run as a standard user and share your preferences. The Windows binaries are unsigned. Windows may show an unknown publisher warning. LoadOwl retrieves the signed manifest during an in-app update.
+
+## Files and verification
+
+Download the [installer checksum](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe.sha256) or [ZIP checksum](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Portable-x64.zip.sha256) alongside the matching download. Open PowerShell in that folder. For the portable version, change the first line to `$file = 'LoadOwl-Portable-x64.zip'`.
+
+```powershell
+$file = 'LoadOwl-Setup.exe'
+$expected = (Get-Content -Raw -LiteralPath "$file.sha256" -ErrorAction Stop).Trim()
+$actual = (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash.ToLowerInvariant()
+if ($expected -cne "$actual  $file") { throw 'Checksum mismatch. Do not run this download.' }
+'Checksum matches'
+```
+
+If a checksum differs, download both files again from the [same release](https://github.com/loadowl/LoadOwl/releases/latest). The [verification record](VERIFICATION.md#beta-3) lists the hashes for Beta 3.
+
+## First run
+
+1. If LoadOwl is running, choose **Exit LoadOwl** and confirm. Run `LoadOwl-Setup.exe` once. Setup installs to `%LOCALAPPDATA%\Programs\LoadOwl`.
+2. Choose **Start with Windows**, a desktop shortcut and optional daily update checks. Existing startup opt-outs are respected. Setup leaves your old portable files in place and can move a recognized startup entry to the installed copy.
+3. Click the readings beside the clock to open the dashboard. Check **Settings → About** for your version and **General** for startup. If offered, **Repair startup** points the sign-in entry to the installed copy.
+
+**Coming from Beta 2?** The old app can show the release link. Run the installer once to switch to in-app updates. Keep your old files until you have confirmed the new widget and your display preferences. See [upgrade and rollback](GUIDE.md#upgrade-roll-back-or-remove).
+
+<img src="taskbar.png" width="420" alt="LoadOwl with CPU, GPU, RAM, temperatures and network speeds">
 
 ## What you can try
 
-- Launch beta 2 and look for the [welcome tip](GUIDE.md#find-the-widget). Right-click the readings to toggle metrics, load bars or startup. Press **S** in the menu for Settings.
+- Launch LoadOwl and look for the [welcome tip](GUIDE.md#find-the-widget). Right-click the readings to toggle metrics, load bars or startup. Press **S** in the menu for Settings.
 - Choose where to show the widget at home and at work. Check that [monitor selections](GUIDE.md#show-loadowl-on-multiple-monitors) return when you reconnect. All selected displays share one design.
 - Try [four layouts in light and dark](GUIDE.md#widget-layouts), set background opacity and check the [side taskbar preview](settings-side.png) on supported Windows systems.
 - Click to compare the last minute of activity with current temperatures and peak readings. **More sensors** lets you pin the power or temperature source.
 - Look for upload above download on the widget. Compare the selected adapter with Windows, then switch back to Automatic. [Network speed controls](GUIDE.md#show-network-speeds)
 - Add C: capacity and CPU core bars to the dashboard. Turn on [app ranking](GUIDE.md#investigate-a-cpu-spike) to investigate a spike. Minimize Settings and restore it to start a fresh sample.
 
-![Beta 2 dashboard with sample values and actions on the right](dashboard.png)
-
-## Files and verification
-
-The portable package contains `loadowl.exe`, `loadowl.exe.sha256`, `LICENSE` and `THIRD-PARTY.txt`. Keep the notices with the executable. Run these commands in PowerShell from the folder containing the files.
-
-```powershell
-$expected = (Get-Content -Raw -LiteralPath .\loadowl.exe.sha256).Trim()
-$actual = (Get-FileHash -LiteralPath .\loadowl.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($expected -cne "$actual  loadowl.exe") { throw 'Checksum mismatch' }
-Get-AuthenticodeSignature -LiteralPath .\loadowl.exe | Select-Object Status
-```
-
-Use the checksum supplied with your exact executable. Local and hosted builds can differ. The [published beta 2 executable](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe) is 828,416 bytes (809 KiB). Its [SHA-256](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe.sha256) is `f9608cd293b82d63fbddd0b81af76414e5c080884dffa8de79a40f992dd9dd72`. The signature check reports `NotSigned`.
-
-## First run
-
-Keep the executable in a permanent folder and run it as a standard user. **Start with Windows** defaults to on. Turn it off in **General**. A new beta 2 profile enables power and temperature collection and shows network speeds. App ranking stays off. In beta 1, network speeds start off.
-
-On upgrade, saved feature switches carry over. The primary display’s existing design becomes the shared widget. LoadOwl imports the previous taskbar selection for a matching monitor setup. Existing per-display preferences stay available for rollback. If startup points to a different copy, **Use this version** in General registers the running executable. [Privacy and removal](../PRIVACY.md)
-
-See [Settings → About](GUIDE.md#updates-and-feedback) for the installed version, manual update checks, GitHub Releases and feedback links.
+![LoadOwl dashboard with sample values and actions on the right](dashboard.png)
 
 ## Known limits
 

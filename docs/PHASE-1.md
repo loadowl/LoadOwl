@@ -1,5 +1,7 @@
 # Phase 1 verification
 
+[Latest Windows installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) · [Current verification](VERIFICATION.md#beta-3)
+
 16 December 2026 · LoadOwl 0.1.0-dev · Windows 11 x64
 
 The [Phase 1 features](PRD.md#phase-1--multiple-displays-and-windows-skins) are implemented. The acceptance run combines physical displays, a disposable Windows runner and simulated topology changes. The maintainer accepted simulations for the disruptive display changes in this phase. This checkpoint preceded the [first public beta](VERIFICATION.md#public-beta-verification).

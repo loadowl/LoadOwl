@@ -1,5 +1,7 @@
 # Phase 0 verification
 
+[Latest Windows installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) · [Current verification](VERIFICATION.md#beta-3)
+
 16 December 2026 · Windows x64 · LoadOwl 0.1.0-dev · [Passing Windows run on d9c3502](https://github.com/loadowl/LoadOwl/actions/runs/49769139816)
 
 [Requirements](PRD.md#phase-0--independent-foundation) · [Windows CI](https://github.com/loadowl/LoadOwl/actions/workflows/ci.yml) · [Reproduction steps](#reproduce)

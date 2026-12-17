@@ -24,7 +24,7 @@ See the [Phase 0 verification record](PHASE-0.md) for offline tests, popup timin
 
 ## Local installer preview
 
-The published Beta 2 ships as portable files. The Beta 3 candidate also includes setup. The [installer source](../installer/LoadOwl.iss) wraps those same four files in a per-user Windows setup. Use PowerShell 7, the x64 MSVC toolchain above and [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7.3. Fetch Cargo dependencies once before building offline.
+[Download the latest Windows installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) or [verify the published files](PREVIEW.md#files-and-verification). The [installer source](../installer/LoadOwl.iss) wraps the four portable files in a per-user Windows setup. Use PowerShell 7.2 or newer, the x64 MSVC toolchain above and [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7.3. Fetch Cargo dependencies once before building offline.
 
 ```powershell
 cargo fetch --locked
@@ -36,7 +36,7 @@ Both scripts accept `-Compiler` for a custom path to `ISCC.exe`. To reuse a veri
 
 The build places `LoadOwl-Setup.exe` and its SHA-256 file in the Cargo target directory under `installer`. The test script builds a separate installer with a unique app name, temporary shortcuts, a test registry key and no automatic launch. It exercises installation, startup defaults, opting out, reinstalling and uninstalling. It does not modify the real startup entry.
 
-To review the real installer, exit LoadOwl first. The single screen offers startup and a desktop shortcut. Installation writes to `%LOCALAPPDATA%\Programs\LoadOwl`, creates a Start menu shortcut, registers an uninstaller under **Settings → Apps → Installed apps** and launches the widget. Silent installation skips launch. Removal retains widget preferences and removes the startup entry only if it still points to the installed app.
+To review the real installer, exit LoadOwl first. The single screen offers startup, daily update checks and a desktop shortcut. Installation writes to `%LOCALAPPDATA%\Programs\LoadOwl`, creates a Start menu shortcut, registers an uninstaller under **Settings → Apps → Installed apps** and launches the widget. Silent installation skips launch. Removal retains widget preferences and removes the startup entry only if it still points to the installed app.
 
 ### Portable migration
 
@@ -44,7 +44,7 @@ Setup uses the current user's LoadOwl startup entry and profile. It never scans 
 
 - For an existing path to `loadowl.exe` or a browser download such as `LoadOwl (2).exe`, setup offers to move startup to the installed executable. A missing old executable does not prevent repair. Clearing the checkbox removes the recognized old entry.
 - An existing profile with startup off stays off. A custom command is preserved unless the user selects startup. Changes made while setup is open take precedence. Setup leaves other copies and saved monitor selections in place.
-- The app checks the current user's LoadOwl uninstall record against `%LOCALAPPDATA%\Programs\LoadOwl` and verifies that the executable exists. When enabled from a new portable preview, startup uses that installation. **Settings → General → Repair startup** resolves later conflicts. Portable-only users retain **Use this version**. Older published binaries retain their original behavior.
+- The app checks the current user's LoadOwl uninstall record against `%LOCALAPPDATA%\Programs\LoadOwl` and verifies that the executable exists. When enabled from a portable copy, startup uses that installation. **Settings → General → Repair startup** resolves later conflicts. Portable-only users retain **Use this version**. Older published binaries retain their original behavior.
 
 Run `./scripts/Test-Installer.ps1` to check migration, opt-out, stale paths, renamed downloads, custom commands, uninstall and preserved widget and display data. The isolated Windows session in `cargo test --locked` also checks the General page against a disposable profile.
 
@@ -84,7 +84,7 @@ Keep window calls on the UI thread. Start and Quick Settings can lift the taskba
 
 ## Manual update checks
 
-The public Beta 2 app checks manually. In the installation preview, **Settings → About → Check for updates** still works without enabling scheduled checks. Both **Check GitHub daily for updates** and **Include beta releases** default to off. Setup also offers the daily preference and retains it on reinstall.
+In Beta 3, **Settings → About → Check for updates** still works without enabling scheduled checks. Both **Check GitHub daily for updates** and **Include beta releases** default to off. Setup also offers the daily preference and retains it on reinstall.
 
 While LoadOwl runs, the existing one-second tick starts a single WinHTTP worker when a check is due. A manual or automatic attempt, including a failed attempt, starts a new 24-hour interval. Closing Settings does not interrupt the worker. It reads at most 30 public releases from the fixed GitHub repository. Only tags that parse as semantic versions can become release links. Drafts are always ignored. Beta opt-in admits both GitHub prereleases and prerelease version tags.
 
@@ -94,9 +94,9 @@ Run `cargo test --locked settings::about` for offline version comparisons. The i
 
 ### Verify the published update path
 
-After publishing, check the [public assets](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) against the release job and detached checksum. Update `PREVIOUS` and `CURRENT` in [the Windows test](../.github/scripts/test_published_updates.py) with the two public version tags and verified executable hashes. The [published update workflow](../.github/workflows/published-updates.yml) runs when its files change on `main` and can also run manually.
+After publishing, check the [public assets](https://github.com/loadowl/LoadOwl/releases/latest) against the release job, detached checksums and [signed manifest](UPDATES.md). Update `PREVIOUS` and `CURRENT` in [the Windows test](../.github/scripts/test_published_updates.py) with the two public version tags and verified executable hashes. The [published update workflow](../.github/workflows/published-updates.yml) runs when its files change on `main` and can also run manually.
 
-The disposable Windows runner downloads both versions without credentials, checks the executable digests and opens **Settings → About → Check for updates** in each. The previous beta must offer the current tag. The current beta must report it is up to date. The test uses the live GitHub feed, so update the version pair after each release. [Beta 1 to beta 2 results](https://github.com/loadowl/LoadOwl/actions/runs/50029400202)
+The disposable Windows runner downloads both versions without credentials, checks the executable digests and opens **Settings → About → Check for updates** in each. The previous beta must offer the current tag. The current beta must report it is up to date. The test uses the live GitHub feed, so update the version pair after each release. [Beta 2 to Beta 3 results](https://github.com/loadowl/LoadOwl/actions/runs/50060983464)
 
 ## Multiple taskbars
 
@@ -137,7 +137,7 @@ The app tests check that the sample workload rises and falls in the ranking. Har
 
 ## Performance verification
 
-In beta 2, Windows interface and route notifications invalidate the network inventory. The worker checks the chosen interface by index and verifies its GUID on every fast read. It refreshes discovery every 15 seconds while connected and every three seconds offline. It discovers adapters every second if the notifications are unavailable. A manual selection skips route enumeration. Disabling network speeds drops the worker and its notification handles.
+Windows interface and route notifications invalidate the network inventory. The worker checks the chosen interface by index and verifies its GUID on every fast read. It refreshes discovery every 15 seconds while connected and every three seconds offline. It discovers adapters every second if the notifications are unavailable. A manual selection skips route enumeration. Disabling network speeds drops the worker and its notification handles.
 
 The taskbar checks foreground fullscreen coverage immediately. A background window scan follows relevant shell events and runs at least every five seconds while the sampler is active. Check a fullscreen application on one display while switching focus to another. Confirm that leaving fullscreen restores the widget.
 

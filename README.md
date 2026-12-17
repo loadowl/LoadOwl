@@ -6,11 +6,11 @@
 </h1>
 
 <p align="center"><strong>Your PC's vitals, right on the taskbar.</strong></p>
-<p align="center">Windows 11 x64 · Rust and Win32 · <a href="LICENSE">MIT</a> · Portable beta</p>
+<p align="center">Windows 11 x64 · Rust and Win32 · <a href="LICENSE">MIT</a> · Installer and portable ZIP</p>
 
 <p align="center">
-  <strong><a href="https://github.com/loadowl/LoadOwl/releases/latest/download/loadowl.exe">Download LoadOwl for Windows 11 x64</a></strong><br>
-  <a href="https://github.com/loadowl/LoadOwl/releases/latest">Latest release and all files</a> · <a href="https://github.com/loadowl/LoadOwl/releases/latest/download/loadowl.exe.sha256">SHA-256</a> · <a href="#quick-start">Quick start</a>
+  <strong><a href="https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe">Download the Windows 11 x64 installer</a></strong><br>
+  <a href="https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe.sha256">Installer SHA-256</a> · <a href="https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Portable-x64.zip">Portable ZIP</a> · <a href="https://github.com/loadowl/LoadOwl/releases/latest">Release notes</a> · <a href="#quick-start">Quick start</a>
 </p>
 
 <p align="center">
@@ -32,9 +32,12 @@ LoadOwl remembers your monitor setups, puts quick controls on the right-click me
 
 ## Quick start
 
-1. Download [`loadowl.exe`](https://github.com/loadowl/LoadOwl/releases/latest/download/loadowl.exe), its [SHA-256 checksum](https://github.com/loadowl/LoadOwl/releases/latest/download/loadowl.exe.sha256), the [license](https://github.com/loadowl/LoadOwl/releases/latest/download/LICENSE) and [third-party notices](https://github.com/loadowl/LoadOwl/releases/latest/download/THIRD-PARTY.txt) into a permanent folder. This portable beta is unsigned. [Verify your download](docs/PREVIEW.md#files-and-verification) before running it.
-2. Run `loadowl.exe` as a standard Windows user. If LoadOwl is already running, choose **Exit LoadOwl** in the dashboard before replacing the file.
-3. Click the readings on the taskbar to open the dashboard, or right-click to open **Settings**. **Start with Windows** is on by default. Turn it off under **General** if you prefer to launch manually.
+1. [Download LoadOwl-Setup.exe](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) and [verify its checksum](docs/PREVIEW.md#files-and-verification). The Windows binaries are unsigned, so Windows may show an unknown publisher warning.
+2. If you’re upgrading from Beta 2, choose **Exit LoadOwl** and confirm. Run setup once to keep your preferences and move startup to the installed copy.
+3. Choose whether to start at sign-in, create a desktop shortcut or check GitHub daily. LoadOwl installs for your Windows account and opens the widget.
+4. Click the readings to open the dashboard or right-click to open **Settings**. Under **About**, check for updates and choose **Update & restart** when a compatible release is available. Downloads require your approval.
+
+Prefer a portable copy? Extract the [portable ZIP](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Portable-x64.zip) into a permanent folder and run `loadowl.exe`. [Portable updates and removal](docs/GUIDE.md#upgrade-roll-back-or-remove) are manual.
 
 A ten-second welcome tip points to one widget on each launch. Two gentle pulses help you find it when Windows animations are enabled and high contrast is off. Click the tip to dismiss it or open the dashboard immediately.
 
@@ -102,10 +105,10 @@ Open **Settings** from the dashboard or the right-click menu. **General** contro
 
 ![General settings with power, temperature, network speeds, Automatic adapter selection and sign-in startup enabled](docs/settings-general.png)
 
-- **On by default** · Power, temperature, network speeds and **Start with Windows** on new profiles. The portable app adds a sign-in entry for your Windows account on first run. Clear the checkbox to remove it.
-- **Off by default** · Disk space, app ranking, processor utility and CPU core bars. The **Apps** tab appears when you enable ranking.
+- **On by default** · Power, temperature, network speeds and **Start with Windows** on new profiles. You can opt out of startup during setup or in General.
+- **Off by default** · Disk space, app ranking, processor utility, CPU core bars, daily update checks and beta notifications. The **Apps** tab appears when you enable ranking.
 - **Language** · Follow Windows automatically or select English or Vietnamese. Unsupported Windows languages fall back to English.
-- **Upgrading** · Existing feature choices are preserved. If startup points to another copy, choose **Use this version** only when you want to change the sign-in path.
+- **Upgrading** · Existing feature choices are preserved. If startup points elsewhere, **Repair startup** selects the installed copy. With portable files only, **Use this version** selects the running copy.
 
 <details>
 <summary>Advanced CPU settings and Vietnamese interface</summary>
@@ -269,6 +272,6 @@ The [user guide](docs/GUIDE.md#upgrade-roll-back-or-remove) covers upgrades, rem
 
 ## What's coming
 
-Read the [latest release notes](https://github.com/loadowl/LoadOwl/releases/latest) and [portable install guide](docs/PREVIEW.md) for upgrade steps and known limitations. See the [roadmap and release checklist](docs/PLAN.md) for hardware tests and packaging. Estimated battery impact, saved history, read-only local MCP access and guided troubleshooting are [longer-term plans](docs/PRD.md).
+Read the [latest release notes](https://github.com/loadowl/LoadOwl/releases/latest) and [installation guide](docs/PREVIEW.md) for upgrade steps and known limitations. See the [roadmap and release checklist](docs/PLAN.md) for hardware tests and packaging. Estimated battery impact, saved history, read-only local MCP access and guided troubleshooting are [longer-term plans](docs/PRD.md).
 
 [MIT license](LICENSE) · [Pixel Owl artwork](assets/brand/README.md)

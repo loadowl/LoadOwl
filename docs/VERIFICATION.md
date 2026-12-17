@@ -8,20 +8,29 @@
 
 # Release verification
 
-## Beta 3 candidate
+## Beta 3
 
-[Release notes](releases/v0.1.0-beta.3.md) · [Packaging and signing](RELEASING.md) · [Update and recovery protocol](UPDATES.md)
+**17 December 2026 · Windows 11 x64 · [v0.1.0-beta.3](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.3)** · [Latest installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) · [Verification instructions](PREVIEW.md#files-and-verification)
 
-- The [hosted standard-user test](../.github/scripts/Test-FreshAccount.ps1) downloads the published Beta 2 executable, checks its pinned SHA-256 and runs it under a disposable account. It migrates the resulting startup entry, checks the installed payload and first monitoring tick, then removes the installed copy and verifies retained preferences.
-- [Update fixtures](../scripts/Test-Update.ps1) test signature rejection, approval and cancellation, installation, restart, four rollback paths and manual recovery after a locked file. These tests use disposable keys.
-- The first public in-app upgrade requires a release newer than Beta 3. Beta 2 can discover a published release but cannot consume a signed manifest. Check the public feed after publication.
+GitHub published Beta 3 as a regular release from [fc66e83](https://github.com/loadowl/LoadOwl/commit/fc66e83890f563af1bdfdd73bd1b693017cc292a). The latest release endpoint returned that tag with both draft and prerelease flags off.
+
+- [Windows CI](https://github.com/loadowl/LoadOwl/actions/runs/50058029847) and the [tagged build](https://github.com/loadowl/LoadOwl/actions/runs/50059356799) passed. A standard Windows account ran the published Beta 2 binary, migrated its sign-in entry through setup, retained preferences, started the installed app and removed it.
+- The [public update check](https://github.com/loadowl/LoadOwl/actions/runs/50060983464) opened **Settings → About → Check for updates** in both published executables. Beta 2 offered **View v0.1.0-beta.3**. Beta 3 reported **You’re up to date**.
+- All nine anonymous downloads through `releases/latest/download` matched the release asset hashes. The three detached checksums matched, and each of the ZIP’s four files matched its standalone download. The signed manifest verified against the production key embedded in the executable. Both Windows executables are unsigned.
+- [Isolated updater tests](../scripts/Test-Update.ps1) restored the previous build on a startup exit, hang, app hash mismatch and missing installer. A locked file preserved the backup. Beta 2 requires a one-time installer run. The first live in-app upgrade requires a release newer than Beta 3.
+
+| Beta 3 file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `LoadOwl-Setup.exe` | 2,661,128 | `18f3a2ccb9d8e6a1f2dc3473abfba872dbcf4e9ebdc6a4785069d316db915ffc` |
+| `LoadOwl-Portable-x64.zip` | 495,093 | `5f57ea7bc14c7bf9ef83fafa28019508bc668004cdb90c8f4342e918ad08064e` |
+| `loadowl.exe` | 982,016 | `ceffe9dde8e02771dd5e53563c737bb82d84db7af17256c2520d223d7216da0e` |
 
 ## Beta 2
 
 **17 December 2026 · Windows 11 x64 · [v0.1.0-beta.2](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2)** · [Download and verify](PREVIEW.md#files-and-verification) · [Reproduction steps](DEVELOPMENT.md#performance-verification)
 
 - Published beta 2 from [016624a](https://github.com/loadowl/LoadOwl/commit/016624a1127b25fd71fc73ee8a014ba45f23186c). [Windows CI](https://github.com/loadowl/LoadOwl/actions/runs/50026544826) and the [tagged build](https://github.com/loadowl/LoadOwl/actions/runs/50027383378) passed, including fresh-account testing. Both monitoring traces recorded zero new files, writes or network events with network speeds disabled and enabled.
-- Promoted beta 2 to a regular GitHub release without changing the tag or binaries. Verified the [latest release](https://github.com/loadowl/LoadOwl/releases/latest), feed and all four latest download links without authentication. All four files matched GitHub’s digests and the approved draft. The unsigned x64 executable is 828,416 bytes (809 KiB). SHA-256 `f9608cd293b82d63fbddd0b81af76414e5c080884dffa8de79a40f992dd9dd72` matches the detached file and the release job.
+- Promoted beta 2 to a regular GitHub release without changing the tag or binaries. Verified the [Beta 2 release](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2), feed and all four latest download links without authentication. All four files matched GitHub’s digests and the approved draft. The unsigned x64 executable is 828,416 bytes (809 KiB). SHA-256 `f9608cd293b82d63fbddd0b81af76414e5c080884dffa8de79a40f992dd9dd72` matches the detached file and the release job.
 - The [published update check](https://github.com/loadowl/LoadOwl/actions/runs/50029400202) launched both downloaded executables on a disposable Windows runner. In **Settings → About**, beta 1 showed **Update available on GitHub Releases** and **View v0.1.0-beta.2**. Beta 2 reported it was up to date. The check ends before opening a browser or installing files.
 
 | Local check | Observation |

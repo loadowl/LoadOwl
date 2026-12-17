@@ -1,6 +1,6 @@
 # In-app updates for Windows x64
 
-The published Beta 2 remains portable. For [Beta 3](releases/v0.1.0-beta.3.md), run setup once to move to the installed copy. Tagged builds embed the production update key. Only later releases can be installed through this update path.
+[Download the latest Windows installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe). Beta 2 can [find Beta 3 on GitHub](https://github.com/loadowl/LoadOwl/actions/runs/50060983464). Exit the portable app and run setup once. The installed Beta 3 app includes the production verification key for future updates.
 
 ## What users see
 
@@ -26,7 +26,7 @@ The client requests two fixed filenames from the selected tag under [LoadOwl rel
 
 2. `LoadOwl-Setup.exe` must match the signed size and digest. The size limit is 32 MiB. The tag must match the selected release and have higher semantic version precedence than the running build. LoadOwl checks the app hash again after setup, before launching it.
 
-The manifest signature authenticates the release files. Windows executable signing is separate. The preview has no Authenticode certificate.
+The manifest signature authenticates the release files. Windows executable signing is separate. Beta 3 has no Authenticode certificate.
 
 ## Restart and recovery
 

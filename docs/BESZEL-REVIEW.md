@@ -82,6 +82,6 @@ On 2026-12-16 the ASUS ProArt PX13 with Ryzen AI MAX+ 395 exposed a Windows RAPL
 
 ### G · Branded documentation and final checks
 
-The [README](../README.md) and [illustrated guide](GUIDE.md) show the current taskbars, popup, shortcut menu, settings and app ranking using sample data. [Hardware compatibility](HARDWARE.md) separates observations from simulations. The [pre-release checks](VERIFICATION.md) cover overhead, privacy, portability and open hardware tests. See the [public beta 2 release](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) and [portable installation guide](PREVIEW.md).
+The [README](../README.md) and [illustrated guide](GUIDE.md) show the current taskbars, popup, shortcut menu, settings and app ranking using sample data. [Hardware compatibility](HARDWARE.md) separates observations from simulations. The [pre-release checks](VERIFICATION.md) cover overhead, privacy, portability and open hardware tests. [Download the latest installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) or read the [installer and portable guide](PREVIEW.md).
 
 These address the [Taskbar Pulse feedback](https://www.reddit.com/r/vibecoding/comments/1xxvzdm/taskbar_pulse_a_300_kb_native_taskbar_widget_for/).
