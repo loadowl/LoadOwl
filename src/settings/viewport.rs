@@ -167,7 +167,7 @@ pub(super) unsafe fn layout(position: unsafe fn(RECT)) {
             DISPLAYS if side => 584,
             APPS => 366,
             SOURCES => 472,
-            ABOUT => 542,
+            ABOUT => about::minimum_height(),
             DISPLAYS => 532,
             _ => preferences::general_height(),
         }),

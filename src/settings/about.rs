@@ -1,7 +1,11 @@
 //! Settings → About. Opening the page is entirely local.
+mod auth;
+pub(crate) mod install;
+mod policy;
 mod updates;
 use super::*;
 use crate::{gdi::Canvas, overlay::skin::Palette};
+use policy::{now, Policy};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use updates::Report;
 use windows::Win32::UI::Shell::ShellExecuteW;
@@ -25,23 +29,38 @@ const AUTHOR: usize = 615;
 const WEBSITE: usize = 616;
 const PROFILE: usize = 617;
 const WELCOME: usize = 618;
-pub(super) const CONTROLS: std::ops::RangeInclusive<usize> = HERO..=WELCOME;
+const DAILY: usize = 619;
+const BETA: usize = 620;
+const SKIP: usize = 621;
+const LATER: usize = 622;
+const INSTALL: usize = 623;
+pub(super) const CONTROLS: std::ops::RangeInclusive<usize> = HERO..=INSTALL;
 
 #[derive(Default)]
 struct State {
+    policy: Policy,
+    transfer: Option<Receiver<Option<install::Handoff>>>,
+    failed_update: bool,
     pending: Option<Receiver<Report>>,
+    notified: bool,
     result: Option<Report>,
 }
 thread_local! {
-    static STATE: RefCell<State> = RefCell::new(State::default());
+    static STATE: RefCell<State> = RefCell::new(State {policy: Policy::load(), ..State::default()});
 }
 
 pub(super) unsafe fn create() -> Result<()> {
-    for id in CONTROLS {
+    // Keep the update actions together in keyboard navigation order.
+    for id in (HERO..=RELEASES)
+        .chain(DAILY..=INSTALL)
+        .chain(LINE1..=WELCOME)
+    {
         let (class, style) = match id {
             HERO => (w!("STATIC"), WINDOW_STYLE(0x0d)), // SS_OWNERDRAW
             LINE1 | LINE2 | LINE3 => (w!("STATIC"), WINDOW_STYLE(0x10)), // SS_ETCHEDHORZ
-            QUERY | RELEASES | FEEDBACK | BUG | ISSUES | STAR | WEBSITE | PROFILE | WELCOME => (w!("BUTTON"), WS_TABSTOP),
+            DAILY | BETA => (w!("BUTTON"), WS_TABSTOP | WINDOW_STYLE(BS_CHECKBOX as u32)),
+            QUERY | RELEASES | SKIP | LATER | INSTALL | FEEDBACK | BUG | ISSUES | STAR
+            | WEBSITE | PROFILE | WELCOME => (w!("BUTTON"), WS_TABSTOP),
             _ => (w!("STATIC"), WINDOW_STYLE(0x80)), // SS_NOPREFIX
         };
         add(id, class, "", style)?;
@@ -99,6 +118,22 @@ pub(super) unsafe fn draw(item: &DRAWITEMSTRUCT) {
     }
 }
 
+fn has_release() -> bool {
+    STATE.with_borrow(|s| s.policy.available.is_some())
+}
+
+pub(super) fn notify() -> bool {
+    STATE.with_borrow(|s| s.policy.available.is_some() && s.policy.notify(now()))
+}
+
+pub(super) fn minimum_height() -> i32 {
+    if has_release() {
+        586
+    } else {
+        542
+    }
+}
+
 pub(super) unsafe fn layout(width: i32, height: i32) {
     let left = scale(24);
     let place = |id, x, y, w, h| {
@@ -106,14 +141,30 @@ pub(super) unsafe fn layout(width: i32, height: i32) {
     };
     place(HERO, 0, 72, width, 88);
     // Compress the gaps at minimum window height, keeping buttons at full size.
-    let gap = if height < scale(586) { 9 } else { 18 };
+    let gap = if height < scale(minimum_height() + 80) {
+        8
+    } else {
+        16
+    };
     let right = width - scale(194);
     let updates = 160 + gap;
     place(UPDATES, 0, updates + 3, width - scale(212), 24);
     place(MESSAGE, 0, updates + 30, width - scale(212), 48);
     place(QUERY, right, updates, scale(194), 35);
     place(RELEASES, right, updates + 42, scale(194), 35);
-    let community = updates + 78 + 2 * gap;
+    let options = updates + 80;
+    let half = (width - scale(10)) / 2;
+    place(DAILY, 0, options, half, 28);
+    place(BETA, half + scale(10), options, half, 28);
+    let action = if has_release() && install::supported() {
+        (width - scale(20)) / 3
+    } else {
+        half
+    };
+    place(SKIP, 0, options + 34, action, 34);
+    place(LATER, action + scale(10), options + 34, action, 34);
+    place(INSTALL, width - action, options + 34, action, 34);
+    let community = options + 30 + 2 * gap + if has_release() { 42 } else { 0 };
     place(LINE1, 0, community - gap, width, 2);
     place(COMMUNITY, 0, community, width, 25);
     let step = (width + scale(10)) / 3;
@@ -126,7 +177,13 @@ pub(super) unsafe fn layout(width: i32, height: i32) {
     place(STAR_TITLE, 0, star, width - scale(212), 24);
     place(INVITE, 0, star + 25, width - scale(212), 25);
     place(STAR, right, star + 6, scale(194), 38);
-    viewport::place(WELCOME, left + right, height - scale(54), scale(194), scale(35));
+    viewport::place(
+        WELCOME,
+        left + right,
+        height - scale(54),
+        scale(194),
+        scale(35),
+    );
     let author = star + 50 + 2 * gap;
     place(LINE3, 0, author - gap, width, 2);
     place(AUTHOR, 0, author + 7, step - scale(10), 25);
@@ -149,6 +206,19 @@ pub(super) unsafe fn show_page(active: bool) {
     );
     label(UPDATES, tr!("Updates", "Bản cập nhật"));
     label(QUERY, tr!("Check for &updates", "&Kiểm tra cập nhật"));
+    label(
+        DAILY,
+        tr!(
+            "Check GitHub daily for updates",
+            "Kiểm tra GitHub hằng ngày"
+        ),
+    );
+    label(BETA, tr!("Include beta releases", "Bao gồm các bản beta"));
+    label(LATER, tr!("Remind me in 24 hours", "Nhắc lại sau 24 giờ"));
+    label(
+        INSTALL,
+        tr!("Update && restart", "Cập nhật và khởi động lại"),
+    );
     label(COMMUNITY, tr!("Help improve LoadOwl", "Góp ý cho LoadOwl"));
     label(FEEDBACK, tr!("Share &feedback", "Gửi gó&p ý"));
     label(BUG, tr!("&Report an issue", "Báo &lỗi"));
@@ -163,7 +233,11 @@ pub(super) unsafe fn show_page(active: bool) {
     );
     label(
         AUTHOR,
-        &format!("{}: {}", tr!("Author", "Tác giả"), env!("CARGO_PKG_AUTHORS")),
+        &format!(
+            "{}: {}",
+            tr!("Author", "Tác giả"),
+            env!("CARGO_PKG_AUTHORS")
+        ),
     );
     label(WEBSITE, "azadshaikh.com");
     label(PROFILE, "GitHub · @azadshaikh");
@@ -172,8 +246,8 @@ pub(super) unsafe fn show_page(active: bool) {
     label(
         STATUS,
         tr!(
-            "Checks are manual. No readings are sent. Links open in your browser.",
-            "Kiểm tra thủ công. Không gửi chỉ số. Liên kết mở trong trình duyệt."
+            "Checks contact GitHub. No readings are sent.",
+            "Kiểm tra qua GitHub. Không gửi chỉ số."
         ),
     );
     render();
@@ -181,38 +255,75 @@ pub(super) unsafe fn show_page(active: bool) {
 
 unsafe fn render() {
     STATE.with_borrow(|s| {
-        let pending = s.pending.is_some();
+        let installing = s.transfer.is_some();
+        let pending = s.pending.is_some() || installing;
+        for id in [INSTALL, SKIP, LATER] {
+            let _ = EnableWindow(control(id), !pending);
+        }
         let _ = EnableWindow(control(QUERY), !pending);
-        let mut link = tr!("GitHub Releases", "Bản phát hành").to_string();
-        let message = if pending {
+        let _ = EnableWindow(control(BETA), !pending);
+        let p = &s.policy;
+        send(DAILY, BM_SETCHECK, p.daily as usize, 0);
+        send(BETA, BM_SETCHECK, p.beta as usize, 0);
+        let available = p.available.as_deref();
+        let notify = p.notify(now());
+        show(INSTALL, available.is_some() && install::supported());
+        show(SKIP, available.is_some());
+        show(LATER, notify);
+        label(
+            SKIP,
+            if notify {
+                tr!("Skip this version", "Bỏ qua phiên bản này")
+            } else {
+                tr!("Restore notification", "Bật lại thông báo")
+            },
+        );
+        let link = match available {
+            Some(tag) if tag.len() <= 16 => format!("{} {tag}", tr!("View", "Xem")),
+            Some(_) => tr!("Release notes", "Ghi chú phát hành").into(),
+            None => tr!("GitHub Releases", "Bản phát hành").into(),
+        };
+        let message = if installing {
+            tr!(
+                "Downloading and verifying the installer…",
+                "Đang tải và xác minh trình cài đặt…"
+            )
+        } else if s.failed_update {
+            tr!(
+                "Update stopped. Check the release files on GitHub.",
+                "Đã dừng cập nhật. Hãy kiểm tra bản phát hành trên GitHub."
+            )
+        } else if pending {
             tr!("Checking GitHub Releases…", "Đang kiểm tra GitHub…")
+        } else if matches!(s.result, Some(Report::Failed | Report::Inaccessible)) {
+            tr!(
+                "Couldn’t check for updates. Try again later.",
+                "Chưa thể kiểm tra cập nhật. Hãy thử lại sau."
+            )
+        } else if available.is_some() {
+            if notify {
+                tr!(
+                    "Update available. View release notes on GitHub.",
+                    "Có bản cập nhật. Xem ghi chú trên GitHub."
+                )
+            } else if p.skipped() {
+                tr!("You skipped this version.", "Bạn đã bỏ qua phiên bản này.")
+            } else {
+                tr!(
+                    "Reminder set for this version.",
+                    "Đã đặt lời nhắc cho phiên bản này."
+                )
+            }
         } else {
-            match &s.result {
-                None => tr!(
-                    "Get new versions and read release notes on GitHub Releases.",
-                    "Xem phiên bản mới và ghi chú phát hành trên GitHub Releases."
-                ),
-                Some(Report::Available(v)) => {
-                    if v.to_string().len() <= 15 {
-                        link = format!("{} v{v}", tr!("View", "Xem"));
-                    }
-                    tr!(
-                        "Update available on GitHub Releases.",
-                        "Đã có bản cập nhật trên GitHub Releases."
-                    )
-                }
+            match s.result {
                 Some(Report::Current) => tr!("You’re up to date.", "Bạn đang dùng bản mới nhất."),
                 Some(Report::Empty) => tr!(
-                    "No releases available for this build yet.",
-                    "Chưa có bản phát hành cho phiên bản này."
+                    "No matching releases yet.",
+                    "Chưa có bản phát hành phù hợp."
                 ),
-                Some(Report::Inaccessible) => tr!(
-                    "Public releases unavailable. Open GitHub Releases to check with your account.",
-                    "Không có quyền truy cập công khai. Mở GitHub Releases bằng tài khoản của bạn."
-                ),
-                Some(Report::Failed) => tr!(
-                    "Couldn’t check for updates. Try again or open GitHub Releases.",
-                    "Không kiểm tra được. Hãy thử lại hoặc mở GitHub Releases."
+                _ => tr!(
+                    "Check for new versions and read release notes on GitHub.",
+                    "Kiểm tra bản mới và xem ghi chú trên GitHub."
                 ),
             }
         };
@@ -221,21 +332,97 @@ unsafe fn render() {
     });
 }
 
-pub(super) unsafe fn poll() {
-    let changed = STATE.with_borrow_mut(|s| {
-        let Some(rx) = &s.pending else { return false };
-        let result = match rx.try_recv() {
-            Ok(report) => report,
-            Err(TryRecvError::Disconnected) => Report::Failed,
-            Err(TryRecvError::Empty) => return false,
+impl State {
+    fn download(&mut self) {
+        if self.transfer.is_some() || self.pending.is_some() || !install::supported() {
+            return;
+        }
+        let Some(tag) = self.policy.available.clone() else {
+            return;
         };
-        s.pending = None;
-        s.result = Some(result);
+        let (tx, rx) = channel();
+        self.transfer = Some(rx);
+        self.failed_update = false;
+        let _ = std::thread::Builder::new().spawn(move || {
+            let _ = tx.send(install::prepare(&tag));
+        });
+    }
+
+    fn start(&mut self, time: u32) {
+        if self.pending.is_some() || self.transfer.is_some() {
+            return;
+        }
+        let (tx, rx) = channel();
+        self.pending = Some(rx);
+        self.failed_update = false;
+        self.policy.started(time);
+        let beta = self.policy.beta;
+        // If thread creation fails poll handles the disconnected channel.
+        let _ = std::thread::Builder::new().spawn(move || {
+            let _ = tx.send(updates::check(beta));
+        });
+    }
+
+    fn tick(&mut self) -> bool {
+        if self.pending.is_none() && !self.policy.daily && self.policy.available.is_none() {
+            return false;
+        }
+        let time = now();
+        let mut changed = false;
+        if let Some(rx) = &self.pending {
+            let result = match rx.try_recv() {
+                Ok(report) => report,
+                Err(TryRecvError::Disconnected) => Report::Failed,
+                Err(TryRecvError::Empty) => return false,
+            };
+            self.pending = None;
+            self.policy.received(&result);
+            self.result = Some(result);
+            changed = true;
+        } else if self.policy.due(time) {
+            self.start(time);
+            changed = true;
+        }
+        let notify = self.policy.notify(time);
+        changed |= notify != self.notified;
+        self.notified = notify;
+        changed
+    }
+}
+
+pub(super) unsafe fn poll() {
+    let mut restart = false;
+    let changed = STATE.with_borrow_mut(|s| {
+        let Some(rx) = &s.transfer else {
+            return s.tick();
+        };
+        match rx.try_recv() {
+            Err(TryRecvError::Empty) => return false,
+            Ok(Some(handoff)) => restart = handoff.commit(),
+            _ => {}
+        }
+        s.transfer = None;
+        s.failed_update = !restart;
         true
     });
-    if changed {
-        render();
+    if restart {
+        crate::overlay::quit();
+        return;
     }
+    if changed && !WINDOW.get().is_invalid() && page() == ABOUT {
+        render();
+        super::layout();
+    }
+}
+
+fn release_url() -> String {
+    STATE.with_borrow(|s| {
+        let base = url(RELEASES).unwrap();
+        match &s.policy.available {
+            Some(tag) if updates::version(tag).is_some() => format!("{base}/tag/{tag}"),
+            _ => base.to_owned(),
+        }
+    })
 }
 
 // Only open fixed project and author URLs. No logs, hardware information or settings in the forms.
@@ -255,27 +442,47 @@ fn url(id: usize) -> Option<&'static str> {
 pub(super) unsafe fn click(id: usize) {
     if id == WELCOME {
         if !crate::overlay::welcome::replay(WINDOW.get()) {
-            label(STATUS, tr!(
-                "The widget is hidden. Make room on the taskbar and try again.",
-                "Tiện ích đang ẩn. Hãy tạo khoảng trống trên thanh tác vụ rồi thử lại."
-            ));
+            label(
+                STATUS,
+                tr!(
+                    "The widget is hidden. Make room on the taskbar and try again.",
+                    "Tiện ích đang ẩn. Hãy tạo khoảng trống trên thanh tác vụ rồi thử lại."
+                ),
+            );
         } else {
             show_page(true);
         }
-    } else if id == QUERY {
+    } else if matches!(id, QUERY | DAILY | BETA | SKIP | LATER | INSTALL) {
         STATE.with_borrow_mut(|s| {
-            if s.pending.is_some() {
+            if s.transfer.is_some() && id != DAILY {
                 return;
             }
-            let (tx, rx) = channel();
-            s.pending = Some(rx);
-            // If thread creation fails the sender drops and poll handles the disconnect.
-            let _ = std::thread::Builder::new().spawn(move || {
-                let _ = tx.send(updates::check());
-            });
+            match id {
+                INSTALL => s.download(),
+                QUERY => s.start(now()),
+                DAILY => s.policy.toggle_daily(),
+                BETA if s.pending.is_none() => {
+                    s.failed_update = false;
+                    s.policy.toggle_beta();
+                    s.result = None;
+                }
+                SKIP => s.policy.skip_or_restore(now()),
+                LATER => s.policy.remind(now()),
+                _ => {}
+            }
+            s.notified = s.policy.notify(now());
         });
+        if id == LATER {
+            let _ = SetFocus(Some(control(SKIP)));
+        }
         render();
+        super::layout();
     } else if let Some(target) = url(id) {
+        let target = if id == RELEASES {
+            release_url()
+        } else {
+            target.to_owned()
+        };
         let result = ShellExecuteW(
             Some(WINDOW.get()),
             w!("open"),
@@ -320,15 +527,67 @@ pub(super) unsafe fn exercise() {
     let enabled =
         || windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(control(QUERY)).as_bool();
     assert!(enabled());
+    assert!(!notify() && !has_release());
+    assert!(!Policy::load().daily && !Policy::load().beta);
+    click(BETA);
+    assert!(Policy::load().beta);
+    click(BETA);
+    // Simulate a completed check today before opting in so the test remains offline.
+    STATE.with_borrow_mut(|s| s.policy.started(now()));
+    click(DAILY);
+    assert!(Policy::load().daily && !Policy::load().due(now()));
+    click(DAILY);
+    assert!(!Policy::load().daily);
     let (tx, rx) = channel();
     STATE.with_borrow_mut(|s| s.pending = Some(rx));
     render();
     assert!(!enabled());
     click(QUERY);
-    tx.send(Report::Available(semver::Version::new(2, 1, 0)))
-        .unwrap();
+    tx.send(Report::Available("v2.1.0".into())).unwrap();
     super::refresh();
     assert!(enabled());
+    let rect = |id| {
+        let mut bounds = RECT::default();
+        GetWindowRect(control(id), &mut bounds).unwrap();
+        bounds
+    };
+    let verify_layout = || {
+        for (above, below) in [
+            (RELEASES, BETA),
+            (DAILY, SKIP),
+            (LATER, LINE1),
+            (PROFILE, WELCOME),
+            (AUTHOR, STATUS),
+        ] {
+            assert!(
+                rect(above).bottom <= rect(below).top,
+                "overlapping controls {above} and {below}"
+            );
+        }
+        assert!(rect(DAILY).right < rect(BETA).left);
+        assert!(rect(SKIP).right < rect(LATER).left);
+    };
+    verify_layout();
+    let mut original = RECT::default();
+    GetWindowRect(WINDOW.get(), &mut original).unwrap();
+    let resize = |width, height| {
+        SetWindowPos(
+            WINDOW.get(),
+            None,
+            0,
+            0,
+            width,
+            height,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+        .unwrap();
+    };
+    resize(scale(560), scale(360));
+    verify_layout();
+    resize(
+        original.right - original.left,
+        original.bottom - original.top,
+    );
     let mut text = [0u16; 64];
     let n = GetWindowTextW(control(RELEASES), &mut text) as usize;
     assert!(String::from_utf16_lossy(&text[..n]).contains("v2.1.0"));
@@ -340,6 +599,58 @@ pub(super) unsafe fn exercise() {
     super::refresh();
     assert!(enabled());
     assert!(STATE.with_borrow(|s| matches!(s.result, Some(Report::Failed))));
+    assert!(notify(), "a failed refresh should keep the known release");
+    assert_eq!(
+        release_url(),
+        "https://github.com/loadowl/LoadOwl/releases/tag/v2.1.0"
+    );
+    assert!(IsWindowVisible(control(LATER)).as_bool());
+    assert!(
+        !IsWindowVisible(control(INSTALL)).as_bool(),
+        "portable test copy"
+    );
+    let (tx, rx) = channel();
+    STATE.with_borrow_mut(|s| s.transfer = Some(rx));
+    render();
+    assert!(!enabled());
+    drop(tx);
+    super::refresh();
+    assert!(enabled());
+    assert!(STATE.with_borrow(|s| s.failed_update && s.transfer.is_none()));
+    assert!(
+        notify(),
+        "a failed download should leave the release available"
+    );
+    click(LATER);
+    assert!(!notify() && !IsWindowVisible(control(LATER)).as_bool());
+    let saved = Policy::load();
+    assert!(!saved.notify(now()) && saved.notify(now() + 86_401));
+    click(SKIP); // restore
+    assert!(notify());
+    click(SKIP);
+    assert!(!notify() && Policy::load().skipped());
+    STATE.with_borrow_mut(|s| {
+        s.policy.received(&Report::Available("v2.1.0".into()));
+        assert!(s.policy.skipped());
+        s.policy.received(&Report::Available("v2.2.0".into()));
+    });
+    assert!(notify() && Policy::load().notify(now()));
+    click(BETA);
+    assert!(!notify() && !has_release());
+    click(BETA);
+    let (tx, rx) = channel();
+    STATE.with_borrow_mut(|s| s.pending = Some(rx));
+    DestroyWindow(WINDOW.get()).unwrap();
+    tx.send(Report::Available("v2.3.0".into())).unwrap();
+    super::refresh();
+    assert!(super::update_available());
+    super::open(0);
+    assert_eq!(page(), 0);
+    super::show_update_if_available();
+    assert_eq!(page(), ABOUT);
+    assert!(IsWindowVisible(control(SKIP)).as_bool());
+    STATE.with_borrow_mut(|s| s.policy.received(&Report::Current));
+    assert!(!notify() && Policy::load().available.is_none());
     STATE.replace(State::default());
     render();
 }

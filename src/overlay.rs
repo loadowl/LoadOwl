@@ -214,6 +214,7 @@ unsafe fn appbar(hwnd: HWND, msg: u32) {
 
 pub(crate) unsafe fn dashboard_settings(hwnd: HWND) {
     menu::handle_command(hwnd, menu::ID_SETTINGS);
+    crate::settings::show_update_if_available();
 }
 
 /// Both exit actions go through this dialog. The hidden dashboard owns it
@@ -255,7 +256,7 @@ pub(crate) unsafe fn request_exit() {
     }
 }
 
-unsafe fn quit() {
+pub(crate) unsafe fn quit() {
     welcome::dismiss();
     let _ = KillTimer(Some(host()), popup::TIMER_TICK);
     for bar in bars::current() {

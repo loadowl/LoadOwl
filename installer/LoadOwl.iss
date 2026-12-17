@@ -30,6 +30,7 @@ DisableWelcomePage=yes
 DisableReadyPage=yes
 DisableFinishedPage=yes
 DisableStartupPrompt=yes
+Uninstallable=not IsUpdate
 UninstallDisplayIcon={app}\loadowl.exe
 SetupIconFile=..\assets\brand\loadowl.ico
 WizardStyle=modern dynamic
@@ -39,6 +40,7 @@ Compression=lzma2
 SolidCompression=yes
 OutputBaseFilename=LoadOwl-Setup
 AppMutex=Local\{#Product}.SingleInstance
+SetupMutex=Local\{#Product}.Setup
 CloseApplications=no
 RestartApplications=no
 
@@ -50,9 +52,11 @@ SelectTasksLabel2=Track CPU, GPU and RAM usage, temperatures and network speeds.
 SetupAppRunningError=Please choose Exit LoadOwl from the widget menu and confirm, then click OK to continue.
 
 [Tasks]
-Name: "startup"; GroupDescription: "Installation options"; Description: "Start with Windows"; Check: StartByDefault
-Name: "startup"; GroupDescription: "Installation options"; Description: "Start with Windows"; Flags: unchecked; Check: not StartByDefault
-Name: "desktop"; GroupDescription: "Installation options"; Description: "Create a desktop shortcut"; Flags: unchecked
+Name: "startup"; GroupDescription: "{code:OptionsCaption}"; Description: "Start with Windows"; Check: StartByDefault
+Name: "startup"; GroupDescription: "{code:OptionsCaption}"; Description: "Start with Windows"; Flags: unchecked; Check: not StartByDefault
+Name: "daily"; GroupDescription: "{code:OptionsCaption}"; Description: "Check GitHub daily for updates"; Check: DailyChecksEnabled
+Name: "daily"; GroupDescription: "{code:OptionsCaption}"; Description: "Check GitHub daily for updates"; Flags: unchecked; Check: not DailyChecksEnabled
+Name: "desktop"; GroupDescription: "{code:OptionsCaption}"; Description: "Create a desktop shortcut"; Flags: unchecked
 
 [Files]
 Source: "{#Payload}\loadowl.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -60,14 +64,23 @@ Source: "{#Payload}\loadowl.exe.sha256"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\THIRD-PARTY.txt"; DestDir: "{app}"; Flags: ignoreversion
 
+[UninstallDelete]
+Type: files; Name: "{app}\.update\apply.exe"
+Type: files; Name: "{app}\.update\LoadOwl-Setup.exe"
+Type: files; Name: "{app}\.update\LoadOwl-x64.update"
+Type: dirifempty; Name: "{app}\.update"
+
 [Icons]
-Name: "{userprograms}\{#Product}"; Filename: "{app}\loadowl.exe"; WorkingDir: "{app}"
-Name: "{userdesktop}\{#Product}"; Filename: "{app}\loadowl.exe"; WorkingDir: "{app}"; Tasks: desktop
+Name: "{userprograms}\{#Product}"; Filename: "{app}\loadowl.exe"; WorkingDir: "{app}"; Check: not IsUpdate
+Name: "{userdesktop}\{#Product}"; Filename: "{app}\loadowl.exe"; WorkingDir: "{app}"; Tasks: desktop; Check: not IsUpdate
 
 [Registry]
+Root: HKCU; Subkey: "Software\{#Product}\Updates"; ValueType: dword; ValueName: "Daily"; ValueData: "1"; Tasks: daily; Check: not IsUpdate
+Root: HKCU; Subkey: "Software\{#Product}\Updates"; ValueType: dword; ValueName: "Daily"; ValueData: "0"; Tasks: not daily; Check: not IsUpdate
 ; Prevent the portable first-run logic from re-enabling an unchecked option.
-Root: HKCU; Subkey: "Software\{#Product}"; ValueType: dword; ValueName: "StartupInitialized"; ValueData: "1"
-Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "LoadOwl"; ValueData: """{app}\loadowl.exe"""; Tasks: startup
+Root: HKCU; Subkey: "Software\{#Product}"; ValueType: dword; ValueName: "StartupInitialized"; ValueData: "1"; Check: not IsUpdate
+Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "LoadOwl"; ValueData: """{app}\loadowl.exe"""; Tasks: startup; Check: not IsUpdate and StartupUnchanged
+Root: HKCU; Subkey: "{#RunKey}"; ValueType: none; ValueName: "LoadOwl"; Flags: deletevalue; Tasks: not startup; Check: not IsUpdate and KnownStartupAndUnchanged
 
 #ifndef TestName
 [Run]
@@ -75,6 +88,93 @@ Filename: "{app}\loadowl.exe"; WorkingDir: "{app}"; Flags: nowait skipifsilent
 #endif
 
 [Code]
+var
+  PreviousCommand: String;
+  HadStartup, KnownStartup, HadProfile, HadInstaller: Boolean;
+
+{ Supervised updates replace only the four existing payload files.
+  The supervisor updates DisplayVersion once the new app is responsive. }
+function IsUpdate: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:LOADOWLUPDATE|0}') = '1');
+end;
+
+{ LoadOwl writes one quoted path with no arguments. A browser may have
+  renamed the download to e.g. loadowl (2).exe. Never run the old path. }
+function IsLoadOwlCommand(Command: String): Boolean;
+var
+  Path, Name, Number: String;
+  I: Integer;
+begin
+  Result := False;
+  Path := RemoveQuotes(Trim(Command));
+  if (Pos('"', Path) <> 0) or (ExtractFileDrive(Path) = '') or
+     (Pos('.exe ', Lowercase(Path)) <> 0) then Exit;
+  Name := Lowercase(ExtractFileName(Path));
+  if Name = 'loadowl.exe' then begin
+    Result := True;
+    Exit;
+  end;
+  if (Copy(Name, 1, 9) <> 'loadowl (') or
+     (Copy(Name, Length(Name) - 4, 5) <> ').exe') then Exit;
+  Number := Copy(Name, 10, Length(Name) - 14);
+  for I := 1 to Length(Number) do
+    if Pos(Number[I], '0123456789') = 0 then Exit;
+  Result := Length(Number) > 0;
+end;
+
+function InitializeSetup: Boolean;
+begin
+  HadProfile := RegValueExists(HKCU, 'Software\{#Product}', 'StartupInitialized') or
+    RegKeyExists(HKCU, 'Software\{#Product}\Widget');
+  HadInstaller := RegKeyExists(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#Product}_is1');
+  HadStartup := RegValueExists(HKCU, '{#RunKey}', 'LoadOwl');
+  KnownStartup := RegQueryStringValue(HKCU, '{#RunKey}', 'LoadOwl', PreviousCommand) and
+    IsLoadOwlCommand(PreviousCommand);
+  Result := True;
+end;
+
+function OptionsCaption(Param: String): String;
+begin
+  if HadStartup and not KnownStartup then
+    Result := 'Custom startup command found. Check startup to replace it.'
+  else if KnownStartup and
+    (CompareText(RemoveQuotes(Trim(PreviousCommand)), ExpandConstant('{app}\loadowl.exe')) <> 0) then
+    Result := 'Portable copy found. Choose whether to start this copy at sign-in.'
+  else if HadProfile and not HadInstaller then
+    Result := 'Your existing LoadOwl settings will carry over.'
+  else
+    Result := 'Installation options';
+end;
+
+function DailyChecksEnabled: Boolean;
+var
+  Daily: Cardinal;
+begin
+  Result := RegQueryDWordValue(HKCU, 'Software\{#Product}\Updates', 'Daily', Daily) and (Daily = 1);
+end;
+
+function StartByDefault: Boolean;
+begin
+  Result := KnownStartup or (not HadStartup and not HadProfile and not HadInstaller);
+end;
+
+{ A change made while the wizard was open takes precedence. }
+function StartupUnchanged: Boolean;
+var
+  Current: String;
+begin
+  if HadStartup then
+    Result := RegQueryStringValue(HKCU, '{#RunKey}', 'LoadOwl', Current) and
+      (Current = PreviousCommand)
+  else
+    Result := not RegValueExists(HKCU, '{#RunKey}', 'LoadOwl');
+end;
+
+function KnownStartupAndUnchanged: Boolean;
+begin
+  Result := KnownStartup and StartupUnchanged;
+end;
 procedure OpenRepository(Sender: TObject; const Link: string; LinkType: TSysLinkType);
 var
   ErrorCode: Integer;
@@ -126,12 +226,6 @@ begin
   WizardForm.TasksList.Height := Credit.Top - WizardForm.TasksList.Top - ScaleY(10);
 end;
 
-function StartByDefault: Boolean;
-begin
-  Result := RegValueExists(HKCU, '{#RunKey}', 'LoadOwl') or
-    not RegValueExists(HKCU, 'Software\{#Product}', 'StartupInitialized');
-end;
-
 procedure RemoveOwnedStartup;
 var
   Command: String;
@@ -139,12 +233,6 @@ begin
   if RegQueryStringValue(HKCU, '{#RunKey}', 'LoadOwl', Command) and
      (CompareText(RemoveQuotes(Trim(Command)), ExpandConstant('{app}\loadowl.exe')) = 0) then
     RegDeleteValue(HKCU, '{#RunKey}', 'LoadOwl');
-end;
-
-procedure CurStepChanged(CurStep: TSetupStep);
-begin
-  if (CurStep = ssPostInstall) and not WizardIsTaskSelected('startup') then
-    RemoveOwnedStartup;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

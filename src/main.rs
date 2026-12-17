@@ -84,6 +84,7 @@ unsafe fn single_instance(name: PCWSTR) -> Result<Option<HANDLE>> {
 }
 
 fn main() {
+    if settings::about::install::helper() { return; }
     if let Err((stage, error)) = run() {
         // GUI launches usually have no console. Preserve the HRESULT for the
         // caller without creating logs or displaying a blocking dialog.
@@ -121,11 +122,16 @@ fn run() -> std::result::Result<(), (&'static str, windows::core::Error)> {
         let hooks = [EVENT_SYSTEM_FOREGROUND, EVENT_OBJECT_REORDER]
             .map(|e| SetWinEventHook(e, e, None, Some(on_win_event), 0, 0, WINEVENT_OUTOFCONTEXT));
 
+        let mut probe = std::env::args_os().nth(1).is_some_and(|arg| arg == "--loadowl-health");
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
             if overlay::menu_key(&msg) || settings::dialog(&msg) { continue; }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
+            if probe && msg.hwnd == POPUP.get() && msg.message == WM_TIMER && msg.wParam.0 == popup::TIMER_TICK {
+                probe = false;
+                settings::about::install::signal_ready();
+            }
         }
         for h in hooks {
             let _ = UnhookWinEvent(h);

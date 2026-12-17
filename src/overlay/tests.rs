@@ -43,6 +43,7 @@ fn isolated_windows_session() {
                 "--nocapture",
             ])
             .env(CHILD, "1")
+            .env("LOCALAPPDATA", std::env::temp_dir().join(format!("LoadOwlProfile-{}", std::process::id())))
             .status()
             .unwrap();
         assert!(status.success(), "isolated Windows test failed");

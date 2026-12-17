@@ -61,8 +61,8 @@ The [A–G engineering checkpoints](BESZEL-REVIEW.md#delivery-checkpoints) recor
 ### Publishing future betas
 
 1. Check [Windows CI](../.github/workflows/ci.yml) for the exact commit. Review the hosted Explorer, clean account and privacy traces with network speeds off and on.
-2. Push the matching version tag. The [release workflow](../.github/workflows/release.yml) stages four files, tests the tagged build on a fresh account and creates a draft prerelease.
-3. Check the draft notes and download all four assets. Verify the executable against the detached SHA-256 file, check its signature status and compare both notices. Keep the draft unpublished until the maintainer approves it.
+2. Verify the [update key and release environment](RELEASING.md). Push the matching version tag from main. The [release workflow](../.github/workflows/release.yml) builds and tests the packages. The signing job automatically prepares a draft after verification.
+3. Check the draft notes and all nine assets. Verify the signed manifest, the three detached checksums, the portable ZIP, the Windows signature status and both notices. Keep the draft unpublished until the maintainer approves it.
 4. After approval, publish the prerelease and verify the downloads while signed out. [Test the public update check](DEVELOPMENT.md#manual-update-checks) from the preceding beta and switch the [README](../README.md#quick-start) and [portable guide](PREVIEW.md) to the verified files.
 
 See the [published beta 2 checks](VERIFICATION.md#beta-2) and [beta 1 verification record](VERIFICATION.md#public-beta-verification).
@@ -80,12 +80,12 @@ Beta 2 remains portable on GitHub. The next distribution milestone is a per-user
 
 | Phase | Scope |
 | --- | --- |
-| A · [Installer preview](DEVELOPMENT.md#local-installer-preview) | Test the one-screen installer, startup preference, shortcuts, launch and uninstall locally. |
-| B · Migration | Detect portable copies, resolve old startup paths and preserve monitor setups and preferences. |
-| C · Update controls | Keep checks manual by default. Offer optional periodic checks, release notes, skip and remind later. |
-| D · Update engine | Authenticate downloads, install on request, restart and recover from failed upgrades. |
-| E · Packaging | Build the installer, portable ZIP, checksums and signed update manifest in CI. |
-| F · Release | Test upgrades and rollback before switching the main download to the installer. |
+| A · [Installer preview](DEVELOPMENT.md#local-installer-preview) | Local preview tested for one-click installation, startup, shortcuts, launch and uninstall. |
+| B · [Migration](DEVELOPMENT.md#portable-migration) | Local preview tested for portable startup migration, disabled startup, repair and retained monitor settings. |
+| C · Update controls | Local preview with manual checks by default, optional daily checks and beta releases, dashboard notifications, release notes, skip and 24-hour reminders. |
+| D · [In-app updates](UPDATES.md) | Local preview tested with a temporary signing key. A user action starts verification, installation, restart and recovery on failure. The tagged app embeds the production update key. |
+| E · [Release packaging](RELEASING.md) | Local package and signing rehearsal passed. CI tests disposable keys. Tagged releases require the production update key. Windows binaries remain unsigned. |
+| F · [Beta 3 candidate](releases/v0.1.0-beta.3.md) | Verify migration from the published portable Beta 2, signed update recovery and draft contents. Keep the public download on Beta 2 until manual approval. |
 | G · Distribution | Evaluate WinGet and Microsoft Store packaging. |
 
 ## Deferred decisions

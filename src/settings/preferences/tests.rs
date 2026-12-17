@@ -89,6 +89,51 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     click(USE_COPY);
     assert!(autostart::enabled() && !autostart::other_copy());
     assert!(!IsWindowVisible(control(USE_COPY)).as_bool());
+
+    // This child has a private HKCU and a disposable LOCALAPPDATA. Model a
+    // portable executable opened after a per-user setup has completed.
+    {
+        use windows::Win32::System::Registry::*;
+        let profile = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap());
+        assert_eq!(profile.parent(), Some(std::env::temp_dir().as_path()));
+        assert!(!profile.exists());
+        let folder = profile.join(r"Programs\LoadOwl");
+        let exe = folder.join("loadowl.exe");
+        let location = HSTRING::from(format!("{}\\", folder.display()));
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\LoadOwl_is1"),
+            w!("InstallLocation"),
+            REG_SZ.0,
+            Some(location.as_ptr().cast()),
+            ((location.len() + 1) * 2) as u32,
+        )
+        .ok()
+        .unwrap();
+        assert!(!autostart::installed(), "stale registration must not take over");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(&exe, b"test fixture").unwrap();
+        autostart::initialize();
+        sync();
+        assert!(autostart::other_copy(), "launch must not silently change startup");
+        assert_eq!(text(USE_COPY), "Repair startup");
+        click(USE_COPY);
+        assert!(!autostart::other_copy());
+        assert!(!IsWindowVisible(control(USE_COPY)).as_bool());
+        assert!(text(START_NOTE).contains("installed copy"));
+        click(START);
+        assert!(!autostart::enabled());
+        click(START);
+        assert!(autostart::enabled() && !autostart::other_copy());
+        std::fs::remove_file(&exe).unwrap();
+        std::fs::remove_dir(&folder).unwrap();
+        std::fs::remove_dir(folder.parent().unwrap()).unwrap();
+        std::fs::remove_dir(profile).unwrap();
+        sync();
+        assert!(autostart::other_copy());
+        assert_eq!(text(USE_COPY), "Use this version");
+        click(USE_COPY);
+    }
     click(START);
     autostart::initialize();
     assert!(!autostart::enabled());

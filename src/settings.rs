@@ -1,5 +1,5 @@
 //! Native controls and a virtual report list. Sampling lives only for the Apps tab.
-mod about;
+pub(crate) mod about;
 mod preferences;
 mod table;
 mod viewport;
@@ -566,12 +566,24 @@ unsafe fn pause_sampling(paused: bool) {
     }
 }
 
+pub(crate) fn update_available() -> bool {
+    about::notify()
+}
+
+pub(crate) unsafe fn show_update_if_available() {
+    if !WINDOW.get().is_invalid() && update_available() {
+        navigate(ABOUT);
+        let _ = SetFocus(Some(control(NAV + 4)));
+    }
+}
+
 pub fn refresh() {
+    // The monitor tick continues while Settings is closed or minimized.
+    unsafe { about::poll() };
     if WINDOW.get().is_invalid() || SESSION.with_borrow(|s| s.paused) {
         return;
     }
     if page() == ABOUT {
-        unsafe { about::poll() };
         return;
     }
     if page() != APPS {

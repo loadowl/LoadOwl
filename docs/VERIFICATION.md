@@ -8,6 +8,14 @@
 
 # Release verification
 
+## Beta 3 candidate
+
+[Release notes](releases/v0.1.0-beta.3.md) · [Packaging and signing](RELEASING.md) · [Update and recovery protocol](UPDATES.md)
+
+- The [hosted standard-user test](../.github/scripts/Test-FreshAccount.ps1) downloads the published Beta 2 executable, checks its pinned SHA-256 and runs it under a disposable account. It migrates the resulting startup entry, checks the installed payload and first monitoring tick, then removes the installed copy and verifies retained preferences.
+- [Update fixtures](../scripts/Test-Update.ps1) test signature rejection, approval and cancellation, installation, restart, four rollback paths and manual recovery after a locked file. These tests use disposable keys.
+- The first public in-app upgrade requires a release newer than Beta 3. Beta 2 can discover a published release but cannot consume a signed manifest. Check the public feed after publication.
+
 ## Beta 2
 
 **17 December 2026 · Windows 11 x64 · [v0.1.0-beta.2](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2)** · [Download and verify](PREVIEW.md#files-and-verification) · [Reproduction steps](DEVELOPMENT.md#performance-verification)

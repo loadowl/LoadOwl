@@ -4,10 +4,14 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:LOADOWL_RUNNER -ne 'github-hosted' -
     throw 'This test requires an ephemeral GitHub-hosted Windows runner.'
 }
 
-# Copy only the portable executable and test into a directory readable by Users.
+# Copy the verified builds and test harness into a directory readable by Users.
 $folder = Join-Path $env:PUBLIC "LoadOwl-smoke-$([guid]::NewGuid().ToString('N'))"
 $null = New-Item -ItemType Directory -Path $folder
 Copy-Item -LiteralPath 'target/release/loadowl.exe' -Destination $folder
+Copy-Item -LiteralPath 'target/packages/LoadOwl-Setup.exe' -Destination $folder
+$old = Join-Path $folder 'loadowl (2).exe'
+curl.exe --fail --silent --show-error --proto '=https' --proto-redir '=https' --location --retry 2 --max-time 90 -o $old 'https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe'
+if ($LASTEXITCODE) { throw 'Cannot fetch the published Beta 2 executable.' }
 $artifacts = cargo test --locked --offline --no-run --message-format=json
 if ($LASTEXITCODE) { throw 'Could not locate compiled tests.' }
 $suite = @($artifacts | ConvertFrom-Json | Where-Object {
@@ -130,6 +134,63 @@ try {
 } finally {
     if (!$ui.HasExited) { $ui.Kill(); $ui.WaitForExit() }
 }
+# Run inside the disposable standard user's smoke script, after its profile checks.
+# Beta 2 has no installer protocol. Verify its real Run entry migrates on setup.
+$env:LOCALAPPDATA = Join-Path $homePath 'AppData\Local'
+$env:TEMP = $env:TMP = Join-Path $env:LOCALAPPDATA 'Temp'
+$null = New-Item -ItemType Directory -Path $env:TEMP -Force
+$env:LOADOWL_ISOLATED_CHILD = $env:LOADOWL_MEASURE_UI = $null
+$old = Join-Path $PSScriptRoot 'loadowl (2).exe'
+if ((Get-FileHash -LiteralPath $old).Hash -ne 'f9608cd293b82d63fbddd0b81af76414e5c080884dffa8de79a40f992dd9dd72') { exit 31 }
+$exe = $old
+$legacy = Start-Portable
+try {
+    Start-Sleep -Seconds 4
+    if ($legacy.HasExited -or (Get-ItemPropertyValue $run LoadOwl) -ne ('"' + $old + '"')) { exit 32 }
+} finally {
+    if (!$legacy.HasExited) { $legacy.Kill(); $legacy.WaitForExit() }
+}
+
+function Invoke-LoadOwlSetup([string]$File) {
+    $info = [Diagnostics.ProcessStartInfo]::new($File, '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES /SP- /CURRENTUSER')
+    $info.UseShellExecute = $false
+    $info.WindowStyle = 'Hidden'
+    $proc = [Diagnostics.Process]::Start($info)
+    if (!$proc.WaitForExit(60000) -or $proc.ExitCode) { throw 'Setup or removal failed.' }
+}
+
+$widget = 'HKCU:\Software\LoadOwl\Widget'
+$null = New-Item -Path $widget -Force
+$null = New-ItemProperty -LiteralPath $widget -Name Opacity -PropertyType DWord -Value 75 -Force
+Invoke-LoadOwlSetup (Join-Path $PSScriptRoot 'LoadOwl-Setup.exe')
+$dir = Join-Path $env:LOCALAPPDATA 'Programs\LoadOwl'
+$exe = Join-Path $dir 'loadowl.exe'
+$expected = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'loadowl.exe')).Hash
+if ((Get-FileHash -LiteralPath $exe).Hash -ne $expected -or
+    (Get-ItemPropertyValue $run LoadOwl) -ne ('"' + $exe + '"') -or
+    (Get-ItemPropertyValue $widget Opacity) -ne 75 -or
+    (Get-ItemPropertyValue 'HKCU:\Software\LoadOwl\Updates' Daily) -ne 0) { exit 33 }
+
+# Exercise the real app's post-update health signal and start it from its permanent path.
+$null = New-Item -ItemType Directory -Path "$dir\.update"
+$info = [Diagnostics.ProcessStartInfo]::new($exe, '--loadowl-health')
+$info.WorkingDirectory = $dir
+$info.UseShellExecute = $false
+$info.WindowStyle = 'Hidden'
+$app = [Diagnostics.Process]::Start($info)
+try {
+    $marker = Join-Path $dir ".update\started-$($app.Id)"
+    for ($i = 0; $i -lt 100 -and !$app.HasExited -and !(Test-Path -LiteralPath $marker); $i++) {
+        Start-Sleep -Milliseconds 200
+    }
+    if ($app.HasExited -or !(Test-Path -LiteralPath $marker)) { exit 34 }
+    Remove-Item -LiteralPath $marker
+} finally {
+    if (!$app.HasExited) { $app.Kill(); $app.WaitForExit() }
+}
+Invoke-LoadOwlSetup "$dir\unins000.exe"
+if ((Test-StartupEntry) -or (Test-Path -LiteralPath $exe) -or !(Test-Path -LiteralPath $old) -or
+    (Get-ItemPropertyValue $widget Opacity) -ne 75) { exit 35 }
 exit 0
 '@ | Set-Content -LiteralPath $test -Encoding utf8
 
@@ -144,13 +205,14 @@ try {
     $credential = [pscredential]::new("$env:COMPUTERNAME\$name", $password)
     $errors = Join-Path $folder 'errors.txt'
     $child = Start-Process -FilePath "$PSHOME\pwsh.exe" -Credential $credential -LoadUserProfile -WindowStyle Hidden -WorkingDirectory $folder -ArgumentList '-NoProfile','-NonInteractive','-File',('"' + $test + '"') -RedirectStandardError $errors -PassThru
-    if (!$child.WaitForExit(120000)) { throw 'Standard-user smoke test timed out.' }
+    if (!$child.WaitForExit(240000)) { throw 'Standard-user smoke test timed out.' }
     if ($child.ExitCode -ne 0) {
         Get-Content -LiteralPath $errors -Tail 10
         Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000; StartTime=$child.StartTime} -ErrorAction SilentlyContinue |
             Where-Object { $_.Message -match 'loadowl\.exe' } | Select-Object -First 1 -ExpandProperty Message
         throw ("Standard-user smoke test failed at code {0} (0x{0:X8})." -f $child.ExitCode)
     }
+    Write-Output 'Verified published Beta 2 migration, startup, saved preferences, installed app health and removal.'
     Write-Output 'Fresh standard profile passed launch, duplicate exit, restart, legacy preferences, removal, startup toggle, menus, exit and endpoint checks.'
 } finally {
     Remove-LocalUser -SID $user.SID

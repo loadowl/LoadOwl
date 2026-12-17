@@ -261,6 +261,18 @@ pub(super) fn dashboard(d: &mut Doc, pad: i32, footer: i32, more_y: i32, m: &Mon
         let (iw, ih) = d.c.measure(glyph);
         let tx = x + (w - tw - iw - gap) / 2;
         d.c.text(tx, y + (h - ih) / 2, glyph, color);
+        if action == Action::Settings && crate::settings::update_available() {
+            let radius = d.p(4.).max(2);
+            let cx = tx + iw;
+            let cy = y + (h - ih) / 2;
+            for (r, fill) in [(radius + d.p(1.).max(1), surface), (radius, color)] {
+                d.c.rounded(
+                    RECT { left: cx - r, top: cy - r, right: cx + r, bottom: cy + r },
+                    r,
+                    fill,
+                );
+            }
+        }
         d.c.font(&d.title);
         d.c.text(tx + iw + gap, y + (h - th) / 2, label, color);
         target(d, x, y, w, h, action);

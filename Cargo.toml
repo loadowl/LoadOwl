@@ -1,7 +1,7 @@
 [package]
 name = "loadowl"
 authors = ["Azad Shaikh"]
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3"
 description = "Your PC's vitals, right on the taskbar."
 license = "MIT"
 repository = "https://github.com/loadowl/LoadOwl"
@@ -32,6 +32,7 @@ features = [
     "Win32_Networking_WinSock",
     "Win32_Graphics_Gdi",
     "Win32_Security",
+    "Win32_Security_Cryptography",
     "Win32_System_LibraryLoader",
     "Win32_System_Performance",
     "Win32_System_ProcessStatus",

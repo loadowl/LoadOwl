@@ -24,7 +24,7 @@ See the [Phase 0 verification record](PHASE-0.md) for offline tests, popup timin
 
 ## Local installer preview
 
-The public beta still ships as portable files. The [installer source](../installer/LoadOwl.iss) wraps those same four files in a per-user Windows setup. Use PowerShell 7, the x64 MSVC toolchain above and [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7.3. Fetch Cargo dependencies once before building offline.
+The published Beta 2 ships as portable files. The Beta 3 candidate also includes setup. The [installer source](../installer/LoadOwl.iss) wraps those same four files in a per-user Windows setup. Use PowerShell 7, the x64 MSVC toolchain above and [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7.3. Fetch Cargo dependencies once before building offline.
 
 ```powershell
 cargo fetch --locked
@@ -38,7 +38,17 @@ The build places `LoadOwl-Setup.exe` and its SHA-256 file in the Cargo target di
 
 To review the real installer, exit LoadOwl first. The single screen offers startup and a desktop shortcut. Installation writes to `%LOCALAPPDATA%\Programs\LoadOwl`, creates a Start menu shortcut, registers an uninstaller under **Settings → Apps → Installed apps** and launches the widget. Silent installation skips launch. Removal retains widget preferences and removes the startup entry only if it still points to the installed app.
 
-This preview is unsigned. It has no background installer service. Existing copies in other folders are left in place. Automatic migration and in-app installation of updates are separate work.
+### Portable migration
+
+Setup uses the current user's LoadOwl startup entry and profile. It never scans the disk or launches an old command. Exit any running widget before installation. The app and installer each have a single-instance lock.
+
+- For an existing path to `loadowl.exe` or a browser download such as `LoadOwl (2).exe`, setup offers to move startup to the installed executable. A missing old executable does not prevent repair. Clearing the checkbox removes the recognized old entry.
+- An existing profile with startup off stays off. A custom command is preserved unless the user selects startup. Changes made while setup is open take precedence. Setup leaves other copies and saved monitor selections in place.
+- The app checks the current user's LoadOwl uninstall record against `%LOCALAPPDATA%\Programs\LoadOwl` and verifies that the executable exists. When enabled from a new portable preview, startup uses that installation. **Settings → General → Repair startup** resolves later conflicts. Portable-only users retain **Use this version**. Older published binaries retain their original behavior.
+
+Run `./scripts/Test-Installer.ps1` to check migration, opt-out, stale paths, renamed downloads, custom commands, uninstall and preserved widget and display data. The isolated Windows session in `cargo test --locked` also checks the General page against a disposable profile.
+
+The installer has no Authenticode signature. The [in-app updater](UPDATES.md) uses a separately signed manifest and a temporary helper. Run `./scripts/Test-Update.ps1` to test installation and recovery with a disposable key and isolated Windows fixtures.
 
 ## Upstream
 
@@ -74,9 +84,13 @@ Keep window calls on the UI thread. Start and Quick Settings can lift the taskba
 
 ## Manual update checks
 
-Only **Settings → About → Check for updates** starts the WinHTTP worker. It reads up to 30 public releases from the fixed LoadOwl GitHub API endpoint and compares semantic versions locally. Use tags of the form `v1.2.3` or `v1.2.3-beta.1`. A `-dev` build can see the first beta of its version. A stable build ignores prereleases. The Releases button opens the configured GitHub page only when clicked. A failed check leaves that button available.
+The public Beta 2 app checks manually. In the installation preview, **Settings → About → Check for updates** still works without enabling scheduled checks. Both **Check GitHub daily for updates** and **Include beta releases** default to off. Setup also offers the daily preference and retains it on reinstall.
 
-Run `cargo test --locked settings::about` for offline version comparisons. The isolated Settings test injects a result into the worker channel to check the UI without contacting GitHub. For a live check, open About in the portable build, confirm it shows the installed version, press **Check for updates** once and compare the result with the public Releases page. A private repository can return 404 to anonymous requests.
+While LoadOwl runs, the existing one-second tick starts a single WinHTTP worker when a check is due. A manual or automatic attempt, including a failed attempt, starts a new 24-hour interval. Closing Settings does not interrupt the worker. It reads at most 30 public releases from the fixed GitHub repository. Only tags that parse as semantic versions can become release links. Drafts are always ignored. Beta opt-in admits both GitHub prereleases and prerelease version tags.
+
+A dot on the dashboard gear opens About. **View** takes you to the matching release notes. **Skip this version** mutes just that tag and **Remind me in 24 hours** temporarily hides its dot. **Restore notification** reverses either choice. A newer release gets its own notification. Portable builds and builds without a pinned update key use GitHub Releases. For eligible installations, **Update & restart** starts a [verified update](UPDATES.md) on request.
+
+Run `cargo test --locked settings::about` for offline version comparisons. The isolated Settings test injects a result into the worker channel to check the UI without contacting GitHub. Run `cargo test --locked -- --ignored --exact settings::about::updates::tests::live_release_feed --nocapture` to check both release filters against GitHub. For a live UI check, open About in the portable build, confirm it shows the installed version, press **Check for updates** once and compare the result with the public Releases page. A private repository can return 404 to anonymous requests.
 
 ### Verify the published update path
 
@@ -201,7 +215,7 @@ cargo fetch --locked
 
 The script uses Cargo's target directory, including a custom `CARGO_TARGET_DIR`. It performs a locked offline build, checks for an x64 executable, stages four files in `portable`, verifies the checksum and original license, and reports the Authenticode status. It collects MIT notices for the current dependencies and the additional Unicode notice for `unicode-ident`. An unknown license expression stops packaging for review.
 
-The same script runs in Windows CI. In the tag workflow, `-ExpectedTag` also checks the exact Cargo version. Run Windows CI on the intended commit first. A matching `v*` tag triggers the [draft workflow](../.github/workflows/release.yml), which reads `docs/releases/<tag>.md`. Review the notes, downloaded assets and [verification record](VERIFICATION.md) before approving publication. Keep public download links on the last published build until the new files are available.
+For the complete installer and ZIP, follow [release packaging](RELEASING.md). Windows CI runs the packaging and simulated signing tests. In the tag workflow, `-ExpectedTag` checks the exact Cargo version. Run Windows CI on the intended commit first. A matching `v*` tag triggers the [draft workflow](../.github/workflows/release.yml), which reads `docs/releases/<tag>.md`. Review the notes, downloaded assets and [verification record](VERIFICATION.md) before approving publication. Keep public download links on the last published build until the new files are available.
 
 ## Before merging
 

@@ -220,7 +220,6 @@ pub(super) unsafe fn localize() {
         ],
     );
     label(START, tr!("Start with Windows", "Khởi động cùng Windows"));
-    label(USE_COPY, tr!("Use this version", "Dùng bản này"));
     let labels = [
         tr!("Show widget on", "Hiển thị trên"),
         tr!("Position", "Vị trí"),
@@ -945,7 +944,16 @@ pub(super) unsafe fn sync() {
             network();
             choose(LANGUAGE, i18n::choice() as usize);
             checked(START, autostart::enabled());
+            let installed = autostart::installed();
             let other = autostart::other_copy();
+            label(
+                USE_COPY,
+                if installed {
+                    tr!("Repair startup", "Sửa khởi động")
+                } else {
+                    tr!("Use this version", "Dùng bản này")
+                },
+            );
             label(
                 START_NOTE,
                 if other {
@@ -953,6 +961,8 @@ pub(super) unsafe fn sync() {
                         "Startup points to another copy.",
                         "Đang khởi động bản khác."
                     )
+                } else if installed {
+                    tr!("Launch the installed copy at sign-in", "Mở bản đã cài đặt khi đăng nhập")
                 } else {
                     tr!(
                         "Launch LoadOwl when you sign in",
