@@ -1,0 +1,25 @@
+name: Published update check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/published-updates.yml"
+      - ".github/scripts/test_published_updates.py"
+
+permissions:
+  contents: read
+
+jobs:
+  updates:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check for updates in both published executables
+        env:
+          LOADOWL_RUNNER: ${{ runner.environment }}
+        run: python -u .github/scripts/test_published_updates.py
