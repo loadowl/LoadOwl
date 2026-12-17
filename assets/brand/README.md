@@ -34,7 +34,11 @@ The [ICO](loadowl.ico) contains all eight [PNG sizes](icons/). The [editable app
 | Warm Ivory | `#FFF6E2` | Main text and reversed artwork |
 | Slate | `#64748B` | Dividers |
 
-New displays follow Windows with a neutral accent. Choose **Midnight Navy** and **Skin default** for the brand colors. Only the widget background blends with the taskbar. High contrast keeps a solid background.
+In beta 2 the shared widget defaults to **Follow Windows**, a Blue accent and 75% background opacity. Choose **Midnight Navy** and **Skin default** for the brand colors. Only the widget background blends with the taskbar. High contrast keeps a solid background.
+
+<img src="../../docs/navy.png" width="400" alt="Midnight Navy widget with amber bars and solid values">
+
+[See the Midnight Navy dashboard](../../docs/popup.png) · [Compare all four light and dark layouts](../../docs/widget-layouts.png)
 
 Use [palette.json](palette.json) for the exact values. Keep Slate for graphical separators. Secondary text uses a lighter tint for legibility. Windows contrast themes take priority over the whole palette.
 

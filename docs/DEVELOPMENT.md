@@ -42,12 +42,13 @@ Review fixes on a topic branch and preserve attribution. Keep `main` tracking `o
 | `src/main.rs` | Single instance, message loop and shared sampler |
 | `src/metrics.rs` | PDH counters, DXGI adapters, memory and bounded graphs |
 | `src/overlay.rs`, `src/overlay/bars.rs`, `src/overlay/fullscreen.rs` | Taskbar windows, position and per-monitor fullscreen handling |
-| `src/overlay/displays.rs`, `src/overlay/menu.rs`, `src/overlay/skin.rs` | Display identity, settings, preview and Windows colors |
+| `src/overlay/displays.rs`, `src/overlay/displays/setups.rs` | Display identity, shared widget preferences, migration and saved taskbar selections |
+| `src/overlay/menu.rs`, `src/overlay/welcome.rs`, `src/overlay/skin.rs` | Quick toggles, keyboard navigation, launch tip and Windows colors |
 | `src/overlay/vertical.rs`, `src/overlay/widget.rs` | Side taskbar button bounds, available gaps and horizontal or stacked readings |
-| `src/popup.rs`, `src/gdi.rs` | Detail panel, DPI scaling and double-buffered drawing |
+| `src/popup.rs`, `src/gdi.rs` | Responsive dashboard, DPI scaling and double-buffered drawing |
 | `src/features.rs`, `src/settings.rs`, `src/settings/` | Opt-in switches, display and sensor preferences, native activity tables |
 | `src/sensors.rs`, `src/sensors/` | Windows sensors, freshness, pinning and consolidation |
-| `src/network.rs`, `src/apps.rs` | Optional interface rates and opt-in app ranking |
+| `src/network.rs`, `src/apps.rs` | Single-adapter rates and opt-in app ranking |
 | `src/i18n.rs` | English and Vietnamese strings via `tr!` |
 | `src/autostart.rs`, `src/package.rs` | Startup preference and package detection |
 
@@ -63,7 +64,11 @@ Run `cargo test --locked settings::about` for offline version comparisons. The i
 
 The detail window owns the one-second timer even while hidden. On each tick, LoadOwl samples once, finds the selected Explorer taskbars and updates their overlays. Losing a single taskbar closes its anchored popup. The next tick can restore missing bars without resetting the history.
 
-Under `HKCU\Software\LoadOwl`, `AllTaskbars` accepts 0 for primary, 1 or missing for all and 2 for individual selection. Each display stores `WidgetLayout` as 0 for Balanced, 1 for System size, 2 for Compact or 3 for Inline. Missing and unknown values select Balanced. Compact leaves the saved spacing preference intact. Each subkey under `Displays` uses a hash of the monitor interface, with the GDI name as a fallback. Global metric and position values from earlier versions seed new profiles. Highlighting a menu item temporarily changes the active bar. Only a confirmed choice writes settings.
+Under `HKCU\Software\LoadOwl`, the `Widget` subkey holds one design. `WidgetLayout` is 0 for Balanced, 1 for System size, 2 for Compact or 3 for Inline. Compact leaves the saved spacing preference intact. `Opacity` ranges from 25 to 100 and defaults to 75. Contrast mode temporarily forces full opacity. The renderer keeps text and bars opaque. Menu toggles commit immediately. Opacity changes preview in memory during a drag.
+
+The sorted group of monitor identity hashes selects a binary value under `MonitorSetups`. The first byte stores Primary, All or Custom. One byte per display retains the custom selection even in another mode. The identity comes from the Windows monitor interface with the GDI name as a fallback. Allow two seconds for topology changes to settle. Missing taskbars can trigger a temporary fallback without changing the saved mask.
+
+Migration reads the former primary display’s design, `AllTaskbars` and legacy visibility values under `Displays`. Keep those preferences for rollback. Test a partial inventory at startup, returning to the office setup and disconnecting all selected taskbars. See [the user-facing behavior](GUIDE.md#show-loadowl-on-multiple-monitors).
 
 The standard test suite uses stand-in taskbar windows on a private desktop and covers removal, recovery, popup switching, timer ownership and negative coordinates. To check real monitors, exit LoadOwl and run the following test alone. It briefly shows the overlays on the current desktop using a temporary preferences key.
 
@@ -94,7 +99,7 @@ The app tests check that the sample workload rises and falls in the ranking. Har
 
 ## Performance verification
 
-In the development build, Windows interface and route notifications invalidate the network inventory. The worker checks the chosen interface by index and verifies its GUID on every fast read. It refreshes discovery every 15 seconds while connected and every three seconds offline. It discovers adapters every second if the notifications are unavailable. A manual selection skips route enumeration. Disabling network speeds drops the worker and its notification handles.
+In beta 2, Windows interface and route notifications invalidate the network inventory. The worker checks the chosen interface by index and verifies its GUID on every fast read. It refreshes discovery every 15 seconds while connected and every three seconds offline. It discovers adapters every second if the notifications are unavailable. A manual selection skips route enumeration. Disabling network speeds drops the worker and its notification handles.
 
 The taskbar checks foreground fullscreen coverage immediately. A background window scan follows relevant shell events and runs at least every five seconds while the sampler is active. Check a fullscreen application on one display while switching focus to another. Confirm that leaving fullscreen restores the widget.
 
@@ -128,22 +133,22 @@ The MSVC build runs the Windows SDK resource compiler. Set `RC` to the full path
 
 - Run `cargo test --locked icon::embedded_icon_sizes` to check the embedded resource at 16, 20, 24, 32, 40, 48, 64 and 256 px. Inspect the [actual-size PNGs](../assets/brand/README.md#windows-icon) for the eyes, wings and feet.
 - Run `cargo test --locked overlay::skin` for the default palette, contrast override and 4.5:1 text contrast checks across all skin, accent and warning combinations.
-- Run `cargo test --locked overlay::tests::isolated_windows_session` for small and large icons in all three windows at simulated 100%, 125%, 150%, 200% and 225% DPI. It also checks fresh profiles, legacy choices, preview cancellation, per-display reset and popup geometry on a private desktop.
-- Skin ID 4 selects Midnight Navy. Accent ID 5 follows the skin, using Amber on Midnight Navy and the Windows accent on standard Windows skins. Zero selects Windows explicitly for each preference. The default skin is 0 and the default accent is 4 (Neutral).
+- Run `cargo test --locked overlay::tests::isolated_windows_session` for small and large icons in all three windows at simulated 100%, 125%, 150%, 200% and 225% DPI. It also checks fresh profiles, legacy choices, orientation previews, shared widget reset and popup geometry on a private desktop.
+- Skin ID 4 selects Midnight Navy. Accent ID 5 follows the skin, using Amber on Midnight Navy and the Windows accent on standard Windows skins. Zero selects Windows explicitly for each preference. The default skin is 0 and the default accent is 1 (Blue).
 
 ## Phase D checks
 
-Run `cargo test --locked` and `cargo clippy --locked --all-targets -- -D warnings`. The isolated Windows session exercises actual settings controls with disposable registry data and stand-in taskbars. It verifies Tab and Enter, English and Vietnamese, startup changes, switching and reordering displays, editing a hidden display, menu synchronization, malformed and legacy preferences, reset, last-item protection, unit changes, missing sources, automatic selection and provider switches. The settings screenshots use simulated displays and sample sensors. Run the connected layout check above separately to measure the popup on physical displays.
+Run `cargo test --locked` and `cargo clippy --locked --all-targets -- -D warnings`. The isolated Windows session exercises actual settings controls with disposable registry data and stand-in taskbars. It verifies Tab and Enter, English and Vietnamese, startup changes, switching and reordering displays, changing the custom display selection, menu synchronization, malformed and legacy preferences, reset, last-item protection, unit changes, missing sources, automatic selection and provider switches. The settings screenshots use simulated displays and sample sensors. Run the connected layout check above separately to measure the popup on physical displays.
 
-- `src/settings/preferences.rs` builds the native controls. The display picker tracks the stable monitor ID. Both menu and GUI write through `displays::commit`. The live preview uses the overlay renderer. Only the Apps tab starts the optional ranking worker. Leaving that tab discards the grouped totals.
-- Per-display `CpuLimits`, `GpuLimits`, `VramLimits`, `RamLimits`, `PowerLimits` and `TemperatureLimits` are DWORD pairs. The low word is warning and the high word is critical. Zero disables both. Invalid or absent pairs fall back to 60/85 for percentages and off for sensors. Values use percent, watts or ninths of a degree Celsius so integer Fahrenheit and Celsius limits convert exactly. The editor rounds for display and preserves unchanged limits.
+- `src/settings/preferences.rs` builds the native controls. The display picker tracks the stable monitor ID. Both menu and GUI write through `displays::commit`. The live preview uses the overlay renderer. Only the Apps tab starts the optional ranking worker. Leaving that tab or minimizing Settings stops sampling and discards the grouped totals. Restore a minimized Apps tab to check that search and sort persist while the readings start fresh.
+- Shared `CpuLimits`, `GpuLimits`, `VramLimits`, `RamLimits`, `PowerLimits` and `TemperatureLimits` are DWORD pairs. The low word is warning and the high word is critical. Zero disables both. Invalid or absent pairs fall back to 60/85 for percentages and off for sensors. Values use percent, watts or ninths of a degree Celsius so integer Fahrenheit and Celsius limits convert exactly. The editor rounds for display and preserves unchanged limits.
 - `DisabledProviders` under the user key mutes battery, energy, GPU temperature and thermal zones with bits 0 through 3. A missing value leaves existing readers available. Global feature switches still gate the whole category. The source dropdown and popup share pinned IDs. Disabling a reader retains its pin and clears stale data.
 
 ## Phase E checks
 
 The shared worker reads [interface counters](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ns-netioapi-mib_if_row2) roughly once a second. It computes differences in 64-bit received and sent bytes over measured time. Automatic selection prefers a pair of complementary /1 routes over a default route, then IPv4 over IPv6, then the lowest [combined route and interface metric](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/ns-netioapi-mib_ipforward_row2). A tie uses the lower interface index. A manual selection uses the interface GUID, independent of the friendly name or a reused index.
 
-`NetworkMetrics` stores two visibility bits per display. Missing values allow both directions once the user opts in. The existing six metric bits retain their meaning. Fresh profiles and upgrades keep the network worker off. Changing interfaces, losing the link, a counter rollback, resume or an interval over three seconds requires a new baseline.
+`Widget\NetworkMetrics` stores the download and upload visibility bits for all taskbars. Missing values allow both directions. The existing six metric bits retain their meaning. A fresh profile starts the network worker. A saved `Features` value takes precedence on upgrade. The widget shows upload first. Changing interfaces, losing the link, a counter rollback, resume or an interval over three seconds requires a new baseline.
 
 - Run `cargo test --locked` for simulated routes, stable selection, startup and shutdown, rate units, idle and reset handling, the private Windows Settings session and fixed slot widths at five scales.
 - On a connected system in automatic mode, run `cargo test --release --locked network::tests -- --ignored --nocapture --test-threads=1` for a live comparison with GetIfEntry2, a simulated resume of the live sampler and a worker shutdown check. The tests generate no network traffic.
@@ -152,6 +157,14 @@ The shared worker reads [interface counters](https://learn.microsoft.com/en-us/w
 ## Windows sensor checks
 
 Automatic power prefers battery discharge, then native energy meters. APU and socket precede the RAPL package and individual CPU and GPU meters. Core-only channels never stand in for the package. Temperature prefers WDDM, then a named thermal zone. Existing Windows pins remain selected during disconnects. Unrecognized pins fall back to Automatic.
+
+## Screenshot checks
+
+Use a disposable Windows desktop and a temporary user key as in `overlay::tests::isolated_windows_session`. The [gallery](GUIDE.md) uses the widget renderer against simulated backgrounds, the native dashboard and controls, sample sensor and adapter data and fictional workloads. Keep the capture fixtures out of the packaged application.
+
+- Check all four layouts at the same values, including upload above download. Compare light and dark, a narrow dashboard and vertical taskbars at 32, 48, 64 and 80 logical pixels.
+- Compare the General defaults with `features.rs`. Capture the custom display picker, vertical preview, both threshold directions, sensor pinning, Apps and About. Confirm About shows the version from Cargo.
+- Check both languages, private fields and the image descriptions. Verify relative paths, heading anchors and filenames on a case-sensitive checkout.
 
 ## Stage a local preview
 
@@ -164,7 +177,7 @@ cargo fetch --locked
 
 The script uses Cargo's target directory, including a custom `CARGO_TARGET_DIR`. It performs a locked offline build, checks for an x64 executable, stages four files in `portable`, verifies the checksum and original license, and reports the Authenticode status. It collects MIT notices for the current dependencies and the additional Unicode notice for `unicode-ident`. An unknown license expression stops packaging for review.
 
-The same script runs in Windows CI. In the tag workflow, `-ExpectedTag` also checks the exact Cargo version. Only a separate approved tag push can trigger the draft step. See [verification](VERIFICATION.md) and [preview notes](PREVIEW.md) before proposing a version.
+The same script runs in Windows CI. In the tag workflow, `-ExpectedTag` also checks the exact Cargo version. Run Windows CI on the intended commit first. A matching `v*` tag triggers the [draft workflow](../.github/workflows/release.yml), which reads `docs/releases/<tag>.md`. Review the notes, downloaded assets and [verification record](VERIFICATION.md) before approving publication. Keep public download links on the last published build until the new files are available.
 
 ## Before merging
 

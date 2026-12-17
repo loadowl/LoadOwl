@@ -9,20 +9,23 @@
 
 **Windows 11 x64 · Portable · Unsigned**
 
-[Download LoadOwl v0.1.0-beta.1](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.1/loadowl.exe) · [Release notes and all files](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1) · [Roadmap](PLAN.md)
+| Version | Where to get it |
+| --- | --- |
+| [Beta 1](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1) · published | [Download the executable](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.1/loadowl.exe) and get the checksum and notices from the same release. |
+| [Beta 2](releases/v0.1.0-beta.2.md) · preview | [Build from source](../README.md#build-from-source). The public download links above still point to beta 1. |
 
-<img src="speeds.png" width="426" alt="LoadOwl with the optional network rates visible">
+<img src="taskbar.png" width="420" alt="Beta 2 with CPU, GPU, RAM, temperatures and both network directions">
 
 ## What you can try
 
-- Watch CPU, GPU, VRAM, memory, power and temperature across selected taskbars. Click for recent graphs and the sensor list.
-- Choose [Balanced, System size, Compact or Inline](GUIDE.md#widget-layouts). On [vertical taskbars](GUIDE.md#vertical-taskbars), the readings stack automatically. Text and bars remain opaque over a translucent background. High contrast stays solid.
-- Enable **General → Disk space (C:)** to see capacity below RAM. Process count and uptime move next to the hardware readings.
-- Choose position, spacing, skin and readings in **Taskbar**. Expand **Advanced thresholds** to change warning colors per reading. New profiles use [Balanced](GUIDE.md#widget-layouts) on all taskbars and follow the Windows theme.
-- Opt into download and upload rates for one network adapter. Follow the default route or pin a particular adapter.
-- Compare current, peak and rated temperatures, then open Settings or exit LoadOwl directly from the dashboard.
-- Enable app ranking to compare grouped resource totals. [Try the walkthrough](GUIDE.md#investigate-a-cpu-spike).
-- Choose from Windows power and temperature sources. Older pins for unsupported sources revert to Automatic.
+- Launch beta 2 and look for the [welcome tip](GUIDE.md#find-the-widget). Right-click the readings to toggle metrics, load bars or startup. Press **S** in the menu for Settings.
+- Choose where to show the widget at home and at work. Check that [monitor selections](GUIDE.md#show-loadowl-on-multiple-monitors) return when you reconnect. All selected displays share one design.
+- Try [four layouts in light and dark](GUIDE.md#widget-layouts), set background opacity and check the [side taskbar preview](settings-side.png) on supported Windows systems.
+- Click to compare the last minute of activity with current temperatures and peak readings. **More sensors** lets you pin the power or temperature source.
+- Look for upload above download on the widget. Compare the selected adapter with Windows, then switch back to Automatic. [Network speed controls](GUIDE.md#show-network-speeds)
+- Add C: capacity and CPU core bars to the dashboard. Turn on [app ranking](GUIDE.md#investigate-a-cpu-spike) to investigate a spike. Minimize Settings and restore it to start a fresh sample.
+
+![Beta 2 dashboard with sample values and actions on the right](dashboard.png)
 
 ## Files and verification
 
@@ -35,11 +38,13 @@ if ($expected -cne "$actual  loadowl.exe") { throw 'Checksum mismatch' }
 Get-AuthenticodeSignature -LiteralPath .\loadowl.exe | Select-Object Status
 ```
 
-The [checksum](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.1/loadowl.exe.sha256) for `v0.1.0-beta.1` is `63b8f9dfe6ccce165b009451039cd9509562db07bc24497056e1e1941a7ec553`. The signature check reports `NotSigned` for this beta.
+Use the checksum supplied with your exact executable. Local and hosted builds can differ. The [checksum](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.1/loadowl.exe.sha256) for `v0.1.0-beta.1` is `63b8f9dfe6ccce165b009451039cd9509562db07bc24497056e1e1941a7ec553`. The signature check reports `NotSigned` for this beta.
 
 ## First run
 
-Keep the executable in a permanent folder and run it as a standard user. Right-click the numbers and open **Settings**. Start with Windows is enabled by default. You can turn it off in General. Network speeds and app ranking are off by default. Preferences stay in the current Windows account. [Privacy and removal](../PRIVACY.md)
+Keep the executable in a permanent folder and run it as a standard user. **Start with Windows** defaults to on. Turn it off in **General**. A new beta 2 profile enables power and temperature collection and shows network speeds. App ranking stays off. In beta 1, network speeds start off.
+
+On upgrade, saved feature switches carry over. The primary display’s existing design becomes the shared widget. LoadOwl imports the previous taskbar selection for a matching monitor setup. Existing per-display preferences stay available for rollback. If startup points to a different copy, **Use this version** in General registers the running executable. [Privacy and removal](../PRIVACY.md)
 
 See [Settings → About](GUIDE.md#updates-and-feedback) for the installed version, manual update checks, GitHub Releases and feedback links.
 

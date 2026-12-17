@@ -2,7 +2,11 @@
 
 **16 December 2026 · Windows 11 x64 · development build**
 
-Open **Settings** on the dashboard. Power and temperature start enabled. App ranking starts disabled and runs only while Apps is visible. The counts below describe the earlier Phase 2 build.
+Open **Settings** on the dashboard. Power and temperature start enabled. App ranking starts disabled and runs only while Apps is visible. In beta 2, minimizing Settings also stops ranking and discards the totals. Restoring Apps starts a new sample while keeping search and sorting. [Follow the example](GUIDE.md#investigate-a-cpu-spike).
+
+![Beta 2 Apps tab with grouped sample workloads and system disk rates](apps.png)
+
+The measurements below describe the earlier Phase 2 build.
 
 ## What the readings mean
 
@@ -27,4 +31,4 @@ See the [development commands](DEVELOPMENT.md#activity-and-sensors) for reproduc
 
 ## Remaining hardware and release coverage
 
-The Phase 1 physical docking matrix remains a release check. Disconnected-battery trials, watt-hour integration and app energy attribution belong to Phase 3. Resource rankings alone do not identify the largest battery drain. No installer or release was published.
+The Phase 1 physical docking matrix remains a release check. Disconnected-battery trials, watt-hour integration and app energy attribution belong to Phase 3. Resource rankings alone do not identify the largest battery drain. This test preceded the [first portable release](VERIFICATION.md#public-beta-verification).

@@ -9,7 +9,7 @@
 
 [User guide](GUIDE.md) · [Verification](VERIFICATION.md) · [Report an issue](https://github.com/loadowl/LoadOwl/issues)
 
-The portable build targets **Windows 11 x64**. LoadOwl runs as a standard user. Available counters depend on the device, Windows configuration, firmware and drivers. A dash means a reading is pending or unavailable. Coverage is limited to the configurations below.
+The portable build targets **Windows 11 x64**. LoadOwl runs as a standard user. Available counters depend on the device, Windows configuration, firmware and drivers. In beta 2 an ellipsis marks a CPU or GPU counter warming up. A dash indicates an unavailable reading. A measured 0% means idle. Coverage is limited to the configurations below.
 
 ## Physical hardware
 
@@ -25,6 +25,19 @@ Tested on **16 December 2026** on an **ASUS ProArt PX13 HN7306EAC**, Windows 11 
 | Built-in battery | Windows battery state | Battery level and AC status | A live unplugged discharge test is pending. No app-level battery estimate is available. |
 | MediaTek Wi-Fi 7 MT7925 | Windows IP Helper tables and a second per-interface counter read | Automatic route and receive/transmit counters | The rate covers traffic on one adapter. It does not measure the speed of the internet connection. |
 | Explorer taskbar | Windows display and taskbar APIs | Current session exposed one 1920 × 1080 work surface at 100% scaling. Both bar densities fit. [Earlier physical checks](PHASE-1.md) found three taskbars at 125%, 125% and 225%. | A crowded or fullscreen display can hide the widget. The current run did not reproduce physical docking. |
+
+## Beta 2 coverage
+
+The [beta 2 checks](VERIFICATION.md#beta-2-preview) exercise live Windows counters and in-memory layout on connected monitors. The [screenshots](GUIDE.md) use sample readings. They illustrate the controls and supported sensor types. See the dated tests above for physical observations.
+
+| What you see | How to interpret it |
+| --- | --- |
+| **No verified sensor** | The firmware mapping is unknown. A rated CPU limit can still be available. |
+| **—** for a pinned meter or adapter | LoadOwl keeps the selection through a disconnect. Choose Automatic to use another available source. |
+| **Auto-fit** | The widget used less space than requested. Saved readings return as space becomes available. |
+| New monitor setup | A different dock, port or driver may change the identity Windows reports. A new group defaults to all available taskbars. |
+
+[Sensor sources and units](GUIDE.md#read-the-sensor-panel) · [Vertical live preview](settings-side.png) · [Adapter selection](GUIDE.md#show-network-speeds)
 
 ## Taskbar orientation
 
@@ -47,7 +60,7 @@ Automatic temperature selection tries GPU temperature first, then a labeled zone
 
 On 17 December 2026 we checked the ASUS ProArt PX13 HN7306EAC with BIOS HN7306EAC.310. The firmware’s ACPI table links the THRM zone’s `_TMP` method to `RTMP`, which reads the embedded controller’s `ECPU` field. The zone also lists the processors under `_PSL`. LoadOwl identifies this board and firmware version and uses the Windows thermal-zone counter for **CPU · THRM**. It does not read the embedded controller directly or treat the hottest zone on other machines as CPU temperature.
 
-The development dashboard shows **No verified sensor** on PCs without a confirmed CPU mapping. A known CPU rating can still appear in **Rated max**.
+The beta 2 dashboard shows **No verified sensor** on PCs without a confirmed CPU mapping. A known CPU rating can still appear in **Rated max**.
 
 The **Current** and **Peak** numbers for **CPU · THRM** reflect the firmware zone. AMD lists a [100°C maximum operating junction temperature for the Ryzen AI Max+ 395](https://www.amd.com/en/support/downloads/drivers.html/processors/ryzen/ryzen-ai-max-series/amd-ryzen-ai-max-plus-395.html). The two measurements may differ. Other CPU models show a dash until their ratings are verified.
 

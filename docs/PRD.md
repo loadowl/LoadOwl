@@ -7,13 +7,13 @@
 
 # LoadOwl product requirements
 
-**Revision 2 · 17 December 2026 · Windows 11 x64 · MIT**
+**Revision 3 · 17 December 2026 · Windows 11 x64 · MIT**
 
 [Roadmap and launch checklist](PLAN.md) · [Development notes](DEVELOPMENT.md) · [Privacy](../PRIVACY.md)
 
 ## Product decision
 
-The first portable beta focuses on live readings in the Windows taskbar. A user can check CPU, GPU and memory load, inspect recent graphs, compare supported sensors and optionally rank active apps. The widget must work without saved history, a server or an account. See the [beta scope and open checks](PLAN.md#current-beta).
+The [beta 2 preview](releases/v0.1.0-beta.2.md) focuses on live taskbar readings and working across different monitor setups. A user can check CPU, GPU and memory load, inspect recent graphs, compare supported sensors and optionally rank active apps. The widget must work without saved history, a server or an account. See the [beta scope and open checks](PLAN.md#current-beta).
 
 The following scenario guides longer-term work. A user hears the fans spin up during a call. Twenty minutes later, the machine is quiet. They should be able to select the time, see which resources changed and identify the apps most likely involved. If LoadOwl has no evidence for that period, it must say so.
 
@@ -30,7 +30,8 @@ The primary users are Windows laptop owners, people working across several displ
 ## Release rules
 
 - **Local processing.** No accounts, telemetry, remote inference, automatic downloads or network listener. Monitoring works offline as an ordinary Windows user. No mandatory driver or background Windows service.
-- **Feature defaults.** Retain existing settings. Enable power, temperature and portable sign-in startup by default. Make network speeds, C: capacity, app ranking, CPU core bars and processor utility opt-in in Settings. A fresh profile or upgrade must never start optional collection silently.
+- **Feature defaults.** Enable power, temperature, network speeds and portable sign-in startup on new profiles. Honor saved switches during upgrades. C: capacity, app ranking, CPU core bars and processor utility remain opt-in.
+- **Startup and navigation.** Once per launch, point to one visible widget for ten seconds without taking focus. Respect reduced motion and contrast themes. Keep the welcome tip replayable in About. The quick menu changes multiple readings without reopening. On a narrow display, stack dashboard sections and keep the actions reachable. Settings must scroll to the focused control.
 - **Opt-in persistence.** Default to a 60-sample memory buffer. Saving history, recording app identities and allowing agent queries are separate choices. Portable startup at sign-in defaults to on, with a persistent opt-out in General.
 - **Evidence quality.** Each reading carries a timestamp, unit, source and status. Distinguish measured, estimated, unavailable, stale and access denied. Do not turn missing data into zero. Show coverage when ranking apps and avoid claims of proven causality.
 - **Low overhead.** Proposed budgets on a documented reference laptop and desktop are average CPU below 1% of total machine capacity and private memory under 40 MiB for the default collapsed view. After a two-minute warmup, sample for 15 minutes at idle, then repeat with two displays and separately with history enabled. Record median and 95th-percentile UI latency. Aim for panel opening under 200 ms at the 95th percentile over 30 opens. Report hardware, Windows build, power mode and feature settings.
@@ -57,13 +58,13 @@ Budgets are acceptance targets. Compare the [first measurements](PHASE-0.md#firs
 
 **Implemented · updated 17 December 2026.** The [Phase 1 verification record](PHASE-1.md) covers the three-monitor run, hosted Explorer restart and simulated docking, scaling and primary-display changes. Repeat the [remaining hardware checks](VERIFICATION.md#remaining-hardware-checks) during the beta.
 
-**User story.** I dock my laptop and want a compact CPU and RAM view on the laptop, with GPU and VRAM on the external display.
+**User story.** I want the same readings at home and at work. Use both screens at home and only the external screen in the office. Restore those choices when I reconnect.
 
 - Enumerate active displays and taskbars. Let users choose primary, all eligible displays or specific displays. Explain when Windows has no taskbar on a secondary display.
-- Create one overlay per selected taskbar. Share a single sampler and route clicks to a popup anchored to the initiating display. Store per-display metric selections, position and visibility against stable identifiers.
+- Create one overlay per selected taskbar. Share a single sampler and route clicks to a popup anchored to the initiating display. Keep one shared design and remember the visibility mode and custom selection for each set of display identities. Start a new setup on all available taskbars. Wait for two seconds of stable monitor identities before committing a change. A temporary fallback must preserve the saved choice.
 - Handle negative coordinates, left-aligned and centered taskbar icons, auto-hide, the notification area, Widgets, docking, primary-display changes, sleep and Explorer restart. Suppress the overlay only on the display with fullscreen content.
 - Offer Follow Windows, Light, Dark, High contrast and Midnight Navy. Add compact and comfortable spacing, accent and threshold colors, preview and reset. Keep the last usable layout when a selection would collide with a shell control.
-- Offer Balanced by default alongside System size, Compact and Inline. Keep readings upright on left and right taskbars. Leave clear margins, adapt to button positions and taskbar resizing, and open the dashboard toward the desktop. Keep foreground text and bars opaque, with a half-opacity background outside high contrast.
+- Offer Balanced by default alongside System size, Compact and Inline. Keep readings upright on left and right taskbars. Leave clear margins, adapt to button positions and taskbar resizing, and open the dashboard toward the desktop. Keep foreground text and bars opaque. The background defaults to 75% opacity and supports 25–100% outside high contrast. The [live preview](GUIDE.md#show-loadowl-on-multiple-monitors) must reflect orientation and automatic fitting.
 
 **Exit test.** On a laptop plus external display at 100% and 150% scaling, swap primary displays, enter fullscreen on one, disconnect and reconnect it, then restart Explorer in a test session. Each chosen taskbar recovers once with correct settings and no duplicated sampling. Test 200% scaling and keyboard access separately.
 
@@ -76,7 +77,7 @@ Budgets are acceptance targets. Compare the [first measurements](PHASE-0.md#firs
 - Group by executable name before sending data to the UI. Allow search and sorting by CPU, working set, transfer rates and GPU when available. Mark partial access and keep system disk throughput separate from app I/O.
 - Identify a process by boot session, PID and creation time. Keep distinct instances separate when a PID is reused. Never store command lines, document titles or full paths in history.
 
-**Exit test.** Start and stop a controlled CPU workload. Verify its rise and fall. Test missing counters, partial access, rapid process exit, simulated PID reuse and cleanup when leaving the tab.
+**Exit test.** Start and stop a controlled CPU workload. Verify its rise and fall. Test missing counters, partial access, rapid process exit, simulated PID reuse and cleanup on tab exit or minimize. On restore, keep the search and sort order and collect fresh samples.
 
 ## Phase 3 · Thermals, power and battery
 

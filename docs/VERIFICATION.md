@@ -8,9 +8,24 @@
 
 # Preview verification
 
+## Beta 2 preview
+
+**17 December 2026 · Windows x64 · `0.1.0-beta.2`** · [Release notes](releases/v0.1.0-beta.2.md) · [Reproduction steps](DEVELOPMENT.md#performance-verification)
+
+| Local check | Observation |
+| --- | --- |
+| Locked offline builds | Clippy passed with warnings denied. Debug and release each passed 62 tests with nine opt-in tests excluded. |
+| Additional Windows checks | Eight opt-in tests passed in sequence, including live adapter counters, hardware readings, grouped apps, CPU workload, counter sampling and connected display layout. The visible Explorer overlay test runs separately on the disposable [Windows CI runner](../.github/workflows/ci.yml). |
+| Default idle sample | The optimized test host on a private desktop averaged 0.0163% of machine CPU and reached 8.28 MiB peak private memory over 60 seconds. |
+| Dashboard through synchronous paint | 30 opens, 4.13 ms median and 5.80 ms p95. Physical display latency is outside this measurement. |
+| Portable staging | Local unsigned x64 executable, 822,784 bytes (803.5 KiB). The detached checksum, MIT license and notices for 16 dependencies passed the [packaging checks](../scripts/Stage-Portable.ps1). Use the matching checksum from the hosted build for downloaded files. |
+| Documentation | Captured the native controls and rendering paths with synthetic data on a private Windows desktop. [Layout comparison](widget-layouts.png) · [Narrow dashboard](dashboard-narrow.png) · [About version](settings-about.png) |
+
+This short run supplements the [15-minute baseline](PHASE-0.md#first-performance-baseline). The counter sampling test does not establish visual agreement with Task Manager. The [open hardware checks](#remaining-hardware-checks) still apply. The A–C entries immediately below describe the review after beta 1. The older entries beginning with [public beta verification](#public-beta-verification) record their original builds and feature defaults.
+
 ## Phase C interface checks
 
-The development build includes the following checks in `cargo test --locked`.
+Beta 2 includes the following checks in `cargo test --locked`.
 
 - Fit Settings inside a small work area on a secondary display with negative coordinates. On the isolated desktop, shrink the actual Settings window, check both native scrollbars, tab to Reset and scroll with the wheel.
 - Rotate a simulated taskbar to a side edge and back. Check preview placement, threshold drafts across unit changes, focus after a validation error and the opacity value during a drag. Switch to high contrast and back to verify the original opacity survives.
@@ -21,7 +36,7 @@ These tests simulate monitor rotation. The [physical checks](#remaining-hardware
 
 ## Phase B performance checks
 
-The development build keeps the one-second widget refresh. These checks exercise the work done at each refresh.
+Beta 2 keeps the one-second widget refresh. These checks exercise the work done at each refresh.
 
 - Render identical taskbars from one surface, change scale and opacity, then resize repeatedly. The cache keeps at most four surfaces and releases unused ones. Dashboard tests change the number of core bars, work area and sensor view to check when the height needs measuring again.
 - Read one adapter on a stable connection. Simulate a route change, manual selection, failed counter read, offline period and missing notifications. Check that the first valid interval after a change has the correct baseline.
@@ -32,7 +47,7 @@ Use the [development checks](DEVELOPMENT.md) for live counter comparisons. For c
 
 ## Phase A reliability checks
 
-The development build includes the following regression checks. The published beta is unchanged.
+The reliability review added the following regression checks for beta 2.
 
 - An isolated Windows desktop and temporary registry test a partial monitor inventory at startup, returning to a saved custom selection, a missing taskbar, and restoring the previous choice after a restart.
 - The same session tests startup path repair and opt-out, switching tabs with unsaved thresholds, changing temperature units and a sensor row moving between mouse down and mouse up.

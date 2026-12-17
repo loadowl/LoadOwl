@@ -4,7 +4,7 @@
 
 [Requirements](PRD.md#phase-0--independent-foundation) · [Windows CI](https://github.com/loadowl/LoadOwl/actions/workflows/ci.yml) · [Reproduction steps](#reproduce)
 
-This record describes the original build. The [current preview](VERIFICATION.md#december-preview) includes a manual update check and enables sign-in startup by default. See [startup and removal](GUIDE.md#choose-what-runs) before running a new copy.
+This record describes the original build. The [beta 2 measurements](VERIFICATION.md#beta-2-preview) use the current default collectors, including network speeds. See [startup and removal](GUIDE.md#choose-what-runs) before running a new copy.
 
 ## Portable build
 
@@ -69,4 +69,4 @@ Select **Exit** after measuring. The comparison script uses English Windows coun
 
 ## Coverage limits
 
-The first baseline covers one laptop at ordinary background load. The release matrix still calls for controlled idle runs on a laptop and separate physical desktop, a two-display repeat and a saved-history repeat once supported. The hosted Windows VM supplies compatibility checks only. No release was tagged or published.
+The first baseline covers one laptop at ordinary background load. The release matrix still calls for controlled idle runs on a laptop and separate physical desktop, a two-display repeat and a saved-history repeat once supported. The hosted Windows VM supplies compatibility checks only. These measurements predate the [first public beta](VERIFICATION.md#public-beta-verification).

@@ -2,9 +2,13 @@
 
 16 December 2026 · LoadOwl 0.1.0-dev · Windows 11 x64
 
-The [Phase 1 features](PRD.md#phase-1--multiple-displays-and-windows-skins) are implemented. The acceptance run combines physical displays, a disposable Windows runner and simulated topology changes. The maintainer accepted simulations for the disruptive display changes in this phase. No preview has been published.
+The [Phase 1 features](PRD.md#phase-1--multiple-displays-and-windows-skins) are implemented. The acceptance run combines physical displays, a disposable Windows runner and simulated topology changes. The maintainer accepted simulations for the disruptive display changes in this phase. This checkpoint preceded the [first public beta](VERIFICATION.md#public-beta-verification).
 
 The results below cover the original horizontal layout. See [responsive taskbars](VERIFICATION.md#responsive-taskbars) for later left and right placement checks and the [four layout choices](GUIDE.md#widget-layouts) for current defaults.
+
+Beta 2 uses a [shared design](GUIDE.md#show-loadowl-on-multiple-monitors) and restores a custom set of taskbars for each monitor setup. Earlier tests of independent appearance settings below refer to the Phase 1 build.
+
+![Beta 2 custom display selection with a shared widget preview](settings-displays.png)
 
 ## What passed
 
@@ -40,7 +44,7 @@ cargo test --locked --release -- --exact overlay::tests::connected_taskbars --ig
 
 The [CI workflow](../.github/workflows/ci.yml) runs the account, privacy and shell restart checks on disposable GitHub-hosted Windows machines only.
 
-## Limits before a public preview
+## Limits of this run
 
 - Physical cable removal, changing the primary monitor, actual sleep and OS scaling changes were not performed on the workstation. Repeat on test hardware with 100% and 150% displays and separately at 200%. Check the native hotkey with competing apps closed, both languages and a Windows contrast theme.
 - Windows can report a new monitor interface after a port or driver change. Virtual displays without an interface path use the Windows display name. A changed identity can require configuring that display again.

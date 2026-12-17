@@ -9,7 +9,7 @@
 
 **Reviewed 16 December 2026 · Updated 17 December 2026**
 
-The A–G checkpoints below record the sampling and UI decisions that led to the portable preview. LoadOwl implements the selected approaches in Rust using Windows APIs. It runs independently of the Beszel agent. See the [roadmap](PLAN.md) for current work.
+The A–G checkpoints below record the sampling and UI decisions that led to the portable preview. LoadOwl implements the selected approaches in Rust using Windows APIs. It runs independently of the Beszel agent. The later [beta 2 review](VERIFICATION.md#beta-2-preview) covers reliability, performance and interface changes. See the [roadmap](PLAN.md) for current work.
 
 ## Findings from the Windows code
 
@@ -62,17 +62,17 @@ The APU and socket readings must agree for five consecutive raw samples with at 
 
 The [Pixel Owl artwork](../assets/brand/README.md) includes the editable grid, outlined wordmark, transparent and monochrome graphics, palette and multi-size Windows icon. The executable embeds the icon. The widget, detail panel and Settings window each load a small and large icon at their current DPI.
 
-Phase C introduced Midnight Navy with Owl Amber labels and Warm Ivory text. New and reset displays now follow Windows with a Neutral accent. Slate separates sections. Previously saved skins and accents keep their original IDs. Windows high contrast overrides every skin. See the [widget and popup](../README.md#what-works-today) and [verification steps](DEVELOPMENT.md#phase-c-checks).
+Phase C introduced Midnight Navy with Owl Amber labels and Warm Ivory text. Beta 1 followed Windows with a Neutral accent. Beta 2 uses Blue for a new or reset widget. Slate separates sections. Previously saved skins and accents keep their original IDs. Windows high contrast overrides every skin. See the [widget and popup](../README.md#what-works-today) and [verification steps](DEVELOPMENT.md#phase-c-checks).
 
 ### D · Settings and display controls
 
-The [native Settings panel](../README.md#settings) combines display and metric controls in Taskbar. General and Sensors are always visible. Apps appears when ranking is enabled. The menu and Settings share display profiles. Taskbar visibility, placement, spacing, preview, reset, skin, accents and metric thresholds are per display. Sign-in startup, language, unit, source and provider choices apply across displays.
+The [native Settings panel](../README.md#settings) combines display and metric controls in Taskbar. General and Sensors are always visible. Apps appears when ranking is enabled. The original controls used separate display profiles. Beta 2 shares the design and thresholds and [remembers visibility by monitor setup](GUIDE.md#show-loadowl-on-multiple-monitors). Sign-in startup, language, unit, source and provider choices apply across displays.
 
-The [verification steps](DEVELOPMENT.md#phase-d-checks) cover upgrades, independent monitor choices, menu synchronization, keyboard navigation, both languages and source availability. This checkpoint covers the four existing Windows readers.
+The [verification steps](DEVELOPMENT.md#phase-d-checks) cover upgrades, saved monitor selections, menu synchronization, keyboard navigation, both languages and source availability. This checkpoint covers the four existing Windows readers.
 
 ### E · Optional network speeds
 
-[Network speeds](../README.md#show-network-speeds) are opt-in. A single Windows reader supplies fixed-width taskbar rates, Settings and the popup. Automatic mode tracks one routed adapter. Manual mode retains the selected interface across disconnections. Each display can hide either direction.
+[Network speeds](../README.md#show-network-speeds) were opt-in for beta 1. Beta 2 enables them on new profiles and respects saved switches. A single Windows reader supplies fixed-width taskbar rates, Settings and the popup. Automatic mode tracks one routed adapter. Manual mode retains the selected interface across disconnections. The shared widget stacks upload above download. Users can hide either direction.
 
 [Verification](DEVELOPMENT.md#phase-e-checks) covers live Wi-Fi counters, worker restart, simulated Ethernet and VPN routing, idle traffic, disconnects, delayed samples, counter rollback and user preferences. Physical sleep and changes to Windows network configuration are outside the simulated checks.
 
@@ -82,6 +82,6 @@ On 2026-12-16 the ASUS ProArt PX13 with Ryzen AI MAX+ 395 exposed a Windows RAPL
 
 ### G · Branded documentation and final checks
 
-The [README](../README.md) and [illustrated guide](GUIDE.md) show the current taskbars, popup, shortcut menu, settings and app ranking using sample data. [Hardware compatibility](HARDWARE.md) separates observations from simulations. The [pre-release checks](VERIFICATION.md) cover overhead, privacy, portability and open hardware tests. [Preview notes](PREVIEW.md) are for review. No tag or release has been created.
+The [README](../README.md) and [illustrated guide](GUIDE.md) show the current taskbars, popup, shortcut menu, settings and app ranking using sample data. [Hardware compatibility](HARDWARE.md) separates observations from simulations. The [pre-release checks](VERIFICATION.md) cover overhead, privacy, portability and open hardware tests. See the [portable guide](PREVIEW.md) for the public beta 1 download and the beta 2 preview.
 
 These address the [Taskbar Pulse feedback](https://www.reddit.com/r/vibecoding/comments/1xxvzdm/taskbar_pulse_a_300_kb_native_taskbar_widget_for/).

@@ -16,17 +16,17 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/layout-a-dark.png">
-    <img src="docs/taskbar.png" width="314" alt="LoadOwl taskbar widget showing CPU at 18% and 48°C, GPU at 6% and 46°C, and RAM at 43%">
+    <img src="docs/taskbar.png" width="456" alt="LoadOwl with CPU at 18% and 48°C, GPU at 6% and 46°C, RAM at 43%, upload at 17 KB/s and download at 209 KB/s">
   </picture>
 </p>
 
-**LoadOwl is a lightweight, open-source Windows 11 taskbar monitor.** See CPU usage, GPU load and RAM usage at a glance, with CPU and GPU temperatures on supported PCs. Click the widget to see what changed over the last minute. Add a network speed meter, VRAM usage or power draw to any monitor’s taskbar.
+**LoadOwl is a lightweight, open-source Windows 11 taskbar monitor.** Watch CPU, GPU and RAM usage, network speeds and supported temperatures beside the clock. Click the widget to see the last minute of activity. Right-click to change the readings on every selected taskbar.
 
-It runs as a standard Windows user. Monitoring works offline, without an account, telemetry or a separate hardware monitoring app.
+LoadOwl runs as a standard Windows user. Monitoring works offline, without an account, telemetry or a separate hardware monitoring app.
 
-[Build from source](#build-from-source) · [Widget layouts](#widget-layouts) · [Settings](#settings) · [Sensors](#cpu-and-gpu-temperature) · [Network speeds](#show-network-speeds) · [App ranking](#app-ranking) · [Performance](#performance-baseline)
+> **Which version am I looking at?** The screenshots and instructions below cover the [beta 2 preview](docs/releases/v0.1.0-beta.2.md) on `main`. The download above is [beta 1](https://github.com/loadowl/LoadOwl/tree/v0.1.0-beta.1#readme). In beta 1, network speeds start off and each monitor has its own design. [Build the preview from source](#build-from-source) to try the changes.
 
-**Testing a build from source?** This page describes the published beta. The [development guide](docs/GUIDE.md) covers automatic monitor setup detection, shared widget settings, quick toggles and the responsive dashboard. LoadOwl remembers which taskbars to use at home and at work. Temperature and network speeds start enabled on new profiles.
+[Dashboard](#what-works-today) · [Widget layouts](#widget-layouts) · [Settings](#settings) · [Temperature](#cpu-and-gpu-temperature) · [Power](#battery-and-power-consumption) · [Network speeds](#show-network-speeds) · [App ranking](#app-ranking) · [Performance](#performance-baseline)
 
 [User guide](docs/GUIDE.md) · [Hardware compatibility](docs/HARDWARE.md) · [Privacy](PRIVACY.md) · [Roadmap](docs/PLAN.md)
 
@@ -36,6 +36,15 @@ It runs as a standard Windows user. Monitoring works offline, without an account
 2. Run `loadowl.exe` as a standard Windows user. If LoadOwl is already running, choose **Exit LoadOwl** in the dashboard before replacing the file.
 3. Click the readings on the taskbar to open the dashboard, or right-click to open **Settings**. **Start with Windows** is on by default. Turn it off under **General** if you prefer to launch manually.
 
+In beta 2, a ten-second welcome tip points to one widget on each launch. Two gentle pulses help you find it when Windows animations are enabled and high contrast is off. Click the tip to dismiss it or open the dashboard immediately.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/welcome-dark.png">
+    <img src="docs/welcome-light.png" width="414" alt="Welcome to LoadOwl tip pointing to the readings and showing what a click and right-click do">
+  </picture>
+</p>
+
 ## What works today
 
 Click the numbers beside the notification area to open the dashboard on that display. The graphs keep up to 60 samples in memory, so you can see whether a spike just started or has been building for a minute.
@@ -43,56 +52,60 @@ Click the numbers beside the notification area to open the dashboard on that dis
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/dashboard-dark.png">
-    <img src="docs/dashboard.png" width="664" alt="LoadOwl dashboard with CPU, GPU, video memory and RAM graphs, uptime, battery, APU power and a temperature table">
+    <img src="docs/dashboard.png" width="750" alt="Windows dashboard with CPU, GPU, VRAM and RAM graphs, network speeds, uptime, battery, power and temperatures">
   </picture>
 </p>
 
-*These screenshots show the Windows interface with sample readings and fictional app names. Available sensors depend on your [hardware and drivers](docs/HARDWARE.md).*
+*These images use the Windows interface with sample readings, simulated taskbar backgrounds and fictional workloads. Available sensors depend on your [hardware and drivers](docs/HARDWARE.md).*
 
 | Reading | What to look for |
 | --- | --- |
 | CPU | Busy time, processor model and clock speed. Enable per-core bars to see whether a few logical processors are doing most of the work. |
 | GPU and VRAM | Compare graphics usage with dedicated video memory and shared memory. **More sensors** breaks activity down by engine, including 3D, Copy and Compute where available. |
 | RAM | Compare physical memory in use with the amount still available. The graph shows how quickly usage is changing. |
-| System | Check process count and Windows uptime. Enable **Disk space (C:)** to put drive capacity below RAM and move system details into **System & hardware**. |
+| System | Check process count and Windows uptime. Enable **Disk space (C:)** to see used and available capacity on your main drive. |
+| Network | Read upload and download speeds in bytes per second for the selected adapter. |
 | Battery and power | See battery level, AC status and the selected power meter in watts on supported PCs. |
 | Temperature | Compare current CPU and GPU temperatures with their peaks since launch and known rated limits. |
 
-**Right-click** the widget to change readings or appearance on that display. **Ctrl+Alt+Shift+L** opens the same menu on the display under the pointer when the shortcut is available.
+**Right-click** to switch readings, load bars or sign-in startup without reopening the menu. Keep at least one reading selected. **Ctrl+Alt+Shift+L** opens the same menu on the display under the pointer when the shortcut is available.
 
-<img src="docs/menu.png" width="185" alt="Taskbar shortcut menu with View dashboard, Settings, Show on taskbar, Appearance and Exit">
+| Quick controls | Narrow dashboard |
+| :---: | :---: |
+| <img src="docs/menu.png" width="244" alt="Right-click menu with checked readings, load bars and Start with Windows"> | <img src="docs/dashboard-narrow.png" width="244" alt="Single-column dashboard with Settings and Exit LoadOwl at the bottom"> |
 
-In the dashboard, use **Tab** and **Shift+Tab** to move between actions, then **Enter** or **Space** to activate one. **Esc** or a click outside closes the panel. **Exit LoadOwl** closes the app across all monitors.
+The dashboard switches to one column on a narrow display. Scroll with the wheel or arrow keys. **Settings** and **Exit LoadOwl** stay in reach. Use **Tab** or **Shift+Tab** to move between actions and **Enter** or **Space** to activate one. **Esc** closes the dashboard. **Exit LoadOwl** closes the app across all monitors.
 
 ## Widget layouts
 
-Open **Settings → Taskbar → Widget layout** to try four designs. Each uses regular-weight Segoe UI Variable Text and a flat surface without a border or shadow. The samples use identical readings so you can compare the type and bars directly.
+Open **Settings → Taskbar → Layout** to try four designs. All four use lighter labels, heavier values and optional load bars on a rounded background. The samples use identical readings so you can compare the type and bars directly.
 
 | Layout | Light | Dark |
 | --- | --- | --- |
-| **A · Balanced** · default | <img src="docs/taskbar.png" width="209" alt="Balanced light widget with larger percentages and thin bars"> | <img src="docs/layout-a-dark.png" width="209" alt="Balanced dark widget with larger percentages and thin bars"> |
-| **B · System size** | <img src="docs/layout-b-light.png" width="209" alt="Light widget with matching label and value sizes"> | <img src="docs/layout-b-dark.png" width="209" alt="Dark widget with matching label and value sizes"> |
-| **C · Compact** | <img src="docs/layout-c-light.png" width="185" alt="Compact light widget with narrower gaps"> | <img src="docs/layout-c-dark.png" width="185" alt="Compact dark widget with narrower gaps"> |
-| **D · Inline** | <img src="docs/layout-d-light.png" width="209" alt="Light widget with usage bars beside the numbers"> | <img src="docs/layout-d-dark.png" width="209" alt="Dark widget with usage bars beside the numbers"> |
+| **A · Balanced** · default | <img src="docs/taskbar.png" width="304" alt="Balanced light widget with larger percentages and thin bars"> | <img src="docs/layout-a-dark.png" width="304" alt="Balanced dark widget with larger percentages and thin bars"> |
+| **B · System size** | <img src="docs/layout-b-light.png" width="304" alt="Light widget with matching label and value sizes"> | <img src="docs/layout-b-dark.png" width="304" alt="Dark widget with matching label and value sizes"> |
+| **C · Compact** | <img src="docs/layout-c-light.png" width="273" alt="Compact light widget with narrower gaps"> | <img src="docs/layout-c-dark.png" width="273" alt="Compact dark widget with narrower gaps"> |
+| **D · Inline** | <img src="docs/layout-d-light.png" width="304" alt="Light widget with usage bars beside the numbers"> | <img src="docs/layout-d-dark.png" width="304" alt="Dark widget with usage bars beside the numbers"> |
 
 - **Balanced** puts 14 px percentages under 12 px labels. A 3 px bar gives each number a visual scale.
 - **System size** uses 12 px for both rows, close to the Windows language indicator. Thicker 4 px bars make changes easy to spot.
-- **Compact** keeps the 14 px values, trims labels to 11 px and narrows the gaps. With the readings shown, it takes 185 px instead of 209 px. Switching away restores your spacing choice.
+- **Compact** keeps the 14 px values, trims labels to 11 px and narrows the gaps. With the readings shown, the widget itself measures 253 px across, compared with 284 px for Balanced. Switching away restores your spacing choice.
 - **Inline** puts a short 4 px bar beside each 13 px value. Choose it if you prefer reading the percentage and its bar on the same line.
 
-Sizes refer to 100% Windows scaling. [Compare all four beside a sample Windows language indicator](docs/widget-layouts.png).
+Sizes refer to 100% Windows scaling. [Compare all four in light and dark](docs/widget-layouts.png).
 
 ## Settings
 
-Open **Settings** from the dashboard or the right-click menu. **General** controls what runs across the PC. **Taskbar** controls what appears on each screen. Hiding a reading on one display leaves it available on others.
+Open **Settings** from the dashboard or the right-click menu. **General** controls what runs across the PC. **Taskbar** sets one design for all selected displays. Settings opens on the display you used, scrolls in small windows and brings the focused control into view as you press **Tab**.
 
 ### General settings and defaults
 
-![General settings with power, temperature and startup enabled, and Language aligned with the option descriptions](docs/settings-general.png)
+![General settings with power, temperature, network speeds, Automatic adapter selection and sign-in startup enabled](docs/settings-general.png)
 
-- **On by default** · Power, temperature and **Start with Windows**. The portable app adds a sign-in entry for your Windows account on first run. Clear the checkbox to remove it.
-- **Off by default** · Disk space, app ranking, network speeds, processor utility and CPU core bars. The **Apps** tab appears when you enable ranking.
+- **On by default** · Power, temperature, network speeds and **Start with Windows** on new profiles. The portable app adds a sign-in entry for your Windows account on first run. Clear the checkbox to remove it.
+- **Off by default** · Disk space, app ranking, processor utility and CPU core bars. The **Apps** tab appears when you enable ranking.
 - **Language** · Follow Windows automatically or select English or Vietnamese. Unsupported Windows languages fall back to English.
+- **Upgrading** · Existing feature choices are preserved. If startup points to another copy, choose **Use this version** only when you want to change the sign-in path.
 
 <details>
 <summary>Advanced CPU settings and Vietnamese interface</summary>
@@ -101,21 +114,23 @@ The default **CPU · Busy** reading measures the share of time the processors sp
 
 ![General settings expanded to show Processor utility and CPU core bars](docs/settings-advanced.png)
 
-![Vietnamese settings with automatic network adapter selection and expanded CPU options](docs/settings-vietnamese.png)
+![Vietnamese General settings with automatic network adapter selection](docs/settings-vietnamese.png)
 
 </details>
 
 ### Multiple monitors and taskbar position
 
-![Taskbar settings with display selection, placement, skin, spacing, widget layout, metric checkboxes and a live preview](docs/settings-displays.png)
+New profiles show CPU, GPU, RAM, available temperatures and both network directions on **All taskbars**. They use **A · Balanced**, **Follow Windows**, **Blue** and **Comfortable** spacing. A single sampler supplies all displays.
 
-New profiles show CPU, GPU, RAM and available temperatures on **All taskbars**. They use **A · Balanced**, **Follow Windows**, **Neutral** and **Comfortable** spacing. A single sampler supplies all displays.
+![Taskbar settings with the shared live preview, reading checkboxes, layout, skin, accent and 75% background opacity](docs/settings-taskbar.png)
 
-1. Choose **Primary only**, **All taskbars** or **Custom selection**. For a custom setup, pick a display and toggle **Show on this display**. Windows needs to show a taskbar there.
-2. On a horizontal taskbar, choose **Right edge** or, with centered icons, **Left edge**. On a vertical taskbar the same choices become **Bottom edge** and **Top edge**. Move the widget inward by 0, 16, 32 or 64 pixels at 100% scale.
-3. Choose the readings for each display. For example, keep CPU and RAM on a laptop screen and put GPU, VRAM and temperatures on an external monitor. The preview shows the result at taskbar size.
+**Different monitors at home and work?** Choose **Custom selection**, pick a display and toggle **Show on this display**. For example, keep the widget on your large monitor at work and on both screens at home. LoadOwl recognizes each group of monitors and restores its selection when you reconnect. A new setup starts on all available taskbars. **Primary only** follows the primary display.
 
-LoadOwl hides the widget on a screen running a fullscreen app. If all selected monitors disconnect, it temporarily uses an available taskbar. **Reset this display** restores one display’s layout and appearance while keeping the other profiles intact.
+![Custom selection with a display picker and a checkbox for the selected display](docs/settings-displays.png)
+
+On upgrade, the previous primary display supplies the shared design. **Reset widget** restores the widget defaults and keeps your monitor selection. LoadOwl hides the widget on a screen running a fullscreen app. If a selected taskbar goes away, an available taskbar can temporarily take its place. [How setup detection works](docs/GUIDE.md#show-loadowl-on-multiple-monitors)
+
+Expand **Position and thresholds** to choose **Right edge** or, with centered taskbar icons, **Left edge**. On a vertical taskbar these become **Bottom edge** and **Top edge**. Move the widget inward by 0, 16, 32 or 64 pixels at 100% scale.
 
 ### Vertical taskbars on the left or right
 
@@ -128,7 +143,14 @@ LoadOwl stacks readings upright on either side of the screen. The widget leaves 
   </picture>
 </p>
 
-On a 48 px taskbar at 100% scaling, the widget leaves 5 px clear on both sides, or above and below on a horizontal taskbar. The rounded widget background is 50% opaque. Text and bars stay fully opaque. High contrast keeps a solid background. [How LoadOwl handles limited space](docs/GUIDE.md#vertical-taskbars)
+On a 48 px taskbar at 100% scaling, the widget leaves 5 px clear on both sides, or above and below on a horizontal taskbar. Set **Background opacity** from 25% to 100%. It starts at 75%. Text and bars stay fully opaque. High contrast keeps a solid background. The live preview also stacks vertically. **Auto-fit** means the widget has temporarily tightened spacing or hidden readings to fit. [How LoadOwl handles limited space](docs/GUIDE.md#vertical-taskbars)
+
+<details>
+<summary>See the vertical live preview in Settings</summary>
+
+![Side taskbar preview beside the appearance and opacity controls](docs/settings-side.png)
+
+</details>
 
 ### Windows skins, colors and warning levels
 
@@ -145,7 +167,7 @@ The dashboard uses the same skin as the widget you clicked. Here, **Midnight Nav
 
 ![Advanced threshold editor with warning and critical levels for CPU, GPU, VRAM, RAM, power and temperature](docs/settings-metrics.png)
 
-Under **Taskbar → Advanced thresholds**, set a warning below the critical level and choose **Save thresholds** or press **Enter**. CPU, GPU, VRAM and RAM start at 60% and 85%. Power highlighting starts off. Choose amber and red, blue and orange or monochrome. **Restore thresholds** resets all six pairs on that display. These controls change the colors only.
+Under **Taskbar → Position and thresholds**, set a warning below the critical level and choose **Save thresholds** or press **Enter**. CPU, GPU, VRAM and RAM start at 60% and 85%. Power highlighting starts off. Choose amber and red, blue and orange or monochrome. **Restore thresholds** resets all six pairs across displays. These controls change the colors only.
 
 </details>
 
@@ -159,21 +181,21 @@ Under **Taskbar → Advanced thresholds**, set a warning below the critical leve
 | --- | --- |
 | Current | The latest fresh reading. A dash means a value is pending, unavailable or stale. |
 | Peak | The highest sample observed since launch for that source. Sampling about every three seconds can miss brief spikes. |
-| Rated max | The published junction limit for a verified CPU model or the maximum reported by the GPU driver. An unknown rating stays blank. |
+| Rated max | The published junction limit for a verified CPU model or the maximum reported by the GPU driver. A dash means the rating is unknown. |
 
-**Why is my CPU temperature missing?** Windows can expose ACPI thermal zones that cover several components. LoadOwl labels a zone **CPU · THRM** only on [verified hardware and firmware](docs/HARDWARE.md#dashboard-temperatures). Its reading may lag the CPU die temperature. Other zones keep their own labels. GPU temperature comes from the Windows graphics driver through WDDM.
+**Why is my CPU temperature missing?** Windows can expose ACPI thermal zones that cover several components. LoadOwl labels a zone **CPU · THRM** only on [verified hardware and firmware](docs/HARDWARE.md#dashboard-temperatures). Its reading may lag the CPU die temperature. **No verified sensor** means LoadOwl has no confirmed CPU mapping for that PC. A known rated limit may still be available. Other zones keep their own labels. GPU temperature comes from the Windows graphics driver through WDDM.
 
 Automatic temperature selection prefers the GPU, then the hottest available zone. Both CPU and GPU readings appear beside their respective usage labels when available. Pinning a different zone gives it a separate column. The dashboard keeps both temperature rows.
 
-By default, temperature colors change at 80% and 90% of the rated limit in Celsius, or at 80°C and 90°C when the limit is unknown. Custom temperature thresholds apply to both the widget and dashboard on that display.
+By default, temperature colors change at 80% and 90% of the rated limit in Celsius, or at 80°C and 90°C when the limit is unknown. Custom temperature thresholds apply to both the widget and dashboard across displays.
 
 ## Battery and power consumption
 
 **Automatic** power selection prefers battery discharge while unplugged, then an available Windows Energy Meter. Enable **Power (W)** under **Taskbar** to keep that reading visible. Depending on the PC, you may see APU, socket, CPU package, individual core, GPU or system power.
 
-<p align="center"><img src="docs/inventory.png" width="664" alt="More sensors lists GPU engines, the active power source, separate APU and socket meters, CPU package, GPU and individual core watts"></p>
+<p align="center"><img src="docs/inventory.png" width="664" alt="More sensors lists GPU engines, the active power source, separate APU and socket meters, CPU, GPU and individual core watts"></p>
 
-Choose **More sensors** to see the original names, sources and readings. A dot marks the automatic choice. Click a row or use **↑**, **↓** and **Enter** to pin a meter across all displays. **Page Up** and **Page Down** switch pages. Choose **Automatic** to unpin it.
+Choose **More sensors** to see the original names, sources and readings. A dot marks the automatic choice. Click a row or use **↑**, **↓** and **Enter** to pin a meter across all displays. **Page Up** and **Page Down** move by one visible page. Choose **Automatic** to unpin it. A missing pinned meter stays selected. Press **Esc** to return to the same place in the dashboard.
 
 **Why do APU and socket power sometimes match?** Firmware can expose overlapping measurements. LoadOwl keeps one selected power reading on the dashboard and both original channels in More sensors. A pinned socket reading gets an APU label too after five matching samples with changing power. The combined label goes away when they diverge. Adding these readings together can overstate power use.
 
@@ -181,20 +203,20 @@ Choose **More sensors** to see the original names, sources and readings. A dot m
 
 ## Show network speeds
 
-Turn on **Settings → General → Network speeds** to add a live download and upload meter to the Windows taskbar. In this example, **↓ 2.4M** means 2.4 MB/s received and **↑ 386K** means 386 KB/s sent.
+New profiles show an upload and download speed meter. **↑ 17K** at the top means 17 KB/s sent. **↓ 209K** below means 209 KB/s received. Here the taskbar also includes optional VRAM and power readings.
 
-<p align="center"><img src="docs/speeds.png" width="426" alt="Taskbar with CPU, GPU, RAM and stacked download and upload speeds"></p>
+<p align="center"><img src="docs/speeds.png" width="540" alt="CPU, GPU, VRAM, RAM, APU power and network speeds with upload above download"></p>
 
-**Automatic** follows one routed adapter to avoid counting the same traffic twice through a VPN and Wi-Fi. Pick a specific Wi-Fi, Ethernet or VPN adapter to follow that interface even if the route changes. A disconnected manual selection stays pinned. A dash means the rate is unavailable or still warming up.
+In **Settings → General → Network adapter**, **Automatic** follows one routed adapter to avoid counting the same traffic twice through a VPN and Wi-Fi. Pick a specific Wi-Fi, Ethernet or VPN adapter to follow that interface even if the route changes. A disconnected manual selection stays pinned. A dash means the rate is unavailable or still warming up.
 
-![Network speeds enabled with Wi-Fi transfer rates and the automatic network adapter picker](docs/settings-network.png)
+![Network speeds enabled with Wi-Fi transfer rates and Wi-Fi selected manually](docs/settings-network.png)
 
-The meter reads Windows byte counters. It shows current traffic on the selected adapter, without inspecting packets or running an internet speed test. Choose **Download** and **Upload** separately under **Taskbar** for each display. Click the widget to see both rates and the adapter name. Turn off **Network speeds** in General to stop sampling.
+The meter reads Windows byte counters. It shows current traffic on the selected adapter, without inspecting packets or running an internet speed test. Choose **Upload** and **Download** separately under **Taskbar → Position and thresholds**. Click the widget to see both rates and the adapter name. Turn off **Network speeds** in General to stop sampling.
 
 <details>
-<summary>See the per-display network controls and dashboard</summary>
+<summary>See the upload-only setting and a dashboard during a download</summary>
 
-![Taskbar preview with independent download and upload checkboxes](docs/settings-network-metrics.png)
+![Position and thresholds with Upload checked and Download cleared](docs/settings-network-metrics.png)
 
 <p align="center"><img src="docs/network-popup.png" width="664" alt="Dark dashboard with a Wi-Fi section showing download and upload in bytes per second"></p>
 
@@ -204,11 +226,11 @@ The meter reads Windows byte counters. It shows current traffic on the selected 
 
 **Which apps are using the most CPU, RAM or GPU right now?** Turn on **General → App ranking**, open **Apps** and wait for two samples. Click a column to sort by CPU, memory, GPU, reads or writes. Search by executable name to follow one app.
 
-![Apps sorted by CPU usage with three PaperMill processes grouped in one row at 25.6% CPU](docs/apps.png)
+![Apps sorted by CPU usage with three CanvasLab processes grouped in one row at 7.4% CPU](docs/apps.png)
 
-Here, three instances of **PaperMill.exe** together use 25.6% CPU. LoadOwl groups matching executable names, even across different folders. **Count** shows how many processes share that name. Watch the row as an export finishes to see whether CPU usage falls.
+Here, three instances of **CanvasLab.exe** together use 7.4% CPU. LoadOwl groups matching executable names, even across different folders. **Count** shows how many processes share that name. Watch the row as an export finishes to see whether CPU usage falls.
 
-**Partial** means some counters were inaccessible. Read and write rates include non-disk transfers. The physical disk totals at the bottom cover the whole PC. Leaving the Apps tab stops collection and discards the rankings. [Follow a CPU spike](docs/GUIDE.md#investigate-a-cpu-spike)
+**Partial** means some counters were inaccessible. Read and write rates include non-disk transfers. The physical disk totals at the bottom cover the whole PC. Leaving the Apps tab or minimizing Settings stops collection and discards the rankings. Restoring Settings on Apps starts a fresh sample with the same search and sorting. [Follow a CPU spike](docs/GUIDE.md#investigate-a-cpu-spike)
 
 ## Privacy and local storage
 
@@ -218,14 +240,14 @@ Monitoring works offline. [Read about optional GitHub requests, saved preference
 
 ## Performance baseline
 
-The original baseline ran for 15 minutes. The [17 December preview](docs/VERIFICATION.md#december-preview) ran for 60 seconds with default collectors on a private Windows desktop. Each popup result covers 30 opens through synchronous paint. These measurements predate the vertical layout.
+The beta 2 test ran for 60 seconds on an isolated Windows desktop with default collectors. Phase 0 used a 15-minute run. Each dashboard result covers 30 openings through paint. [See the test conditions](docs/VERIFICATION.md#beta-2-preview). These samples describe one PC under different test conditions.
 
-| Metric | Phase 0 | 17 December preview | Target |
+| Metric | Phase 0 | Beta 2 preview | Target |
 | --- | ---: | ---: | ---: |
-| Average machine CPU | 0.0091% | 0.0179% | <1% |
-| Peak private memory | 7.99 MiB | 8.04 MiB | <40 MiB |
-| Popup opening p95 | 8.37 ms | 10.54 ms | <200 ms |
-| Local executable size | 235.5 KiB | 635 KiB | — |
+| Average machine CPU | 0.0091% | 0.0163% | <1% |
+| Peak private memory | 7.99 MiB | 8.28 MiB | <40 MiB |
+| Dashboard opening p95 | 8.37 ms | 5.80 ms | <200 ms |
+| Local executable size | 235.5 KiB | 803.5 KiB | — |
 
 [Phase 0 measurements](docs/PHASE-0.md#first-performance-baseline) · [Preview checks and limits](docs/VERIFICATION.md) · [Windows CI](https://github.com/loadowl/LoadOwl/actions/workflows/ci.yml)
 
@@ -247,6 +269,6 @@ The [user guide](docs/GUIDE.md#upgrade-roll-back-or-remove) covers upgrades, rem
 
 ## What's coming
 
-Read the [first beta notes](docs/releases/v0.1.0-beta.1.md) for installation steps and known limitations. See the [roadmap and release checklist](docs/PLAN.md) for hardware tests and packaging. Estimated battery impact, saved history, read-only local MCP access and guided troubleshooting are [longer-term plans](docs/PRD.md).
+Read the [beta 2 changes](docs/releases/v0.1.0-beta.2.md) and [portable install guide](docs/PREVIEW.md) for upgrade steps and known limitations. See the [roadmap and release checklist](docs/PLAN.md) for hardware tests and packaging. Estimated battery impact, saved history, read-only local MCP access and guided troubleshooting are [longer-term plans](docs/PRD.md).
 
 [MIT license](LICENSE) · [Pixel Owl artwork](assets/brand/README.md)
