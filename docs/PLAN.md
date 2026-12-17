@@ -13,7 +13,7 @@
 
 ## Current beta
 
-[Download beta 2 for Windows 11 x64](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe) · [Release notes and files](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) · [Verify the download](PREVIEW.md#files-and-verification)
+[Download LoadOwl for Windows 11 x64](https://github.com/loadowl/LoadOwl/releases/latest/download/loadowl.exe) · [Release notes and files](https://github.com/loadowl/LoadOwl/releases/latest) · [Verify the download](PREVIEW.md#files-and-verification)
 
 Beta 2 remembers monitor setups, fits the dashboard to small screens and reduces repeated work at each refresh. The dashboard and quick menu ask before exiting.
 

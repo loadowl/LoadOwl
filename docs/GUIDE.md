@@ -7,7 +7,7 @@
 
 # User guide
 
-**[Download LoadOwl v0.1.0-beta.2](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe)** · [Release notes and all files](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) · [Verify the download](PREVIEW.md#files-and-verification)
+**[Download LoadOwl](https://github.com/loadowl/LoadOwl/releases/latest/download/loadowl.exe)** · [Latest release and all files](https://github.com/loadowl/LoadOwl/releases/latest) · [Verify the download](PREVIEW.md#files-and-verification)
 
 [Overview](../README.md) · [Hardware compatibility](HARDWARE.md) · [Privacy](../PRIVACY.md)
 

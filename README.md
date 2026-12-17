@@ -9,8 +9,8 @@
 <p align="center">Windows 11 x64 · Rust and Win32 · <a href="LICENSE">MIT</a> · Portable beta</p>
 
 <p align="center">
-  <strong><a href="https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe">Download LoadOwl v0.1.0-beta.2 for Windows 11 x64</a></strong><br>
-  <a href="https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2">Release notes and all files</a> · <a href="https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe.sha256">SHA-256</a> · <a href="#quick-start">Quick start</a>
+  <strong><a href="https://github.com/loadowl/LoadOwl/releases/latest/download/loadowl.exe">Download LoadOwl for Windows 11 x64</a></strong><br>
+  <a href="https://github.com/loadowl/LoadOwl/releases/latest">Latest release and all files</a> · <a href="https://github.com/loadowl/LoadOwl/releases/latest/download/loadowl.exe.sha256">SHA-256</a> · <a href="#quick-start">Quick start</a>
 </p>
 
 <p align="center">
@@ -24,7 +24,7 @@
 
 LoadOwl runs as a standard Windows user. Monitoring works offline, without an account, telemetry or a separate hardware monitoring app.
 
-**New in [beta 2](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2)** · LoadOwl remembers your monitor setups, puts quick controls on the right-click menu and asks before exiting. On a fresh install, upload and download speeds appear alongside the CPU, GPU and RAM readings. [Upgrading from beta 1?](docs/GUIDE.md#upgrade-roll-back-or-remove)
+LoadOwl remembers your monitor setups, puts quick controls on the right-click menu and asks before exiting. On a fresh install, upload and download speeds appear alongside the CPU, GPU and RAM readings. [Upgrading from an earlier version?](docs/GUIDE.md#upgrade-roll-back-or-remove)
 
 [Dashboard](#what-works-today) · [Widget layouts](#widget-layouts) · [Settings](#settings) · [Temperature](#cpu-and-gpu-temperature) · [Power](#battery-and-power-consumption) · [Network speeds](#show-network-speeds) · [App ranking](#app-ranking) · [Performance](#performance-baseline)
 
@@ -32,7 +32,7 @@ LoadOwl runs as a standard Windows user. Monitoring works offline, without an ac
 
 ## Quick start
 
-1. Download [`loadowl.exe`](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe), its [SHA-256 checksum](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe.sha256), the [license](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/LICENSE) and [third-party notices](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/THIRD-PARTY.txt) into a permanent folder. This portable beta is unsigned. [Verify your download](docs/PREVIEW.md#files-and-verification) before running it.
+1. Download [`loadowl.exe`](https://github.com/loadowl/LoadOwl/releases/latest/download/loadowl.exe), its [SHA-256 checksum](https://github.com/loadowl/LoadOwl/releases/latest/download/loadowl.exe.sha256), the [license](https://github.com/loadowl/LoadOwl/releases/latest/download/LICENSE) and [third-party notices](https://github.com/loadowl/LoadOwl/releases/latest/download/THIRD-PARTY.txt) into a permanent folder. This portable beta is unsigned. [Verify your download](docs/PREVIEW.md#files-and-verification) before running it.
 2. Run `loadowl.exe` as a standard Windows user. If LoadOwl is already running, choose **Exit LoadOwl** in the dashboard before replacing the file.
 3. Click the readings on the taskbar to open the dashboard, or right-click to open **Settings**. **Start with Windows** is on by default. Turn it off under **General** if you prefer to launch manually.
 
@@ -269,6 +269,6 @@ The [user guide](docs/GUIDE.md#upgrade-roll-back-or-remove) covers upgrades, rem
 
 ## What's coming
 
-Read the [beta 2 release notes](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) and [portable install guide](docs/PREVIEW.md) for upgrade steps and known limitations. See the [roadmap and release checklist](docs/PLAN.md) for hardware tests and packaging. Estimated battery impact, saved history, read-only local MCP access and guided troubleshooting are [longer-term plans](docs/PRD.md).
+Read the [latest release notes](https://github.com/loadowl/LoadOwl/releases/latest) and [portable install guide](docs/PREVIEW.md) for upgrade steps and known limitations. See the [roadmap and release checklist](docs/PLAN.md) for hardware tests and packaging. Estimated battery impact, saved history, read-only local MCP access and guided troubleshooting are [longer-term plans](docs/PRD.md).
 
 [MIT license](LICENSE) · [Pixel Owl artwork](assets/brand/README.md)

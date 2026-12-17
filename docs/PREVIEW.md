@@ -9,9 +9,9 @@
 
 **Windows 11 x64 · Portable · Unsigned**
 
-**[Download LoadOwl v0.1.0-beta.2 for Windows 11 x64](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe)** · [Release notes and all files](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2)
+**[Download LoadOwl for Windows 11 x64](https://github.com/loadowl/LoadOwl/releases/latest/download/loadowl.exe)** · [Latest release and all files](https://github.com/loadowl/LoadOwl/releases/latest)
 
-Keep the [SHA-256 checksum](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe.sha256), [MIT license](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/LICENSE) and [third-party notices](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/THIRD-PARTY.txt) in the same folder. [Beta 1](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1) remains available for rollback.
+Keep the [SHA-256 checksum](https://github.com/loadowl/LoadOwl/releases/latest/download/loadowl.exe.sha256), [MIT license](https://github.com/loadowl/LoadOwl/releases/latest/download/LICENSE) and [third-party notices](https://github.com/loadowl/LoadOwl/releases/latest/download/THIRD-PARTY.txt) in the same folder. [Beta 1](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1) remains available for rollback.
 
 <img src="taskbar.png" width="420" alt="Beta 2 with CPU, GPU, RAM, temperatures and both network directions">
 
