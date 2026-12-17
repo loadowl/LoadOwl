@@ -7,9 +7,9 @@
 
 # LoadOwl privacy
 
-## Beta 2 preview
+## Beta 2
 
-This page describes [beta 2](docs/releases/v0.1.0-beta.2.md). See [beta 1 privacy](https://github.com/loadowl/LoadOwl/blob/v0.1.0-beta.1/PRIVACY.md) for the published download.
+This page covers the [published Windows beta 2](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2). The [beta 1 privacy notes](https://github.com/loadowl/LoadOwl/blob/v0.1.0-beta.1/PRIVACY.md) describe the earlier defaults.
 
 LoadOwl reads performance counters and hardware information locally. It holds up to 60 samples per graph in memory. Exiting the app discards those samples. It does not write a metrics database or send analytics or crash reports. Monitoring and opening Settings work offline.
 

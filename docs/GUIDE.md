@@ -7,11 +7,11 @@
 
 # User guide
 
-This guide covers the [beta 2 preview](releases/v0.1.0-beta.2.md). For the public beta 1 download, use the [beta 1 guide](https://github.com/loadowl/LoadOwl/blob/v0.1.0-beta.1/docs/GUIDE.md).
+**[Download LoadOwl v0.1.0-beta.2](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe)** · [Release notes and all files](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) · [Verify the download](PREVIEW.md#files-and-verification)
 
 [Overview](../README.md) · [Hardware compatibility](HARDWARE.md) · [Privacy](../PRIVACY.md)
 
-[Build the preview](../README.md#build-from-source) or follow the [portable installation steps](PREVIEW.md#files-and-verification) for your version. Look beside the notification area on each available taskbar. New profiles follow Windows with the Blue accent, comfortable spacing and the Balanced layout. CPU, GPU, RAM, temperatures where supported, and upload and download speeds are visible by default. Screenshots here show the Windows UI with sample readings and fictional apps. Your sensors and available space will differ.
+Run `loadowl.exe` from a permanent folder as a standard Windows user. Look beside the notification area on each available taskbar. New profiles follow Windows with the Blue accent, comfortable spacing and the Balanced layout. CPU, GPU, RAM, temperatures where supported, and upload and download speeds are visible by default. Screenshots here show the Windows UI with sample readings and fictional apps. Your sensors and available space will differ.
 
 <img src="taskbar.png" width="420" alt="Balanced widget with CPU, GPU, temperatures, RAM, upload and download">
 
@@ -224,8 +224,8 @@ If the check cannot access the public feed, open **GitHub Releases** in your bro
 
 ## Upgrade, roll back or remove
 
-- **Upgrade.** Keep the old executable in a separate folder. Choose **Exit LoadOwl** before replacing the current copy. Put the new file in the same permanent location if you use **Start with Windows**. Run it once and check your displays and sources.
-- **Roll back.** Exit the new copy. Restore the previous executable if you have one. Keep your preferences and check any options the older build does not recognize. A first-time installation can simply be removed.
+- **Upgrade from beta 1.** Open **Settings → About → Check for updates** and choose **View v0.1.0-beta.2**. On [GitHub Releases](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2), download the four files under **Assets** and [verify the checksum](PREVIEW.md#files-and-verification). Keep a backup of the previous files. Choose **Exit LoadOwl**, replace the files in the same folder and start `loadowl.exe` again. Check the version in About and confirm your startup path and display selection.
+- **Roll back.** Exit the new copy. Restore the previous files from your backup or [download beta 1](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1). Keep your preferences and check any options the older build does not recognize. A first-time installation can simply be removed.
 - **Remove.** Clear **Start with Windows**, choose **Exit LoadOwl** and delete the portable files. Preferences remain in your account until you remove them. See the [registry locations and reset instructions](../PRIVACY.md). LoadOwl does not own the original Taskbar Monitor settings.
 
 Use one overlay at a time to avoid covering the same taskbar area. To report a problem, include the Windows build, display scale, selected options and steps to reproduce. Omit real process names, usernames, serial numbers and full desktop screenshots.

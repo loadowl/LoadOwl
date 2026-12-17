@@ -60,6 +60,12 @@ Only **Settings → About → Check for updates** starts the WinHTTP worker. It 
 
 Run `cargo test --locked settings::about` for offline version comparisons. The isolated Settings test injects a result into the worker channel to check the UI without contacting GitHub. For a live check, open About in the portable build, confirm it shows the installed version, press **Check for updates** once and compare the result with the public Releases page. A private repository can return 404 to anonymous requests.
 
+### Verify the published update path
+
+After publishing, check the [public assets](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) against the release job and detached checksum. Update `PREVIOUS` and `CURRENT` in [the Windows test](../.github/scripts/test_published_updates.py) with the two public version tags and verified executable hashes. The [published update workflow](../.github/workflows/published-updates.yml) runs when its files change on `main` and can also run manually.
+
+The disposable Windows runner downloads both versions without credentials, checks the executable digests and opens **Settings → About → Check for updates** in each. The previous beta must offer the current tag. The current beta must report it is up to date. The test uses the live GitHub feed, so update the version pair after each release. [Beta 1 to beta 2 results](https://github.com/loadowl/LoadOwl/actions/runs/50029400202)
+
 ## Multiple taskbars
 
 The detail window owns the one-second timer even while hidden. On each tick, LoadOwl samples once, finds the selected Explorer taskbars and updates their overlays. Losing a single taskbar closes its anchored popup. The next tick can restore missing bars without resetting the history.

@@ -9,7 +9,7 @@
 
 **Reviewed 16 December 2026 · Updated 17 December 2026**
 
-The A–G checkpoints below record the sampling and UI decisions that led to the portable preview. LoadOwl implements the selected approaches in Rust using Windows APIs. It runs independently of the Beszel agent. The later [beta 2 review](VERIFICATION.md#beta-2-preview) covers reliability, performance and interface changes. See the [roadmap](PLAN.md) for current work.
+The A–G checkpoints below record the sampling and UI decisions that led to the portable preview. LoadOwl implements the selected approaches in Rust using Windows APIs. It runs independently of the Beszel agent. The later [beta 2 review](VERIFICATION.md#beta-2) covers reliability, performance and interface changes. See the [roadmap](PLAN.md) for current work.
 
 ## Findings from the Windows code
 
@@ -82,6 +82,6 @@ On 2026-12-16 the ASUS ProArt PX13 with Ryzen AI MAX+ 395 exposed a Windows RAPL
 
 ### G · Branded documentation and final checks
 
-The [README](../README.md) and [illustrated guide](GUIDE.md) show the current taskbars, popup, shortcut menu, settings and app ranking using sample data. [Hardware compatibility](HARDWARE.md) separates observations from simulations. The [pre-release checks](VERIFICATION.md) cover overhead, privacy, portability and open hardware tests. See the [portable guide](PREVIEW.md) for the public beta 1 download and the beta 2 preview.
+The [README](../README.md) and [illustrated guide](GUIDE.md) show the current taskbars, popup, shortcut menu, settings and app ranking using sample data. [Hardware compatibility](HARDWARE.md) separates observations from simulations. The [pre-release checks](VERIFICATION.md) cover overhead, privacy, portability and open hardware tests. See the [public beta 2 release](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) and [portable installation guide](PREVIEW.md).
 
 These address the [Taskbar Pulse feedback](https://www.reddit.com/r/vibecoding/comments/1xxvzdm/taskbar_pulse_a_300_kb_native_taskbar_widget_for/).

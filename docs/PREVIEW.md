@@ -9,10 +9,9 @@
 
 **Windows 11 x64 · Portable · Unsigned**
 
-| Version | Where to get it |
-| --- | --- |
-| [Beta 1](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1) · published | [Download the executable](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.1/loadowl.exe) and get the checksum and notices from the same release. |
-| [Beta 2](releases/v0.1.0-beta.2.md) · preview | [Build from source](../README.md#build-from-source). The public download links above still point to beta 1. |
+**[Download LoadOwl v0.1.0-beta.2 for Windows 11 x64](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe)** · [Release notes and all files](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2)
+
+Keep the [SHA-256 checksum](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe.sha256), [MIT license](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/LICENSE) and [third-party notices](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/THIRD-PARTY.txt) in the same folder. [Beta 1](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1) remains available for rollback.
 
 <img src="taskbar.png" width="420" alt="Beta 2 with CPU, GPU, RAM, temperatures and both network directions">
 
@@ -38,7 +37,7 @@ if ($expected -cne "$actual  loadowl.exe") { throw 'Checksum mismatch' }
 Get-AuthenticodeSignature -LiteralPath .\loadowl.exe | Select-Object Status
 ```
 
-Use the checksum supplied with your exact executable. Local and hosted builds can differ. The [checksum](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.1/loadowl.exe.sha256) for `v0.1.0-beta.1` is `63b8f9dfe6ccce165b009451039cd9509562db07bc24497056e1e1941a7ec553`. The signature check reports `NotSigned` for this beta.
+Use the checksum supplied with your exact executable. Local and hosted builds can differ. The [published beta 2 executable](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe) is 828,416 bytes (809 KiB). Its [SHA-256](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe.sha256) is `f9608cd293b82d63fbddd0b81af76414e5c080884dffa8de79a40f992dd9dd72`. The signature check reports `NotSigned`.
 
 ## First run
 

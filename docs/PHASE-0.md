@@ -4,7 +4,7 @@
 
 [Requirements](PRD.md#phase-0--independent-foundation) · [Windows CI](https://github.com/loadowl/LoadOwl/actions/workflows/ci.yml) · [Reproduction steps](#reproduce)
 
-This record describes the original build. The [beta 2 measurements](VERIFICATION.md#beta-2-preview) use the current default collectors, including network speeds. See [startup and removal](GUIDE.md#choose-what-runs) before running a new copy.
+This record describes the original build. The [beta 2 measurements](VERIFICATION.md#beta-2) use the current default collectors, including network speeds. See [startup and removal](GUIDE.md#choose-what-runs) before running a new copy.
 
 ## Portable build
 

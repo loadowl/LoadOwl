@@ -13,7 +13,7 @@
 
 ## Product decision
 
-The [beta 2 preview](releases/v0.1.0-beta.2.md) focuses on live taskbar readings and working across different monitor setups. A user can check CPU, GPU and memory load, inspect recent graphs, compare supported sensors and optionally rank active apps. The widget must work without saved history, a server or an account. See the [beta scope and open checks](PLAN.md#current-beta).
+[LoadOwl beta 2](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) focuses on live taskbar readings and working across different monitor setups. A user can check CPU, GPU and memory load, inspect recent graphs, compare supported sensors and optionally rank active apps. The widget must work without saved history, a server or an account. See the [beta scope and open checks](PLAN.md#current-beta).
 
 The following scenario guides longer-term work. A user hears the fans spin up during a call. Twenty minutes later, the machine is quiet. They should be able to select the time, see which resources changed and identify the apps most likely involved. If LoadOwl has no evidence for that period, it must say so.
 

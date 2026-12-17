@@ -6,11 +6,15 @@
 **Your PC's vitals, right on the taskbar.**
 
 
-# Preview verification
+# Release verification
 
-## Beta 2 preview
+## Beta 2
 
-**17 December 2026 · Windows x64 · `0.1.0-beta.2`** · [Release notes](releases/v0.1.0-beta.2.md) · [Reproduction steps](DEVELOPMENT.md#performance-verification)
+**17 December 2026 · Windows 11 x64 · [v0.1.0-beta.2](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2)** · [Download and verify](PREVIEW.md#files-and-verification) · [Reproduction steps](DEVELOPMENT.md#performance-verification)
+
+- Published the prerelease from [016624a](https://github.com/loadowl/LoadOwl/commit/016624a1127b25fd71fc73ee8a014ba45f23186c). [Windows CI](https://github.com/loadowl/LoadOwl/actions/runs/50026544826) and the [tagged build](https://github.com/loadowl/LoadOwl/actions/runs/50027383378) passed, including fresh-account testing. Both monitoring traces recorded zero new files, writes or network events with network speeds disabled and enabled.
+- Checked the release page, feed and downloads without authentication. All four files matched GitHub’s digests and the approved draft. The unsigned x64 executable is 828,416 bytes (809 KiB). SHA-256 `f9608cd293b82d63fbddd0b81af76414e5c080884dffa8de79a40f992dd9dd72` matches the detached file and the release job.
+- The [published update check](https://github.com/loadowl/LoadOwl/actions/runs/50029400202) launched both downloaded executables on a disposable Windows runner. In **Settings → About**, beta 1 showed **Update available on GitHub Releases** and **View v0.1.0-beta.2**. Beta 2 reported it was up to date. The check ends before opening a browser or installing files.
 
 | Local check | Observation |
 | --- | --- |
@@ -59,7 +63,7 @@ The reliability review added the following regression checks for beta 2.
 
 [LoadOwl v0.1.0-beta.1](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1) uses commit [2fb7fb2](https://github.com/loadowl/LoadOwl/commit/2fb7fb2d61c7f0ed7a34e93217725a63258f7593). [Windows CI](https://github.com/loadowl/LoadOwl/actions/runs/49914121607) and the [release workflow](https://github.com/loadowl/LoadOwl/actions/runs/49915064914) passed. The tagged binary passed a fresh-account test. The two CI monitoring traces recorded zero new files, writes and network events with network speeds off and on.
 
-- Checked the release page, release feed and four downloads without signing in. All four files matched GitHub’s digests. The unsigned Windows x64 executable was 704,000 bytes. Its [SHA-256](PREVIEW.md#files-and-verification) matched both the detached file and the release build log.
+- Checked the release page, release feed and four downloads without signing in. All four files matched GitHub’s digests. The unsigned Windows x64 executable was 704,000 bytes. Its [SHA-256](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.1/loadowl.exe.sha256) matched both the detached file and the release build log.
 - A running copy with the same hash displayed the taskbar widget, dashboard and About page. A second launch exited successfully. The manual update check reported “You’re up to date.”
 
 ## First beta

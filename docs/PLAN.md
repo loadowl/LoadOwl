@@ -7,13 +7,15 @@
 
 # LoadOwl roadmap
 
-**17 December 2026 · Windows 11 x64 · Portable beta 2 preview**
+**17 December 2026 · Windows 11 x64 · Portable beta 2**
 
 [Requirements](PRD.md) · [Verification](VERIFICATION.md) · [Hardware coverage](HARDWARE.md) · [Beta notes](PREVIEW.md) · [User guide](GUIDE.md)
 
 ## Current beta
 
-[Beta 1](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1) is the public download. The [beta 2 preview](releases/v0.1.0-beta.2.md) focuses on moving between monitor setups, fitting small screens and reducing the work done at each refresh.
+[Download beta 2 for Windows 11 x64](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.2/loadowl.exe) · [Release notes and files](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) · [Verify the download](PREVIEW.md#files-and-verification)
+
+Beta 2 remembers monitor setups, fits the dashboard to small screens and reduces repeated work at each refresh. The dashboard and quick menu ask before exiting.
 
 <img src="taskbar.png" width="420" alt="Beta 2 widget with CPU, GPU, RAM and network readings">
 
@@ -24,7 +26,7 @@
 | Dashboard | [Responsive graphs](GUIDE.md#read-the-dashboard), current, peak and rated temperatures, battery and power, network rates and optional C: capacity. |
 | Settings | English and Vietnamese, keyboard access, scrolling, startup path repair, shared thresholds, pinned sensors and manual update checks. |
 | Reliability | Missing counters leave gaps. History resets after long interruptions. Returning monitors and graphics adapter changes keep the correct identity. |
-| Performance | Matching widgets share rendering work. Adapter information is cached. App ranking stops when Settings is minimized. [Measurements](VERIFICATION.md#beta-2-preview) |
+| Performance | Matching widgets share rendering work. Adapter information is cached. App ranking stops when Settings is minimized. [Measurements](VERIFICATION.md#beta-2) |
 
 New profiles use Balanced, Follow Windows, Blue, Comfortable spacing, 75% background opacity and all available taskbars. CPU, GPU, RAM, available temperatures and both network directions appear by default. Power is available in the dashboard. App ranking, C: space, processor utility and CPU core bars remain opt-in. [Privacy and storage](../PRIVACY.md)
 
@@ -38,7 +40,7 @@ The original estimates predated the compact widget and first beta review. The ta
 | 1 · Taskbar | Implemented, hardware checks open | [Multiple displays](PHASE-1.md) and [vertical layouts](GUIDE.md#vertical-taskbars). Check physical docking and both side positions across Windows configurations. |
 | 2 · App ranking | Implemented | [Grouped app totals and limitations](PHASE-2.md). Keep collection limited to the open Apps tab. |
 | First portable beta | [Published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1) | Track feedback on the unsigned x64 build and verify the remaining hardware configurations. |
-| Second portable beta | [Preview](releases/v0.1.0-beta.2.md) | Review the tagged Windows build and release notes before publication. |
+| Second portable beta | [Published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) | [Updates from beta 1 verified](https://github.com/loadowl/LoadOwl/actions/runs/50029400202). Track feedback on monitor selection, automatic fitting and upgrade behavior. |
 | 3 · Power and battery | Native readings available | Validate discharge across unplugged sessions before calculating watt-hours or estimating app impact. |
 | 4 · Local history | Planned, opt-in | Reconstruct a known spike after restart and verify retention, pause, deletion and recovery. |
 | 5 · Read-only local MCP | Planned, opt-in | Compare bounded results with the UI and test access denial and revocation. |
@@ -53,17 +55,17 @@ The [A–G engineering checkpoints](BESZEL-REVIEW.md#delivery-checkpoints) recor
 ### Beta 2 preparation
 
 - [x] Refresh the [user guide](GUIDE.md), README and [beta 2 notes](releases/v0.1.0-beta.2.md) using sample screens and fictional workloads. Verify the new defaults, upgrade path, physical test limits and unsigned status.
-- [x] Run the local tests, stage the portable x64 files and check the checksum, license and dependency notices. [Local results](VERIFICATION.md#beta-2-preview)
+- [x] Run the local tests, stage the portable x64 files and check the checksum, license and dependency notices. [Local results](VERIFICATION.md#beta-2)
 - [ ] Repeat the [outstanding physical checks](VERIFICATION.md#remaining-hardware-checks) on dedicated hardware. Keep untested configurations visible in the coverage record.
 
-### Prepare and publish
+### Publishing future betas
 
 1. Check [Windows CI](../.github/workflows/ci.yml) for the exact commit. Review the hosted Explorer, clean account and privacy traces with network speeds off and on.
 2. Push the matching version tag. The [release workflow](../.github/workflows/release.yml) stages four files, tests the tagged build on a fresh account and creates a draft prerelease.
 3. Check the draft notes and download all four assets. Verify the executable against the detached SHA-256 file, check its signature status and compare both notices. Keep the draft unpublished until the maintainer approves it.
-4. After approval, publish the prerelease, verify the downloads while signed out, test the manual update check from beta 1 and switch the [README](../README.md#quick-start) and [portable guide](PREVIEW.md) to the newly verified files.
+4. After approval, publish the prerelease and verify the downloads while signed out. [Test the public update check](DEVELOPMENT.md#manual-update-checks) from the preceding beta and switch the [README](../README.md#quick-start) and [portable guide](PREVIEW.md) to the verified files.
 
-For the completed beta 1 release, see the [public verification record](VERIFICATION.md#public-beta-verification).
+See the [published beta 2 checks](VERIFICATION.md#beta-2) and [beta 1 verification record](VERIFICATION.md#public-beta-verification).
 
 ### First week and rollback
 

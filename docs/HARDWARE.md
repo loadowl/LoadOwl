@@ -28,7 +28,7 @@ Tested on **16 December 2026** on an **ASUS ProArt PX13 HN7306EAC**, Windows 11 
 
 ## Beta 2 coverage
 
-The [beta 2 checks](VERIFICATION.md#beta-2-preview) exercise live Windows counters and in-memory layout on connected monitors. The [screenshots](GUIDE.md) use sample readings. They illustrate the controls and supported sensor types. See the dated tests above for physical observations.
+The [beta 2 checks](VERIFICATION.md#beta-2) exercise live Windows counters and in-memory layout on connected monitors. The [screenshots](GUIDE.md) use sample readings. They illustrate the controls and supported sensor types. See the dated tests above for physical observations.
 
 | What you see | How to interpret it |
 | --- | --- |
