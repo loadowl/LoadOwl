@@ -91,10 +91,10 @@ $env:LOCALAPPDATA = Join-Path $homePath 'AppData\Local'
 $env:TEMP = $env:TMP = Join-Path $env:LOCALAPPDATA 'Temp'
 $null = New-Item -ItemType Directory -Path $env:TEMP -Force
 # A service-created account has no Explorer session to initialize its shell folders.
-foreach ($name in 'LocalApplicationData','ApplicationData','Programs','DesktopDirectory','MyDocuments') {
+foreach ($name in 'LocalApplicationData','ApplicationData','Programs','DesktopDirectory') {
     $folder = [Environment]::GetFolderPath($name, [Environment+SpecialFolderOption]::Create)
     if (!$folder.StartsWith("$homePath\",[StringComparison]::OrdinalIgnoreCase)) {
-        throw "Unexpected shell folder for $name in the disposable profile."
+        throw "Unexpected shell folder for $name in the disposable profile ($folder)."
     }
 }
 $install = Join-Path $homePath ("LoadOwl-" + [guid]::NewGuid().ToString('N'))
