@@ -9,8 +9,8 @@ import time
 from urllib.request import urlopen
 
 # Update these pairs after publishing a new beta. Never run an unpinned download.
-PREVIOUS = ("v0.1.0-beta.1", "63b8f9dfe6ccce165b009451039cd9509562db07bc24497056e1e1941a7ec553")
-CURRENT = ("v0.1.0-beta.2", "f9608cd293b82d63fbddd0b81af76414e5c080884dffa8de79a40f992dd9dd72")
+PREVIOUS = ("v0.1.0-beta.2", "f9608cd293b82d63fbddd0b81af76414e5c080884dffa8de79a40f992dd9dd72")
+CURRENT = ("v0.1.0-beta.3", "ceffe9dde8e02771dd5e53563c737bb82d84db7af17256c2520d223d7216da0e")
 
 if os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("LOADOWL_RUNNER") != "github-hosted":
     raise SystemExit("Requires a disposable GitHub-hosted Windows runner.")
