@@ -109,16 +109,47 @@ impl Layer {
         }
     }
 
-    pub fn present(
-        mut self,
-        hwnd: HWND,
+    pub fn prepare(
+        &mut self,
         bg: COLORREF,
         solid: bool,
         scale: f32,
+        opacity: u32,
     ) -> windows::core::Result<()> {
         let width = self.canvas.w as usize;
-        blend_background(self.pixels()?, width, bg, solid, scale);
-        self.show(hwnd, 255)
+        blend_background(
+            self.pixels()?,
+            width,
+            bg,
+            solid,
+            scale,
+            (opacity * 255 + 50) / 100,
+        );
+        Ok(())
+    }
+
+    pub fn composite(&self, dst: &Canvas, x: i32, y: i32) {
+        let c = &self.canvas;
+        unsafe {
+            let _ = AlphaBlend(
+                dst.dc,
+                x,
+                y,
+                c.w,
+                c.h,
+                c.dc,
+                0,
+                0,
+                c.w,
+                c.h,
+                BLENDFUNCTION {
+                    BlendOp: AC_SRC_OVER as u8,
+                    BlendFlags: 0,
+                    SourceConstantAlpha: 255,
+                    AlphaFormat: AC_SRC_ALPHA as u8,
+                },
+            );
+        }
     }
 
     pub(crate) fn pixels(&mut self) -> windows::core::Result<&mut [u32]> {
@@ -126,7 +157,8 @@ impl Layer {
         unsafe {
             GdiFlush().ok()?;
             Ok(std::slice::from_raw_parts_mut(
-                self.pixels, self.canvas.w as usize * self.canvas.h as usize,
+                self.pixels,
+                self.canvas.w as usize * self.canvas.h as usize,
             ))
         }
     }
@@ -164,20 +196,27 @@ pub(crate) fn premultiplied(tint: u32, alpha: u32) -> u32 {
     (alpha << 24) | (channel(16) << 16) | (channel(8) << 8) | channel(0)
 }
 
-fn blend_background(pixels: &mut [u32], width: usize, color: COLORREF, solid: bool, scale: f32) {
+fn blend_background(
+    pixels: &mut [u32],
+    width: usize,
+    color: COLORREF,
+    solid: bool,
+    scale: f32,
+    alpha: u32,
+) {
     // COLORREF is 0x00BBGGRR. Layered windows require premultiplied ARGB.
     let bg = color.0.swap_bytes() >> 8;
     // Tint only the flat surface, preserving the skin's original rasterized
     // text, tracks and usage bars, including the anti-aliased glyph edges.
     let tint = match bg {
         0xf6f6f6 => 0xffffff,
-        0x1e1e1e => 0x404040,
+        0x1e1e1e => 0x262b34,
         _ => bg,
     };
-    let half = premultiplied(tint, 128);
+    let surface = premultiplied(tint, alpha);
     for pixel in pixels.iter_mut() {
         *pixel = if !solid && (*pixel & 0x00ffffff) == bg {
-            half
+            surface
         } else {
             *pixel | 0xff000000
         };
@@ -186,18 +225,18 @@ fn blend_background(pixels: &mut [u32], width: usize, color: COLORREF, solid: bo
         return;
     }
     let height = pixels.len() / width;
-    let radius = (px(4., scale) as usize).min(width / 2).min(height / 2);
+    let radius = (px(5., scale) as usize).min(width / 2).min(height / 2);
     // Apply subpixel coverage only in the four small corner squares.
     for y in 0..radius {
         for x in 0..radius {
             let dx = (radius - x) as f32 - 0.5;
             let dy = (radius - y) as f32 - 0.5;
             let coverage = (radius as f32 + 0.5 - (dx * dx + dy * dy).sqrt()).clamp(0., 1.);
-            let pixel = premultiplied(tint, (128. * coverage).round() as u32);
+            let pixel = premultiplied(tint, (alpha as f32 * coverage).round() as u32);
             for row in [y, height - 1 - y] {
                 for col in [x, width - 1 - x] {
                     let dst = &mut pixels[row * width + col];
-                    if *dst == half {
+                    if *dst == surface {
                         *dst = pixel;
                     }
                 }
@@ -207,15 +246,27 @@ fn blend_background(pixels: &mut [u32], width: usize, color: COLORREF, solid: bo
 }
 
 #[test]
+fn user_opacity_does_not_dim_foreground() {
+    for alpha in [64, 128, 191, 255] {
+        let mut pixels = [0xf6f6f6, 0x181818, 0x0078d4];
+        blend_background(&mut pixels, 3, rgb(246, 246, 246), false, 1., alpha);
+        assert_eq!(
+            pixels,
+            [premultiplied(0xffffff, alpha), 0xff181818, 0xff0078d4]
+        );
+    }
+}
+
+#[test]
 fn only_background_pixels_are_translucent() {
     let mut pixels = [0x00080f27, 0xff080f27, 0x00ffaa00, 0x00fff6e2, 0x002d3b56];
-    blend_background(&mut pixels, 5, rgb(8, 15, 39), false, 1.);
+    blend_background(&mut pixels, 5, rgb(8, 15, 39), false, 1., 128);
     assert_eq!(
         pixels,
         [0x80040814, 0x80040814, 0xffffaa00, 0xfffff6e2, 0xff2d3b56]
     );
     let mut contrast = [0x00000000, 0x00ffffff];
-    blend_background(&mut contrast, 2, rgb(0, 0, 0), true, 1.);
+    blend_background(&mut contrast, 2, rgb(0, 0, 0), true, 1., 128);
     assert_eq!(contrast, [0xff000000, 0xffffffff]);
 }
 
@@ -223,10 +274,10 @@ fn only_background_pixels_are_translucent() {
 fn light_and_dark_taskbar_tints_preserve_foreground() {
     for (bg, ink, track, tint) in [
         (0xf6f6f6, 0x181818, 0xd7d7d7, 0x80808080),
-        (0x1e1e1e, 0xf5f5f5, 0x535353, 0x80202020),
+        (0x1e1e1e, 0xf5f5f5, 0x535353, 0x8013161a),
     ] {
         let mut pixels = [bg, ink, track];
-        blend_background(&mut pixels, 3, COLORREF(bg), false, 1.);
+        blend_background(&mut pixels, 3, COLORREF(bg), false, 1., 128);
         assert_eq!(pixels, [tint, ink | 0xff000000, track | 0xff000000]);
     }
 }
@@ -237,7 +288,7 @@ fn rounded_widget_corners_only_affect_the_surface() {
         let w = px(38., scale) as usize;
         let mut p = vec![0xf6f6f6; w * w];
         p[1] = 0x123456;
-        blend_background(&mut p, w, rgb(246, 246, 246), false, scale);
+        blend_background(&mut p, w, rgb(246, 246, 246), false, scale, 128);
         assert_eq!(p[1], 0xff123456);
         for i in [0, w - 1, w * (w - 1), w * w - 1] {
             assert_eq!(p[i], 0);
@@ -335,6 +386,26 @@ impl Canvas {
         }
     }
 
+    pub fn rounded(&self, rect: RECT, radius: i32, color: COLORREF) {
+        unsafe {
+            let brush = CreateSolidBrush(color);
+            let old = SelectObject(self.dc, brush.into());
+            let pen = SelectObject(self.dc, GetStockObject(NULL_PEN));
+            let _ = RoundRect(
+                self.dc,
+                rect.left,
+                rect.top,
+                rect.right + 1,
+                rect.bottom + 1,
+                2 * radius,
+                2 * radius,
+            );
+            SelectObject(self.dc, pen);
+            SelectObject(self.dc, old);
+            let _ = DeleteObject(brush.into());
+        }
+    }
+
     pub fn fill(&self, x: i32, y: i32, w: i32, h: i32, color: COLORREF) {
         if w <= 0 || h <= 0 {
             return;
@@ -407,7 +478,10 @@ impl Canvas {
                         x: pts[pts.len() - 1].x,
                         y: y + h,
                     });
-                    poly.push(POINT { x: pts[0].x, y: y + h });
+                    poly.push(POINT {
+                        x: pts[0].x,
+                        y: y + h,
+                    });
                     let brush = CreateSolidBrush(fc);
                     let old_b = SelectObject(self.dc, brush.into());
                     let old_p = SelectObject(self.dc, GetStockObject(NULL_PEN));

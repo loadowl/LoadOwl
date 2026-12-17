@@ -6,7 +6,7 @@ use crate::i18n;
 use crate::{
     apps::{Snapshot, Worker},
     features::*,
-    gdi::Font,
+    gdi::{rgb, Canvas, Font},
 };
 use preferences::{DISPLAYS, SOURCES};
 use std::cell::{Cell, RefCell};
@@ -284,7 +284,11 @@ unsafe fn fonts() {
     {
         let index = if id == TITLE {
             1
-        } else if id < NOTE || id == preferences::START || about::heading(id) {
+        } else if id < NOTE
+            || id == preferences::START
+            || preferences::heading(id)
+            || about::heading(id)
+        {
             2
         } else {
             0
@@ -321,7 +325,13 @@ unsafe fn layout() {
         );
     }
     place(TITLE, scale(24), scale(72), width, scale(36));
-    place(INFO, scale(24), scale(if page()==0 {105} else {111}), width, scale(if page()==0 {24} else {36}));
+    place(
+        INFO,
+        scale(24),
+        scale(if page() == 0 { 105 } else { 111 }),
+        width,
+        scale(if page() == 0 { 24 } else { 36 }),
+    );
     let step = if r.bottom < scale(574) { 30 } else { 33 };
     for (i, row) in [(0, 0), (1, 1), (7, 2), (4, 3), (5, 4), (3, 8), (6, 9)] {
         let y = scale(preferences::general_y(row, step));
@@ -338,8 +348,16 @@ unsafe fn layout() {
     about::layout(width, r.bottom);
     place(SEARCH, scale(24), scale(155), width, scale(28));
     place(LIST, scale(24), scale(195), width, r.bottom - scale(257));
-    let footer = scale(if page() == 0 && step == 30 { 35 } else { 48 });
-    let status_width = if page() == ABOUT { width - scale(208) } else { width };
+    let footer = scale(if step == 30 && matches!(page(), 0 | DISPLAYS) {
+        35
+    } else {
+        48
+    });
+    let status_width = if page() == ABOUT {
+        width - scale(208)
+    } else {
+        width
+    };
     place(STATUS, scale(24), r.bottom - footer, status_width, footer);
 }
 
@@ -352,6 +370,7 @@ unsafe fn setup() {
         show(NAV + i, flag != APPS || enabled(APPS));
         let _ = EnableWindow(control(NAV + i), flag != APPS || enabled(APPS));
         send(NAV + i, BM_SETCHECK, (page() == flag) as usize, 0);
+        let _ = InvalidateRect(Some(control(NAV + i)), None, false);
     }
 }
 unsafe fn headers() {
@@ -388,15 +407,15 @@ unsafe fn navigate(next: u32) {
     }
     let title = match next {
         APPS => tr!("App ranking", "Xếp hạng ứng dụng"),
-        DISPLAYS => tr!("Customize taskbar", "Tùy chỉnh màn hình"),
+        DISPLAYS => tr!("Taskbar", "Tùy chỉnh màn hình"),
         SOURCES => tr!("Hardware sensors", "Cảm biến phần cứng"),
         _ => tr!("General settings", "Cài đặt chung"),
     };
     let help=match next{
         APPS=>tr!("Select a column to sort apps by resource use. Count shows how many instances share the same name.","Chọn một cột để xếp hạng. Số lượng cho biết số phiên bản có cùng tên."),
-        DISPLAYS=>tr!("Choose a display, its appearance and the readings to show.","Chọn màn hình, giao diện và chỉ số hiển thị."),
+        DISPLAYS=>tr!("One layout and set of readings for all displays.","Dùng chung bố cục và chỉ số trên mọi màn hình."),
         SOURCES=>tr!("Choose shared sensor sources. Pinned readings stay selected even when unavailable.","Chọn chỉ số dùng trên mọi thanh tác vụ. Nguồn đã ghim vẫn được chọn khi mất dữ liệu."),
-        _=>tr!("These settings apply to all displays. Choose what each one shows under Taskbar.","Các tùy chọn áp dụng cho mọi màn hình. Tùy chỉnh từng màn hình trong Thanh tác vụ."),
+        _=>tr!("These settings apply to all displays. Choose shared readings under Taskbar.","Các tùy chọn áp dụng cho mọi màn hình. Tùy chỉnh chỉ số trong Thanh tác vụ."),
     };
     let active = next == APPS;
     send(LIST, LVM_SETITEMCOUNT, 0, 0);
@@ -484,6 +503,8 @@ pub fn preferences_changed() {
             navigate(page());
         } else {
             setup();
+            preferences::show_page(page());
+            layout();
             preferences::sync(false);
         }
     }
@@ -537,8 +558,6 @@ unsafe fn command(h: HWND, id: usize, code: u32) {
     } else if (CHECK..CHECK + OPTIONS.len()).contains(&id) && code == BN_CLICKED {
         let ok = toggle(OPTIONS[id - CHECK]);
         apply_features();
-        preferences::show_page(page());
-        layout();
         if !ok {
             label(
                 STATUS,
@@ -562,7 +581,7 @@ unsafe fn command(h: HWND, id: usize, code: u32) {
     }
 }
 
-unsafe fn apply_features() {
+pub(crate) unsafe fn apply_features() {
     crate::MONITOR.with_borrow_mut(|m| {
         if let Some(m) = m {
             m.apply_preferences();
@@ -615,6 +634,94 @@ unsafe fn notify(l: LPARAM) {
     }
 }
 
+// Preserve native focus, accessibility and pointer handling. Only the tab
+// and slider surfaces are painted here. Windows draws contrast themes.
+unsafe fn draw_control(item: &NMCUSTOMDRAW) -> LRESULT {
+    let id = item.hdr.idFrom;
+    if item.dwDrawStage != CDDS_PREPAINT
+        || (!(NAV..NAV + PAGES.len()).contains(&id) && id != preferences::OPACITY)
+        || crate::overlay::skin::system_contrast()
+    {
+        return LRESULT(0);
+    }
+    // The trackbar may send an empty rc for CDDS_PREPAINT, especially
+    // during WM_PRINTCLIENT. Use its actual bounds for the back buffer.
+    let mut bounds = RECT::default();
+    if GetClientRect(item.hdr.hwndFrom, &mut bounds).is_err() {
+        return LRESULT(0);
+    }
+    let c = Canvas::new(bounds.right, bounds.bottom);
+    let bg = COLORREF(windows::Win32::Graphics::Gdi::GetSysColor(COLOR_BTNFACE));
+    c.fill(0, 0, c.w, c.h, bg);
+    let blue = rgb(0, 105, 202);
+    let focused = windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() == item.hdr.hwndFrom
+        && SendMessageW(item.hdr.hwndFrom, WM_QUERYUISTATE, None, None).0 & UISF_HIDEFOCUS as isize
+            == 0;
+    if id == preferences::OPACITY {
+        let mut thumb = RECT::default();
+        send(id, TBM_GETTHUMBRECT, 0, &mut thumb as *mut RECT as isize);
+        let x = (thumb.left + thumb.right) / 2;
+        let y = c.h / 2;
+        let r = scale(2);
+        let radius = scale(9);
+        let active =
+            windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(item.hdr.hwndFrom)
+                .as_bool();
+        let ink = if active { blue } else { rgb(133, 133, 133) };
+        let track = |right| RECT {
+            left: scale(6),
+            top: y - r,
+            right,
+            bottom: y + r,
+        };
+        c.rounded(track(c.w - scale(6)), r, rgb(195, 199, 206));
+        c.rounded(track(x), r, ink);
+        let circle = |r| RECT {
+            left: x - r,
+            top: y - r,
+            right: x + r,
+            bottom: y + r,
+        };
+        let r = radius.min(x).min(c.w - x).max(1);
+        c.rounded(circle(r), r, ink);
+        let inner = (r - scale(if focused { 4 } else { 2 })).max(1);
+        c.rounded(circle(inner), inner, rgb(255, 255, 255));
+    } else {
+        let selected = PAGES[id - NAV] == page();
+        let hot = item.uItemState.contains(CDIS_HOT);
+        let rect = |gap| RECT {
+            left: gap,
+            top: gap,
+            right: c.w - gap,
+            bottom: c.h - gap,
+        };
+        c.rounded(
+            rect(0),
+            scale(5),
+            if focused { blue } else { rgb(202, 205, 211) },
+        );
+        let fill = if selected {
+            rgb(220, 235, 253)
+        } else if hot {
+            rgb(235, 242, 251)
+        } else {
+            rgb(252, 252, 252)
+        };
+        c.rounded(rect(if focused { scale(2) } else { 1 }), scale(4), fill);
+        if selected {
+            c.fill(scale(4), c.h - scale(3), c.w - 2 * scale(4), scale(3), blue);
+        }
+        let font = Font::new(scale(15), if selected { 600 } else { 400 });
+        c.font(&font);
+        let label = tabs()[id - NAV].replace('&', "");
+        let (w, h) = c.measure(&label);
+        c.text((c.w - w) / 2, (c.h - h) / 2, &label, rgb(24, 24, 24));
+        c.release_font();
+    }
+    c.blit(item.hdc);
+    LRESULT(CDRF_SKIPDEFAULT as isize)
+}
+
 unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     crate::icon::handle(h, msg, w);
     match msg {
@@ -651,7 +758,13 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
             headers();
             layout();
         }
+        WM_HSCROLL if l.0 != 0 && l.0 == control(preferences::OPACITY).0 as isize => {
+            preferences::opacity()
+        }
         WM_COMMAND => command(h, w.0 & 65535, (w.0 >> 16) as u32),
+        WM_NOTIFY if l.0 != 0 && (*(l.0 as *const NMHDR)).code == NM_CUSTOMDRAW => {
+            return draw_control(&*(l.0 as *const NMCUSTOMDRAW))
+        }
         WM_NOTIFY if l.0 != 0 => notify(l),
         WM_NCDESTROY => {
             preferences::clear();
@@ -680,7 +793,7 @@ unsafe fn open() {
     };
     let _ = InitCommonControlsEx(&INITCOMMONCONTROLSEX {
         dwSize: size_of::<INITCOMMONCONTROLSEX>() as u32,
-        dwICC: ICC_LISTVIEW_CLASSES,
+        dwICC: ICC_LISTVIEW_CLASSES | ICC_BAR_CLASSES,
     });
     let class = w!("LoadOwl.Settings");
     let _ = RegisterClassW(&WNDCLASSW {

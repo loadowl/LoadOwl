@@ -31,14 +31,15 @@ try {
         $client.Dispose()
         $listener.Stop()
     }
-    if ($NetworkSpeeds) {
-        $features = 3 -bor 128
-        # Only the disposable runner's profile, after the default trace.
+    if (!$NetworkSpeeds) {
+        # Force network counters off for the first trace. The second runs
+        # with the default profile, including the adapter counters.
+        $features = 3
         $profileKey = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Software\LoadOwl')
         $previous = $profileKey.GetValue('Features', $null)
         $profileKey.SetValue('Features', $features, [Microsoft.Win32.RegistryValueKind]::DWord)
         $restoreFeatures = $true
-        if ($profileKey.GetValue('Features') -ne $features) { throw 'Feature opt-in failed' }
+        if ($profileKey.GetValue('Features') -ne $features) { throw 'Could not disable network sampling' }
     }
     $app = Start-Process -FilePath $bin -WindowStyle Hidden -PassThru
     try {

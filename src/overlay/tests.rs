@@ -41,6 +41,7 @@ fn isolated_windows_session() {
         .unwrap();
         SetThreadDesktop(desktop).unwrap();
         exercise_session();
+        exercise_setups();
         drop(profile);
         // The child exits here, releasing its desktop and UI thread.
     }
@@ -143,6 +144,84 @@ unsafe fn fake_tray(instance: HINSTANCE, class: PCWSTR) -> HWND {
     tray
 }
 
+// Run only after HKCU has been redirected to the disposable test key.
+fn exercise_setups() {
+    use displays::{current_mode, observe, selected, ALL, CUSTOM, PRIMARY};
+    let screen = |id| displays::Display {
+        id, number: id as u32, primary: id == 10, monitor: HMONITOR::default(),
+        bounds: RECT::default(), tray: Some(HWND::default()),
+    };
+    let office = [screen(10), screen(11), screen(12)];
+    let home = [screen(10), screen(13)];
+    let laptop = &home[..1];
+    let visible = |screens: &[displays::Display]| {
+        selected(screens).into_iter().map(|d| d.id).collect::<Vec<_>>()
+    };
+    let now = Instant::now();
+    let after = |ms| now + Duration::from_millis(ms);
+    let profile = Profile::load();
+    displays::restart();
+    write_setting(SETTINGS_KEY, ALL_VALUE, CUSTOM);
+    for d in office {
+        write_setting(PCWSTR(displays::key(d.id).as_ptr()), w!("Visible"), u32::from(d.id == 12));
+    }
+    observe(&office, now);
+    assert_eq!(current_mode(), CUSTOM);
+    assert_eq!(visible(&office), [12]);
+
+    // A missing tray, changing primary, DPI or screen numbers leave the key alone.
+    let mut reordered = [office[2], office[0], office[1]];
+    reordered[0].number = 1;
+    reordered[0].primary = true;
+    reordered[1].primary = false;
+    reordered[1].bounds.right = 1280;
+    observe(&reordered, now);
+    assert!(displays::ready(&reordered));
+    assert_eq!(visible(&reordered), [12]);
+    reordered[0].tray = None;
+    observe(&reordered, now);
+    assert_eq!(visible(&reordered), [10]);
+    assert_eq!(visible(&office), [12]);
+
+    observe(laptop, now);
+    observe(laptop, after(1999));
+    assert!(displays::settling());
+    displays::mode(ALL);
+    assert_eq!(current_mode(), CUSTOM);
+    assert_eq!(visible(laptop), [10]);
+    observe(&office, after(2000));
+    assert!(displays::ready(&office));
+    assert_eq!(visible(&office), [12]);
+    observe(&[], after(2100));
+    assert!(!displays::ready(&[]));
+    observe(laptop, after(2200));
+    observe(&home, after(3000));
+    observe(&home, after(4200));
+    assert!(displays::settling());
+    observe(&home, after(5000));
+    assert_eq!(current_mode(), ALL);
+    assert_eq!(visible(&home), [10, 13]);
+    displays::toggle(&home, 13);
+    assert_eq!(visible(&home), [10]);
+    observe(laptop, after(6000));
+    observe(laptop, after(8000));
+    assert_eq!(current_mode(), ALL);
+    assert_eq!(visible(laptop), [10]);
+    displays::mode(PRIMARY);
+    observe(&office, after(9000));
+    observe(&office, after(11000));
+    assert_eq!(visible(&office), [12]);
+    displays::restart();
+    observe(&home, now);
+    assert_eq!(current_mode(), CUSTOM);
+    assert_eq!(visible(&home), [10]);
+    displays::restart();
+    observe(laptop, now);
+    assert_eq!(current_mode(), PRIMARY);
+    assert_eq!(read_dword(SETTINGS_KEY, ALL_VALUE), Some(CUSTOM));
+    assert_eq!(Profile::load(), profile);
+}
+
 unsafe fn exercise_session() {
     let mutex = HSTRING::from(format!("Local\\LoadOwl.Test.{}", std::process::id()));
     let first = crate::single_instance(PCWSTR(mutex.as_ptr()))
@@ -170,6 +249,7 @@ unsafe fn exercise_session() {
     assert_eq!(load_shown(), DEFAULT_SHOWN);
     assert!(!autostart::enabled());
     welcome::initialize();
+    assert_eq!(crate::features::flags(), crate::features::SENSORS | crate::features::NETWORK);
     autostart::initialize();
     assert!(autostart::enabled());
     i18n::init();
@@ -198,7 +278,7 @@ unsafe fn exercise_session() {
     displays::SCREENS.with(|list| *list.borrow_mut() = vec![fixture(1), fixture(2)]);
     sync().unwrap();
     let bars = bars::current();
-    assert_eq!(displays::MODE.get(),displays::ALL);
+    assert_eq!(displays::current_mode(),displays::ALL);
     assert_eq!(bars.len(), 2);
     assert_eq!(bars[0].tray, primary);
     assert_eq!(bars[1].tray, secondary);
@@ -206,7 +286,7 @@ unsafe fn exercise_session() {
         assert_eq!(fresh.profile,Profile::default());
         assert_eq!(fresh.profile.metrics,0b10_1011);
         assert_eq!(fresh.profile.layout,displays::WidgetLayout::Balanced);
-        assert_eq!((fresh.profile.skin,fresh.profile.accent),(0,4));
+        assert_eq!((fresh.profile.skin,fresh.profile.accent),(0,1));
     }
     let bar = bars[0].hwnd;
     welcome::exercise(primary, bar);
@@ -259,27 +339,40 @@ unsafe fn exercise_session() {
     write_setting(path, w!("Accent"), 3);
     write_setting(path, SHOWN_VALUE, 9);
     write_setting(path, w!("CpuLimits"), 90 | (30 << 16));
-    assert_eq!(
-        Profile::load(3),
-        Profile {
-            skin: 0,
-            accent: 3,
-            metrics: 9,
-            ..Profile::default()
-        }
-    );
-    assert!(!Profile::load(3).shown(6));
-    assert!(!Profile::load(3).shown(7));
-    let menu = build_menu(bars[0]).unwrap();
-    assert_eq!(GetMenuItemCount(Some(menu)), 7);
-    assert_eq!(GetMenuItemID(menu, 6), ID_EXIT as u32);
-    DestroyMenu(menu).unwrap();
+    let legacy=Profile::read(path);
+    assert_eq!(legacy,Profile{skin:0,accent:3,metrics:9,..Profile::default()});
+    assert!(legacy.shown(6) && legacy.shown(7));
+    context_menu(bar,false);
+    let flyout=MENU.get();
+    assert!(IsWindowVisible(flyout).as_bool());
+    let click=|id:usize| {
+        let b=GetDlgItem(Some(flyout),id as i32).unwrap();
+        SendMessageW(b,BM_CLICK,None,None);
+        assert!(IsWindowVisible(flyout).as_bool());
+    };
+    click(NETWORK);
+    assert!(!crate::features::enabled(crate::features::NETWORK));
+    click(NETWORK);
+    assert!(crate::features::enabled(crate::features::NETWORK));
+    click(ID_SHOW+2);
+    assert!(bars::current().iter().all(|b| b.profile.shown(2)));
+    click(ID_SHOW+2);
+    click(BARS);
+    assert!(bars::current().iter().all(|b|!b.profile.bars));
+    click(BARS);
+    click(ID_SHOW+5);
+    assert!(bars::current().iter().all(|b|!b.profile.shown(5)));
+    click(ID_SHOW+5);
+    SendMessageW(flyout, WM_CLOSE,None,None);
+    assert!(MENU.get().is_invalid());
     popup::exercise_actions(bar, false);
     crate::settings::exercise(|| {
         let second = bars::current().into_iter().find(|b| b.id == 2).unwrap();
         assert!(second.profile.compact);
         assert_eq!(second.profile.inset, 2);
-        handle_command(second.hwnd, ID_SKIN + 2);
+        displays::commit(Profile{skin:2,..second.profile}).unwrap();
+        crate::settings::preferences_changed();
+        assert!(bars::current().iter().all(|b|b.profile.skin==2));
     });
 
     assert!(autostart::set(true));
@@ -320,7 +413,7 @@ unsafe fn exercise_session() {
 
     handle_command(bar, ID_SHOW + 2);
     handle_command(bar, ID_SHOW + 4);
-    assert_eq!(Profile::load(1).metrics, 0b11_1111);
+    assert_eq!(Profile::load().metrics, 0b11_1111);
     for expected in [Choice::Vi, Choice::En, Choice::Auto] {
         i18n::set_choice(expected);
         assert!(i18n::choice() == expected);
@@ -330,34 +423,14 @@ unsafe fn exercise_session() {
 
     displays::mode(displays::ALL);
     sync().unwrap();
-    assert_eq!(read_dword(SETTINGS_KEY, ALL_VALUE), Some(1));
+    assert_eq!(displays::saved_mode(), Some(1));
     let pair = bars::current();
     assert_eq!(pair.len(), 2);
     assert_eq!(pair[0].hwnd, bar);
     assert_eq!(pair[1].tray, secondary);
     let other = pair[1].hwnd;
-    // Menu highlighting changes only this window and never persists a preview.
-    PREVIEW.set(Some(pair[1]));
-    SendMessageW(panel, WM_MENUSELECT, Some(WPARAM(ID_SKIN + 1)), None);
-    assert_eq!(bars::find(other).unwrap().profile.skin, 1);
-    assert_eq!(Profile::load(2).skin, 0);
-    assert_eq!(bars::find(bar).unwrap().profile.skin, 0);
-    SendMessageW(panel, WM_MENUSELECT, Some(WPARAM(0xffff0000)), None);
-    PREVIEW.set(None);
-    assert_eq!(bars::find(other).unwrap().profile.skin, 0);
-    for cmd in [
-        ID_SHOW,
-        ID_SHOW + 2,
-        ID_SHOW + 3,
-        ID_SHOW + 4,
-        ID_SKIN + 2,
-        ID_ACCENT + 3,
-        ID_DENSITY + 1,
-        ID_WARN + 1,
-    ] {
-        handle_command(other, cmd);
-    }
-    displays::commit(2,Profile{left:true,inset:2,..Profile::load(2)}).unwrap();
+    // Every widget uses the same metrics and styling. Visibility is independent.
+    for cmd in [ID_SHOW, ID_SHOW+3] {handle_command(other,cmd);}
     let custom = Profile {
         metrics: 0b11_0110,
         left: true,
@@ -368,39 +441,16 @@ unsafe fn exercise_session() {
         thresholds: 1,
         ..Profile::default()
     };
-    assert_eq!(Profile::load(2), custom);
-    assert_eq!(bars::find(other).unwrap().profile, custom);
-    assert_eq!(Profile::load(1).metrics, 0b11_1111);
-    assert!(!Profile::load(1).left);
-    assert_eq!(Profile::load(1).skin, 0);
-    displays::commit(2,Profile::default()).unwrap();
-    assert_eq!(Profile::load(2), Profile::default());
-    assert_eq!(Profile::load(1).metrics, 0b11_1111);
-    // Pre-branding profiles store an explicit Windows skin and accent as zero.
-    for skin_id in 0..=3 {
-        let saved = Profile {
-            skin: skin_id,
-            accent: 0,
-            ..custom
-        };
-        saved.save(2);
-        assert_eq!(Profile::load(2), saved);
+    assert_eq!(Profile::load().metrics,custom.metrics);
+    for skin in 0..=skin::MIDNIGHT_NAVY {
+        for i in 0..4 {
+            let saved = Profile {skin,layout:displays::WidgetLayout::from_index(i),..custom};
+            displays::commit(saved).unwrap();
+            assert_eq!(Profile::load(),saved);
+            assert!(bars::current().iter().all(|b|b.profile==saved));
+        }
     }
-    handle_command(other, ID_SKIN);
-    handle_command(other, ID_ACCENT);
-    assert_eq!(Profile::load(2).skin, 0);
-    assert_eq!(Profile::load(2).accent, 0);
-    handle_command(other, ID_SKIN + skin::MIDNIGHT_NAVY as usize);
-    handle_command(other, ID_ACCENT + skin::SKIN_ACCENT as usize);
-    assert_eq!(Profile::load(2).skin,skin::MIDNIGHT_NAVY);
-    assert_eq!(Profile::load(2).accent,skin::SKIN_ACCENT);
-    for i in 0..4 {
-        handle_command(other,ID_LAYOUT+i);
-        assert_eq!(Profile::load(2).layout as usize,i);
-        assert_eq!(bars::find(other).unwrap().profile.layout as usize,i);
-        assert_eq!(Profile::load(1).layout,displays::WidgetLayout::Balanced);
-    }
-    custom.save(2);
+    displays::commit(custom).unwrap();
     let screens = displays::inventory();
     displays::toggle(&screens, 1);
     sync().unwrap();
@@ -469,7 +519,7 @@ unsafe fn exercise_session() {
     assert_eq!(bars::current()[1].profile, custom);
     displays::mode(displays::PRIMARY);
     sync().unwrap();
-    assert_eq!(read_dword(SETTINGS_KEY, ALL_VALUE), Some(0));
+    assert_eq!(displays::saved_mode(), Some(0));
     assert_eq!(bars::current().len(), 1);
     assert_eq!(bars::current()[0].hwnd, bar);
 
@@ -521,14 +571,8 @@ unsafe fn exercise_session() {
     // Exercise the native popup menu's mnemonic on this test desktop only.
     i18n::set_choice(Choice::En);
     popup::detach(bar);
-    unsafe extern "system" fn cancel_stuck_menu(_: HWND, _: u32, _: usize, _: u32) {
-        let _ = EndMenu();
-    }
-    let timer = SetTimer(Some(panel), 77, 2000, Some(cancel_stuck_menu));
-    assert_ne!(timer, 0);
-    PostMessageW(Some(panel), WM_CHAR, WPARAM(b'v' as usize), LPARAM(1)).unwrap();
     SendMessageW(panel, WM_HOTKEY, Some(WPARAM(1)), None);
-    KillTimer(Some(panel), timer).unwrap();
+    assert!(menu_key(&MSG {hwnd:MENU.get(), message:WM_KEYDOWN,wParam:WPARAM(b'V' as usize),..Default::default()}));
     assert!(
         IsWindowVisible(panel).as_bool(),
         "keyboard menu did not open details"
@@ -658,24 +702,11 @@ fn connected_taskbars() {
         MONITOR.with(|m| *m.borrow_mut() = Some(monitor));
         let panel = popup::create(GetModuleHandleW(None).unwrap().into()).unwrap();
         POPUP.set(panel);
-        displays::MODE.set(displays::ALL);
         let screens = displays::inventory();
         let ids: Vec<_> = screens.iter().map(|s| s.id).collect();
         let unique: std::collections::HashSet<_> = ids.iter().copied().collect();
         assert_eq!(unique.len(), screens.len());
-        for (i, s) in screens.iter().enumerate() {
-            let p = Profile {
-                metrics: if i % 2 == 0 { 9 } else { 6 },
-                left: i == 1,
-                skin: (i % 3 + 1) as u32,
-                compact: i != 0,
-                inset: 1,
-                accent: 2,
-                thresholds: 1,
-                ..Profile::default()
-            };
-            p.save(s.id);
-        }
+        Profile{metrics:9,skin:1,inset:1,accent:2,thresholds:1,..Profile::default()}.save();
         SendMessageW(
             panel,
             WM_POWERBROADCAST,
@@ -711,7 +742,7 @@ fn connected_taskbars() {
                 .into_iter()
                 .find(|b| b.tray == tray)
                 .unwrap();
-            assert_eq!(bar.profile, Profile::load(bar.id));
+            assert_eq!(bar.profile, Profile::load());
             assert_eq!(
                 screens.iter().find(|s| s.id == bar.id).unwrap().tray,
                 Some(tray)

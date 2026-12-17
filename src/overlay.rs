@@ -38,7 +38,7 @@ use displays::Profile;
 use menu::context_menu;
 #[cfg(test)]
 use menu::*;
-pub(crate) use menu::{keyboard_menu, preview};
+pub(crate) use menu::{keyboard_menu, menu_key, toggle_reading};
 use skin::Palette;
 
 pub(crate) unsafe fn redraw() {
@@ -58,11 +58,11 @@ const WM_APP_TRAY_MOVED: u32 = WM_APP + 6;
 const TRAY_SETTLE_TIMER: usize = 91;
 
 const LABELS: [&str; 8] = ["CPU", "GPU", "VRAM", "RAM", "PWR", "TEMP", "↓", "↑"];
-const BASE_MASK: u32 = 0b0011_1111;
-const NETWORK_MASK: u32 = 0b1100_0000;
+pub(crate) const BASE_MASK: u32 = 0b0011_1111;
+pub(crate) const NETWORK_MASK: u32 = 0b1100_0000;
 const ID_SHOW: usize = 120; // + index into LABELS
 
-/// One bit per entry of LABELS. Existing global choices seed new display profiles.
+/// One bit per base reading. Network directions use a separate pair of bits.
 const DEFAULT_SHOWN: u32 = 0b10_1011; // CPU, GPU, RAM and temperature
 const SETTINGS_KEY: PCWSTR = w!("Software\\LoadOwl");
 const SHOWN_VALUE: PCWSTR = w!("Metrics");
@@ -112,7 +112,16 @@ pub(crate) fn taskbar_centered() -> bool {
 pub fn sync() -> Result<()> {
     unsafe {
         fullscreen::refresh();
-        bars::reconcile(&displays::selected(&displays::inventory()))
+        // Recheck Windows while docking, even if it sends no final broadcast.
+        if displays::settling() {
+            displays::invalidate();
+        }
+        let screens = displays::inventory();
+        displays::observe(&screens, std::time::Instant::now());
+        if bars::current().is_empty() {
+            displays::migrate(&screens);
+        }
+        bars::reconcile(&displays::selected(&screens))
     }
 }
 
@@ -168,7 +177,7 @@ unsafe fn create(tray: HWND, id: u64) -> Result<bars::Bar> {
     );
     TASKBAR_CREATED.set(RegisterWindowMessageW(w!("TaskbarCreated")));
     appbar(hwnd, ABM_NEW);
-    let profile = Profile::load(id);
+    let profile = Profile::load();
     Ok(bars::Bar {
         hwnd, tray, detached, id, profile,
         paint_metrics: profile.bits(), paint_compact: profile.compact,
@@ -218,14 +227,7 @@ mod widget;
 pub(crate) use widget::draw_bar;
 use widget::layout;
 
-pub(crate) fn widget_width(scale:f32, profile:Profile) -> i32 {
-    layout(scale,profile).width
-}
-
-/// Reposition, resize and push above the taskbar. Called every second and on every foreground change.
-///
-/// Only moves in the z-order when the taskbar has covered the bar, and then lands directly above
-/// the taskbar rather than at the very top, so it never jumps over a shell flyout.
+/// Fit the shared profile to the available space on each taskbar.
 pub fn update_position(hwnd: HWND) {
     unsafe {
         let visible = IsWindowVisible(hwnd).as_bool();
@@ -270,10 +272,10 @@ pub fn update_position(hwnd: HWND) {
             profile.metrics &= 15;
             rect = target_rect(tray, profile);
         }
-        if rect.is_none() && vertical_taskbar(tray) && !fullscreen::active(tray) {
+        if rect.is_none() && IsWindowVisible(tray).as_bool() && !fullscreen::active(tray) {
             // Keep the leading selected metrics when more app buttons consume the gap.
             // The saved profile is used again on every tick.
-            let mut bits = bar.profile.effective();
+            let mut bits = profile.effective();
             while rect.is_none() && bits.count_ones() > 1 {
                 bits &= !(1 << (31 - bits.leading_zeros()));
                 profile.metrics = bits & BASE_MASK;
@@ -499,7 +501,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_PAINT => paint(hwnd),
         WM_ERASEBKGND => return LRESULT(1),
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE),
-        WM_LBUTTONUP => popup::toggle(hwnd),
+        WM_LBUTTONUP => {menu::detach(hwnd); popup::toggle(hwnd);}
         WM_RBUTTONUP => context_menu(hwnd, false),
         WM_DPICHANGED | WM_DISPLAYCHANGE | WM_SETTINGCHANGE => update_position(hwnd),
         WM_APP_TRAY_MOVED => update_position(hwnd),
@@ -517,6 +519,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_SHOWWINDOW if wp.0 == 0 => welcome::detach(hwnd),
         WM_MOVE | WM_SIZE => welcome::detach(hwnd),
         WM_DESTROY => {
+            menu::detach(hwnd);
             welcome::detach(hwnd);
             appbar(hwnd, ABM_REMOVE);
             if let Some(bar) = bars::find(hwnd) {

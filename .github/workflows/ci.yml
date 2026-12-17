@@ -45,14 +45,14 @@ jobs:
           LOADOWL_RUNNER: ${{ runner.environment }}
         run: ./.github/scripts/Test-FreshAccount.ps1
 
-      - name: Check portable build file and network activity
+      - name: Check portable build privacy with network speeds disabled
         if: ${{ !cancelled() && hashFiles('target/release/loadowl.exe') != '' }}
         shell: pwsh
         env:
           LOADOWL_RUNNER: ${{ runner.environment }}
         run: ./.github/scripts/Test-Privacy.ps1
 
-      - name: Repeat privacy trace with network speeds enabled
+      - name: Repeat privacy trace with default network speeds enabled
         shell: pwsh
         env:
           LOADOWL_RUNNER: ${{ runner.environment }}

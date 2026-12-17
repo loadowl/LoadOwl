@@ -26,6 +26,8 @@ It runs as a standard Windows user. Monitoring works offline, without an account
 
 [Build from source](#build-from-source) · [Widget layouts](#widget-layouts) · [Settings](#settings) · [Sensors](#cpu-and-gpu-temperature) · [Network speeds](#show-network-speeds) · [App ranking](#app-ranking) · [Performance](#performance-baseline)
 
+**Testing a build from source?** This page describes the published beta. The [development guide](docs/GUIDE.md) covers automatic monitor setup detection, shared widget settings, quick toggles and the responsive dashboard. LoadOwl remembers which taskbars to use at home and at work. Temperature and network speeds start enabled on new profiles.
+
 [User guide](docs/GUIDE.md) · [Hardware compatibility](docs/HARDWARE.md) · [Privacy](PRIVACY.md) · [Roadmap](docs/PLAN.md)
 
 ## Quick start

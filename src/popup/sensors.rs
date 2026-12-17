@@ -154,7 +154,7 @@ fn alerts_use_celsius_and_respect_display_overrides() {
     assert_eq!(heat_level(60., Some(100.), custom), 1);
 }
 
-fn has_details(m: &Monitor) -> bool {
+pub(super) fn has_details(m: &Monitor) -> bool {
     enabled(SENSORS) || m.snap.gpus.iter().any(|g| !g.engines.is_empty())
 }
 
@@ -164,88 +164,103 @@ pub(super) fn begin_dashboard(d: &Doc) {
     }
 }
 
-pub(super) fn dashboard(d: &Doc, left: i32, m: &Monitor) {
+pub(super) fn dashboard(d: &mut Doc, pad: i32, footer: i32, more_y: i32, m: &Monitor) {
+    let focus = PANEL.with_borrow(|p| p.focus);
+    let show_more = has_details(m);
+    if show_more {
+        let text = if enabled(SENSORS) {
+            tr!("More sensors   ›", "Thêm cảm biến   ›")
+        } else {
+            tr!("GPU details   ›", "Chi tiết GPU   ›")
+        };
+        d.c.font(&d.title);
+        d.c.text(d.x, more_y + d.p(6.), text, d.colors.accent);
+        if focus == Some(Action::Toggle) {
+            d.c.fill(
+                d.x,
+                more_y + d.p(25.),
+                d.c.measure(text).0,
+                d.p(2.),
+                d.colors.accent,
+            );
+        }
+    }
+    d.c.fill(0, footer, d.c.w, d.c.h - footer, d.colors.bg);
+    d.c.fill(
+        pad,
+        footer,
+        d.c.w - 2 * pad,
+        d.p(1.).max(1),
+        d.colors.divider,
+    );
     let h = d.p(32.);
     let gap = d.p(8.);
-    let half = (d.w - gap) / 2;
-    let focus = PANEL.with_borrow(|p| p.focus);
-    if d.c.h == 1 {
-        return;
-    }
+    let w = ((d.w - gap) / 2).min(d.p(137.));
+    let y = footer + d.p(12.);
     let icons = Font::with_face(d.p(14.), 400, "Segoe MDL2 Assets");
-    for (action, x, w, glyph, label) in [
+    for (action, x, glyph, label) in [
         (
             Action::Settings,
-            left,
-            half,
+            d.c.w - pad - w * 2 - gap,
             "\u{e713}",
             tr!("Settings", "Cài đặt"),
         ),
         (
             Action::Exit,
-            left + half + gap,
-            d.w - half - gap,
+            d.c.w - pad - w,
             "\u{e7e8}",
             tr!("Exit LoadOwl", "Thoát LoadOwl"),
         ),
-        (
-            Action::Toggle,
-            d.x,
-            d.w,
-            "",
-            if enabled(SENSORS) {
-                tr!("More sensors   ›", "Thêm cảm biến   ›")
-            } else {
-                tr!("GPU details   ›", "Chi tiết GPU   ›")
-            },
-        ),
     ] {
-        if action == Action::Toggle && !has_details(m) {
-            continue;
-        }
-        let border = if focus == Some(action) {
-            d.p(2.).max(1)
-        } else if d.colors.contrast {
-            1
-        } else {
-            0
+        let focused = focus == Some(action);
+        let border = if focused { d.p(2.) } else { d.p(1.).max(1) };
+        let rect = |i| RECT {
+            left: x + i,
+            top: y + i,
+            right: x + w - i,
+            bottom: y + h - i,
         };
-        if border > 0 {
-            d.c.fill(x, d.y, w, h, d.colors.accent);
-        }
-        d.c.fill(
-            x + border,
-            d.y + border,
-            w - 2 * border,
-            h - 2 * border,
-            d.colors.panel,
-        );
-        d.c.font(&d.title);
-        let (tw, th) = d.c.measure(label);
-        let y = d.y + (h - th) / 2;
-        if action == Action::Toggle {
-            d.c.text(x + d.p(9.), y, label, d.colors.accent);
-            d.c.font(&d.body);
-            d.c.text_right(
-                x + w - d.p(10.),
-                d.y + (h - d.c.measure("Enter").1) / 2,
-                "Enter",
-                d.colors.dim,
-            );
-        } else {
-            let color = if action == Action::Settings {
+        d.c.rounded(
+            rect(0),
+            d.p(5.),
+            if focused {
                 d.colors.accent
             } else {
-                d.colors.text
-            };
-            d.c.font(&icons);
-            let (iw, ih) = d.c.measure(glyph);
-            let tx = x + (w - tw - iw - gap) / 2;
-            d.c.text(tx, d.y + (h - ih) / 2, glyph, color);
-            d.c.font(&d.title);
-            d.c.text(tx + iw + gap, y, label, color);
-        }
-        target(d, x, d.y, w, h, action);
+                d.colors.divider
+            },
+        );
+        let surface = if d.colors.contrast {
+            d.colors.bg
+        } else if d.colors.bg.0 & 255 > 128 {
+            crate::gdi::rgb(255, 255, 255)
+        } else {
+            d.colors.panel
+        };
+        d.c.rounded(rect(border), d.p(4.), surface);
+        d.c.font(&d.title);
+        let (tw, th) = d.c.measure(label);
+        let color = if action == Action::Settings {
+            d.colors.accent
+        } else {
+            d.colors.text
+        };
+        d.c.font(&icons);
+        let (iw, ih) = d.c.measure(glyph);
+        let tx = x + (w - tw - iw - gap) / 2;
+        d.c.text(tx, y + (h - ih) / 2, glyph, color);
+        d.c.font(&d.title);
+        d.c.text(tx + iw + gap, y + (h - th) / 2, label, color);
+        target(d, x, y, w, h, action);
+    }
+    if show_more {
+        target(
+            d,
+            d.x,
+            more_y,
+            d.w,
+            (footer - more_y).clamp(0, d.p(30.)),
+            Action::Toggle,
+        );
     }
 }
 
@@ -359,6 +374,7 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
     );
     d.y += d.p(10.);
     let x = d.x;
+    let narrow = d.w < d.p(580.);
     let source = x + d.p(338.);
     let right = x + d.w - d.p(9.);
     d.c.font(&d.title);
@@ -366,7 +382,9 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
         (x + d.p(9.), tr!("Sensor", "Cảm biến")),
         (source, tr!("Source", "Nguồn")),
     ] {
-        d.c.text(pos, d.y, label, d.colors.text);
+        if !narrow || pos != source {
+            d.c.text(pos, d.y, label, d.colors.text);
+        }
     }
     d.c.text_right(right, d.y, tr!("Reading", "Giá trị"), d.colors.text);
     d.y += d.p(23.);
@@ -382,8 +400,28 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
         if row.chosen {
             d.c.text(x + d.p(8.), y, "✓", d.colors.accent);
         }
-        d.c.text_fit(x + d.p(28.), y, d.p(302.), row_h, &row.label, d.colors.text);
-        d.c.text_fit(source, y, d.p(145.), row_h, row.source, d.colors.dim);
+        if narrow {
+            let label_w = d.w - d.p(130.);
+            d.c.text_fit(
+                x + d.p(24.),
+                d.y,
+                label_w,
+                d.p(16.),
+                &row.label,
+                d.colors.text,
+            );
+            d.c.text_fit(
+                x + d.p(24.),
+                d.y + d.p(15.),
+                label_w,
+                d.p(16.),
+                row.source,
+                d.colors.dim,
+            );
+        } else {
+            d.c.text_fit(x + d.p(28.), y, d.p(302.), row_h, &row.label, d.colors.text);
+            d.c.text_fit(source, y, d.p(145.), row_h, row.source, d.colors.dim);
+        }
         if row.value.is_some() {
             d.c.text_right(right, y, &row.display(), d.colors.text);
         } else {
@@ -395,15 +433,15 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
     button(
         d,
         x,
-        d.p(178.),
+        if narrow { d.w / 3 } else { d.p(178.) },
         tr!("‹  Back    Esc", "‹  Quay lại    Esc"),
         Action::Toggle,
     );
     if start > 0 {
         button(
             d,
-            x + d.p(338.),
-            d.p(142.),
+            x + d.w - 2 * (d.w / 3).min(d.p(152.)),
+            (d.w / 3).min(d.p(152.)) - d.p(5.),
             tr!("‹  Previous", "‹  Trang trước"),
             Action::Prev,
         );
@@ -411,8 +449,8 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
     if start + PAGE < rows.len() {
         button(
             d,
-            x + d.p(490.),
-            d.p(142.),
+            x + d.w - (d.w / 3).min(d.p(142.)),
+            (d.w / 3).min(d.p(142.)),
             tr!("Next  ›", "Tiếp  ›"),
             Action::Next,
         );
@@ -511,6 +549,9 @@ pub(super) fn keyboard(wp: WPARAM, lp: LPARAM) -> bool {
                     };
                     p.focus = Some(p.targets[next].1);
                 });
+                if PANEL.with_borrow(|p| p.focus) == Some(Action::Toggle) {
+                    scroll(i32::MAX);
+                }
                 refresh();
             }
             VK_RETURN | VK_SPACE if first => {
@@ -630,6 +671,33 @@ pub(crate) unsafe fn exercise_sensors(bar: HWND) {
         .unwrap()
     };
     verify_size();
+    // Reflow at full text size on narrow high-DPI monitors. The readings
+    // scroll independently of the action buttons, even at the bottom.
+    with_monitor(|m| {
+        for s in [1., 1.25, 1.5, 2., 2.25] {
+            let w = responsive_width(px(392., s), s);
+            let h = px(480., s);
+            let needed = draw(&Canvas::new(w, 1), s, m);
+            assert!(needed > h);
+            let max = MAX_SCROLL.replace(needed - h);
+            let offset = OFFSET.replace(0);
+            let actions = || PANEL.with_borrow(|p| p.targets.clone());
+            draw(&Canvas::new(w, h), s, m);
+            let start = actions();
+            assert!(start[0].0.left > 0 && start[1].0.right <= w);
+            assert!(start[1].0.left > start[0].0.right);
+            assert!(start[0].0.bottom <= h);
+            scroll(i32::MAX);
+            assert_eq!(OFFSET.get(), needed - h);
+            draw(&Canvas::new(w, h), s, m);
+            let end = actions();
+            assert_eq!(start[..2], end[..2]);
+            assert!(end[2].0.bottom <= end[0].0.top && end[2].0.bottom > end[2].0.top);
+            MAX_SCROLL.set(max);
+            OFFSET.set(offset);
+        }
+    })
+    .unwrap();
     MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().sensors.fixture());
     refresh();
     paint();

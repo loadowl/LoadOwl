@@ -1,135 +1,148 @@
+//! Lightweight flyout. Native buttons expose names, checked state and keyboard
+//! focus to Windows. Keep the menu open while changing several readings.
 use super::*;
-pub(super) const ID_SKIN: usize = 150;
-pub(super) const ID_DENSITY: usize = 160;
-pub(super) const ID_ACCENT: usize = 170;
-pub(super) const ID_WARN: usize = 180;
-pub(super) const ID_LAYOUT: usize = 190;
+use crate::{autostart, features};
+use windows::Win32::UI::{Controls::*, Input::KeyboardAndMouse::*};
+
 pub(super) const ID_SETTINGS: usize = 202;
 const ID_DETAILS: usize = 201;
-
+pub(super) const BARS: usize = 203;
+const START: usize = 204;
+pub(super) const NETWORK: usize = ID_SHOW + 6;
+const ROWS: [usize; 12] = [
+    ID_DETAILS,
+    ID_SETTINGS,
+    ID_SHOW,
+    ID_SHOW + 1,
+    ID_SHOW + 3,
+    ID_SHOW + 2,
+    ID_SHOW + 4,
+    ID_SHOW + 5,
+    NETWORK,
+    BARS,
+    START,
+    ID_EXIT,
+];
 thread_local! {
-    pub(super) static PREVIEW: Cell<Option<bars::Bar>> = const { Cell::new(None) };
+    pub(super) static MENU: Cell<HWND> = Cell::new(HWND::default());
+    static ANCHOR: Cell<HWND> = Cell::new(HWND::default());
+    static KEYBOARD: Cell<bool> = const { Cell::new(false) };
 }
 
-pub(super) unsafe fn build_menu(bar: bars::Bar) -> Result<HMENU> {
-    let profile = bar.profile;
-    let menu = CreatePopupMenu()?;
-    let item = |m: HMENU, flags: MENU_ITEM_FLAGS, id: usize, text: &str| {
-        let _ = AppendMenuW(m, flags, id, &HSTRING::from(text));
-    };
-    item(
-        menu,
-        MF_STRING,
-        ID_DETAILS,
-        tr!("&View dashboard", "&Xem bảng điều khiển"),
-    );
-    item(menu, MF_STRING, ID_SETTINGS, tr!("&Settings…", "&Cài đặt…"));
-    item(menu, MF_SEPARATOR, 0, "");
-    let check = |on: bool| if on { MF_CHECKED } else { MF_UNCHECKED };
-    if let Ok(sub) = CreatePopupMenu() {
-        let last = profile.effective().count_ones() == 1;
-        for (i, label) in LABELS.iter().enumerate() {
-            if i >= 6 && !crate::features::enabled(crate::features::NETWORK) {
-                continue;
-            }
-            let label = match i {
-                4 => tr!("Power", "Công suất"),
-                5 => tr!("Temperature", "Nhiệt độ"),
-                6 => tr!("Download ↓", "Tải xuống ↓"),
-                7 => tr!("Upload ↑", "Tải lên ↑"),
-                _ => *label,
-            };
-            // The last metric left can't be turned off, or the bar would be empty
-            let grayed = if (last && profile.shown(i)) || (Profile::available() & (1 << i) == 0) {
-                MF_GRAYED
-            } else {
-                MF_ENABLED
-            };
-            item(
-                sub,
-                MF_STRING | check(profile.shown(i)) | grayed,
-                ID_SHOW + i,
-                label,
-            );
-        }
-        item(
-            menu,
-            MF_POPUP,
-            sub.0 as usize,
-            tr!("Show on taskbar", "Hiển thị trên taskbar"),
-        );
+fn label(id: usize) -> &'static str {
+    match id {
+        ID_DETAILS => tr!("Dashboard", "Bảng điều khiển"),
+        ID_SETTINGS => tr!("Settings…", "Cài đặt…"),
+        BARS => tr!("Show load bars", "Hiện thanh tải"),
+        START => tr!("Start with Windows", "Khởi động cùng Windows"),
+        NETWORK => tr!("Network speeds", "Tốc độ mạng"),
+        ID_EXIT => tr!("Exit LoadOwl", "Thoát LoadOwl"),
+        _ => match id - ID_SHOW {
+            4 => tr!("Power", "Công suất"),
+            5 => tr!("Temperature", "Nhiệt độ"),
+            i => LABELS[i],
+        },
     }
-    let choices = |parent: HMENU, title: &str, base: usize, selected: u32, names: &[&str]| {
-        if let Ok(sub) = CreatePopupMenu() {
-            for (i, name) in names.iter().enumerate() {
-                item(
-                    sub,
-                    MF_STRING | check(selected as usize == i),
-                    base + i,
-                    name,
-                );
-            }
-            item(parent, MF_POPUP, sub.0 as usize, title);
-        }
+}
+
+pub(super) unsafe fn apply(hwnd: HWND, p: Profile) {
+    bars::set_profile(hwnd, p);
+    update_position(hwnd);
+    let _ = InvalidateRect(Some(hwnd), None, false);
+    let _ = UpdateWindow(hwnd);
+}
+
+pub(crate) unsafe fn toggle_reading(
+    mut p: Profile,
+    index: usize,
+) -> std::result::Result<(), &'static str> {
+    let flag = match index {
+        4 => features::POWER,
+        5 => features::TEMPERATURE,
+        6 => features::NETWORK,
+        _ => 0,
     };
-    if let Ok(sub) = CreatePopupMenu() {
-        choices(
-            sub,
-            tr!("Skin", "Giao diện"),
-            ID_SKIN,
-            profile.skin,
-            &displays::skins(),
-        );
-        choices(
-            sub,
-            tr!("Widget layout", "Bố cục tiện ích"),
-            ID_LAYOUT,
-            profile.layout as u32,
-            &displays::layouts(),
-        );
-        if profile.layout != displays::WidgetLayout::Compact {
-            choices(
-                sub,
-                tr!("Spacing", "Khoảng cách"),
-                ID_DENSITY,
-                profile.compact as u32,
-                &displays::spacing(),
-            );
-        }
-        choices(
-            sub,
-            tr!("Accent", "Màu nhấn"),
-            ID_ACCENT,
-            profile.accent,
-            &displays::accents(),
-        );
-        choices(
-            sub,
-            tr!("Threshold colors", "Màu cảnh báo"),
-            ID_WARN,
-            profile.thresholds,
-            &displays::warnings(),
-        );
-        item(sub, MF_SEPARATOR, 0, "");
-        item(
-            sub,
-            MF_GRAYED,
-            0,
-            tr!(
-                "Highlight an option to preview",
-                "Di chuyển đến tùy chọn để xem trước"
-            ),
-        );
-        item(
-            menu,
-            MF_POPUP,
-            sub.0 as usize,
-            tr!("&Appearance", "&Hiển thị"),
-        );
+    let mask = if index == 6 { NETWORK_MASK } else { 1 << index };
+    let on = p.effective() & mask != 0;
+    if on && p.effective() & !mask == 0 {
+        return Err(tr!("Keep at least one reading.", "Giữ ít nhất một chỉ số."));
     }
-    item(menu, MF_SEPARATOR, 0, "");
-    item(menu, MF_STRING, ID_EXIT, tr!("Exit", "Thoát"));
-    Ok(menu)
+    let change_feature = flag != 0 && (!features::enabled(flag) || (index == 6 && on));
+    if change_feature && !features::toggle(flag) {
+        return Err(tr!(
+            "Could not save this feature.",
+            "Không thể lưu tính năng."
+        ));
+    }
+    if index == 6 {
+        // Keep the preferred directions when disabling the collector.
+        if !on && p.directions == 0 {
+            p.directions = 3;
+        }
+    } else if on {
+        p.metrics &= !mask;
+    } else {
+        p.metrics |= mask;
+    }
+    let saved = displays::commit(p);
+    if change_feature {
+        crate::settings::apply_features();
+    }
+    saved
+}
+
+pub(super) unsafe fn handle_command(hwnd: HWND, command: usize) {
+    let Some(bar) = bars::find(hwnd) else { return };
+    let mut p = bar.profile;
+    let result = match command {
+        ID_DETAILS => return popup::toggle(hwnd),
+        ID_SETTINGS => return crate::settings::open_for(bar.id),
+        ID_EXIT => return quit(),
+        BARS => {
+            p.bars = !p.bars;
+            displays::commit(p)
+        }
+        START if !autostart::set(!autostart::enabled()) => Err(tr!(
+            "Could not change Windows startup.",
+            "Không thể thay đổi khởi động."
+        )),
+        ID_SHOW..=NETWORK => toggle_reading(p, command - ID_SHOW),
+        _ => Ok(()),
+    };
+    if let Err(reason) = result {
+        message(reason, MB_OK | MB_ICONINFORMATION);
+    }
+    crate::settings::preferences_changed();
+    if !MENU.get().is_invalid() {
+        refresh();
+    }
+}
+
+unsafe fn refresh() {
+    let Some(bar) = bars::find(ANCHOR.get()) else {
+        return;
+    };
+    let bits = bar.profile.effective();
+    for id in ROWS {
+        let Ok(button) = GetDlgItem(Some(MENU.get()), id as i32) else {
+            continue;
+        };
+        let mask = match id {
+            NETWORK => NETWORK_MASK,
+            ID_SHOW..=NETWORK => 1 << (id - ID_SHOW),
+            _ => 0,
+        };
+        let checked = match id {
+            BARS => bar.profile.bars,
+            START => autostart::enabled(),
+            _ => bits & mask != 0,
+        };
+        if mask != 0 || matches!(id, BARS | START) {
+            SendMessageW(button, BM_SETCHECK, Some(WPARAM(checked as usize)), None);
+            let _ = EnableWindow(button, bits & !mask != 0);
+        }
+        let _ = InvalidateRect(Some(button), None, false);
+    }
 }
 
 pub(crate) unsafe fn keyboard_menu() {
@@ -146,138 +159,315 @@ pub(crate) unsafe fn keyboard_menu() {
     }
 }
 
+pub(super) fn detach(anchor: HWND) {
+    if ANCHOR.get() == anchor {
+        unsafe {
+            close();
+        }
+    }
+}
+
+unsafe fn close() {
+    let h = MENU.get();
+    if !h.is_invalid() {
+        let _ = DestroyWindow(h);
+    }
+}
+
 pub(super) unsafe fn context_menu(hwnd: HWND, keyboard: bool) {
     welcome::dismiss();
-    if PREVIEW.get().is_some() {
-        return;
-    }
-    let Some(bar) = bars::find(hwnd) else { return };
     popup::close();
-    let Ok(menu) = build_menu(bar) else {
-        return;
-    };
-    let mut pt = POINT::default();
-    let _ = GetCursorPos(&mut pt);
-    // Open on the desktop side of the taskbar, outside Explorer's z-order band.
-    let mut r = RECT::default();
-    let _ = GetWindowRect(hwnd, &mut r);
-    // Must be foreground or the menu won't close when clicking elsewhere
-    let _ = SetForegroundWindow(host());
-    PREVIEW.set(Some(bar));
-    if keyboard {
-        if !IsWindowVisible(hwnd).as_bool() {
-            let _ = GetWindowRect(bar.tray, &mut r);
-        }
-        pt.x = r.right;
+    close();
+    if let Err(e) = open(hwnd, keyboard) {
+        close();
+        eprintln!("Opening LoadOwl menu failed: {e}");
     }
+}
+
+fn row_y(n: usize, h: i32) -> i32 {
+    h / 5
+        + n as i32 * h
+        + if n >= 2 { h } else { 0 }
+        + if n >= 9 { h / 3 } else { 0 }
+        + if n >= 11 { h / 3 } else { 0 }
+}
+
+unsafe fn open(anchor: HWND, keyboard: bool) -> Result<()> {
+    let Some(bar) = bars::find(anchor) else {
+        return Ok(());
+    };
+    let instance = GetModuleHandleW(None)?.into();
+    let class = w!("LoadOwl.Menu");
+    RegisterClassW(&WNDCLASSW {
+        style: CS_DROPSHADOW,
+        lpfnWndProc: Some(proc),
+        hInstance: instance,
+        hCursor: LoadCursorW(None, IDC_ARROW)?,
+        lpszClassName: class,
+        ..Default::default()
+    });
+    let mut r = RECT::default();
+    GetWindowRect(
+        if IsWindowVisible(anchor).as_bool() {
+            anchor
+        } else {
+            bar.tray
+        },
+        &mut r,
+    )?;
     let mut mi = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
     };
-    let _ = GetMonitorInfoW(
+    GetMonitorInfoW(
         MonitorFromWindow(bar.tray, MONITOR_DEFAULTTONEAREST),
         &mut mi,
-    );
-    let screen = mi.rcMonitor;
-    let (flags, x, y) = if let Some(side) = side_anchor(hwnd) {
-        let y = if keyboard {
-            r.top + (r.bottom - r.top) / 2
-        } else {
-            pt.y
-        };
-        if side.left - screen.left < screen.right - side.right {
-            (TPM_LEFTALIGN | TPM_VCENTERALIGN, side.right, y)
-        } else {
-            (TPM_RIGHTALIGN | TPM_VCENTERALIGN, side.left, y)
-        }
-    } else if r.bottom - screen.top < screen.bottom - r.top {
-        (TPM_TOPALIGN | TPM_RIGHTALIGN, pt.x, r.bottom)
+    )
+    .ok()?;
+    let work = mi.rcWork;
+    let s = GetDpiForWindow(bar.tray).max(96) as f32 / 96.;
+    let gap = px(6., s);
+    let w = px(244., s).min(work.right - work.left - 2 * gap);
+    let row = px(34., s)
+        .min((work.bottom - work.top - 2 * gap) / 15)
+        .max(1);
+    let h = row_y(ROWS.len(), row) + row / 5;
+    let (x, y) = if let Some(side) = side_anchor(anchor) {
+        (
+            if side.left - mi.rcMonitor.left < mi.rcMonitor.right - side.right {
+                side.right + gap
+            } else {
+                side.left - w - gap
+            },
+            (r.top + r.bottom - h) / 2,
+        )
     } else {
-        (TPM_BOTTOMALIGN | TPM_RIGHTALIGN, pt.x, r.top)
+        (
+            (r.left + r.right - w) / 2,
+            if r.bottom - mi.rcMonitor.top < mi.rcMonitor.bottom - r.top {
+                r.bottom + gap
+            } else {
+                r.top - gap - h
+            },
+        )
     };
-    let cmd = TrackPopupMenu(
-        menu,
-        TPM_RETURNCMD | TPM_RIGHTBUTTON | flags,
-        x,
-        y,
+    let menu = CreateWindowExW(
+        WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_CONTROLPARENT,
+        class,
+        w!("LoadOwl"),
+        WS_POPUP | WS_CLIPCHILDREN,
+        x.min(work.right - w - gap).max(work.left + gap),
+        y.min(work.bottom - h - gap).max(work.top + gap),
+        w,
+        h,
+        Some(host()),
         None,
-        host(),
+        Some(instance),
         None,
-    );
-    let _ = DestroyMenu(menu);
-    preview(WPARAM(0));
-    PREVIEW.set(None);
-    if bars::find(hwnd).is_none_or(|b| b.id != bar.id) {
-        return;
+    )?;
+    MENU.set(menu);
+    ANCHOR.set(anchor);
+    KEYBOARD.set(keyboard);
+    round_corners(menu, windows::Win32::Graphics::Dwm::DWMWCP_ROUND);
+    for (i, id) in ROWS.into_iter().enumerate() {
+        let style = if matches!(id, ID_DETAILS | ID_SETTINGS | ID_EXIT) {
+            BS_PUSHBUTTON
+        } else {
+            BS_CHECKBOX
+        };
+        CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            w!("BUTTON"),
+            &HSTRING::from(label(id)),
+            WS_TABSTOP | WS_VISIBLE | WS_CHILD | WINDOW_STYLE(style as u32),
+            gap,
+            row_y(i, row),
+            w - 2 * gap,
+            row,
+            Some(menu),
+            Some(HMENU(id as *mut _)),
+            Some(instance),
+            None,
+        )?;
     }
-    handle_command(hwnd, cmd.0 as usize);
+    refresh();
+    SetWindowPos(
+        menu,
+        Some(HWND_TOPMOST),
+        0,
+        0,
+        0,
+        0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW,
+    )?;
+    let _ = SetForegroundWindow(menu);
+    let _ = SetFocus(GetDlgItem(Some(menu), ID_DETAILS as i32).ok());
+    Ok(())
 }
 
-// All previews and commits use the same transformation of the saved profile.
-fn changed(mut p: Profile, id: usize) -> Option<Profile> {
-    let in_group = |base, count| (base..base + count).contains(&id);
-    match id {
-        _ if in_group(ID_SHOW, LABELS.len()) => {
-            if !p.toggle_metric(id - ID_SHOW) {
-                return None;
+unsafe fn draw(item: &NMCUSTOMDRAW) -> LRESULT {
+    if item.dwDrawStage != CDDS_PREPAINT {
+        return LRESULT(0);
+    }
+    let id = item.hdr.idFrom;
+    if !ROWS.contains(&id) {
+        return LRESULT(0);
+    }
+    let button = item.hdr.hwndFrom;
+    let c = Canvas::new(item.rc.right, item.rc.bottom);
+    let p = Palette::resolve(super::profile(ANCHOR.get()));
+    let scale = GetDpiForWindow(button).max(96) as f32 / 96.;
+    let size = |n| px(n, scale);
+    c.fill(0, 0, c.w, c.h, p.bg);
+    let hot = (item.uItemState & (CDIS_HOT | CDIS_SELECTED)).0 != 0
+        || KEYBOARD.get() && GetFocus() == button;
+    let mut color = if IsWindowEnabled(button).as_bool() {
+        p.text
+    } else {
+        p.dim
+    };
+    if hot {
+        let fill = if p.contrast {
+            color = p.bg;
+            p.text
+        } else {
+            crate::gdi::blend(p.accent, p.bg, 0.12)
+        };
+        c.rounded(item.rc, size(5.), fill);
+    }
+    let font = Font::new(size(14.).min(c.h - 1), 400);
+    c.font(&font);
+    let y = (c.h - c.measure("A").1) / 2;
+    c.text_fit(size(44.), y, c.w - size(48.), c.h, label(id), color);
+    let checked = SendMessageW(button, BM_GETCHECK, None, None).0 == 1;
+    let icon = match id {
+        ID_DETAILS => "\u{ec4a}",
+        ID_SETTINGS => "\u{e713}",
+        ID_EXIT => "\u{e7e8}",
+        _ if checked => "\u{e73e}",
+        _ => "",
+    };
+    let icons = Font::with_face(
+        size(17.).min(c.h - 1),
+        if checked { 700 } else { 400 },
+        "Segoe Fluent Icons",
+    );
+    c.font(&icons);
+    c.text(
+        size(12.),
+        (c.h - c.measure(icon).1) / 2,
+        icon,
+        if checked && !p.contrast {
+            p.accent
+        } else {
+            color
+        },
+    );
+    c.release_font();
+    c.blit(item.hdc);
+    LRESULT(CDRF_SKIPDEFAULT as isize)
+}
+
+unsafe fn paint(h: HWND) {
+    let mut ps = PAINTSTRUCT::default();
+    let dc = BeginPaint(h, &mut ps);
+    let mut r = RECT::default();
+    let _ = GetClientRect(h, &mut r);
+    let c = Canvas::new(r.right, r.bottom);
+    let p = Palette::resolve(super::profile(ANCHOR.get()));
+    c.fill(0, 0, c.w, c.h, p.bg);
+    let s = GetDpiForWindow(h).max(96) as f32 / 96.;
+    let pad = px(17., s);
+    if let Ok(first) = GetDlgItem(Some(h), ID_DETAILS as i32) {
+        let _ = GetClientRect(first, &mut r);
+        let row = r.bottom;
+        for y in [
+            row_y(2, row) - row + row / 8,
+            row_y(9, row) - row / 6,
+            row_y(11, row) - row / 6,
+        ] {
+            c.fill(pad, y, c.w - pad * 2, px(1., s), p.divider);
+        }
+        let font = Font::new(px(13., s).min(row * 3 / 4), 400);
+        c.font(&font);
+        let title = if displays::current_mode() == displays::ALL {
+            tr!("Show on all displays", "Hiện trên mọi màn hình")
+        } else {
+            tr!("Show on taskbar", "Hiện trên thanh tác vụ")
+        };
+        c.text(
+            pad,
+            row_y(2, row) - (row * 4 / 5 + c.measure(title).1) / 2,
+            title,
+            p.dim,
+        );
+        c.release_font();
+    }
+    c.blit(dc);
+    let _ = EndPaint(h, &ps);
+}
+
+pub(crate) unsafe fn menu_key(msg: &MSG) -> bool {
+    let h = MENU.get();
+    if h.is_invalid()
+        || msg.message != WM_KEYDOWN
+        || (h != msg.hwnd && !IsChild(h, msg.hwnd).as_bool())
+    {
+        return false;
+    }
+    KEYBOARD.set(true);
+    match VIRTUAL_KEY(msg.wParam.0 as u16) {
+        VK_ESCAPE => close(),
+        VK_UP | VK_DOWN | VK_TAB => {
+            let backwards = msg.wParam.0 == VK_UP.0 as usize
+                || (msg.wParam.0 == VK_TAB.0 as usize && GetKeyState(VK_SHIFT.0 as i32) < 0);
+            if let Ok(next) = GetNextDlgTabItem(h, Some(GetFocus()), backwards) {
+                let _ = SetFocus(Some(next));
             }
         }
-        _ if in_group(ID_SKIN, skin::MIDNIGHT_NAVY as usize + 1) => p.skin = (id - ID_SKIN) as u32,
-        _ if in_group(ID_LAYOUT, displays::layouts().len()) => {
-            p.layout = displays::WidgetLayout::from_index((id - ID_LAYOUT) as u32)
+        VK_RETURN | VK_SPACE => {
+            if msg.lParam.0 & (1 << 30) == 0 && IsChild(h, GetFocus()).as_bool() {
+                SendMessageW(GetFocus(), BM_CLICK, None, None);
+            }
         }
-        _ if in_group(ID_DENSITY, 2) => p.compact = id == ID_DENSITY + 1,
-        _ if in_group(ID_ACCENT, skin::SKIN_ACCENT as usize + 1) => {
-            p.accent = (id - ID_ACCENT) as u32
+        VK_D | VK_V | VK_S => {
+            let id = if msg.wParam.0 == VK_S.0 as usize {
+                ID_SETTINGS
+            } else {
+                ID_DETAILS
+            };
+            SendMessageW(h, WM_COMMAND, Some(WPARAM(id)), None);
         }
-        _ if in_group(ID_WARN, 3) => p.thresholds = (id - ID_WARN) as u32,
-        _ => return None,
+        _ => return false,
     }
-    Some(p)
+    true
 }
 
-unsafe fn fits(bar: bars::Bar, p: Profile) -> bool {
-    !IsWindowVisible(bar.tray).as_bool() || target_rect(bar.tray, p).is_some()
-}
-
-pub(super) unsafe fn apply(hwnd: HWND, p: Profile) {
-    bars::set_profile(hwnd, p);
-    update_position(hwnd);
-    let _ = InvalidateRect(Some(hwnd), None, false);
-    let _ = UpdateWindow(hwnd);
-}
-
-pub(crate) unsafe fn preview(wp: WPARAM) {
-    let Some(bar) = PREVIEW.get() else { return };
-    let Some(now) = bars::find(bar.hwnd).filter(|b| b.id == bar.id) else {
-        return;
-    };
-    let flags = MENU_ITEM_FLAGS((wp.0 >> 16) as u32);
-    let id = wp.0 & 0xffff;
-    let trial = changed(bar.profile, id)
-        .filter(|_| (flags & (MF_POPUP | MF_GRAYED | MF_DISABLED)).0 == 0)
-        .filter(|p| fits(bar, *p))
-        .unwrap_or(bar.profile);
-    if trial != now.profile {
-        apply(bar.hwnd, trial);
-    }
-}
-
-pub(super) unsafe fn handle_command(hwnd: HWND, command: usize) {
-    let Some(bar) = bars::find(hwnd) else { return };
-    if let Some(next) = changed(bar.profile, command) {
-        if let Err(reason) = displays::commit(bar.id, next) {
-            message(reason, MB_OK | MB_ICONINFORMATION);
+unsafe extern "system" fn proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    match msg {
+        WM_PAINT => paint(h),
+        WM_ERASEBKGND => return LRESULT(1),
+        WM_ACTIVATE if wp.0 & 0xffff == WA_INACTIVE as usize && h == MENU.get() => close(),
+        WM_DPICHANGED | WM_DISPLAYCHANGE if h == MENU.get() => close(),
+        WM_NCDESTROY => {
+            if MENU.get() == h {
+                MENU.set(HWND::default());
+                ANCHOR.set(HWND::default());
+            }
+            return DefWindowProcW(h, msg, wp, lp);
         }
-        crate::settings::preferences_changed();
-        return;
+        WM_NOTIFY if lp.0 != 0 && (*(lp.0 as *const NMHDR)).code == NM_CUSTOMDRAW => {
+            return draw(&*(lp.0 as *const NMCUSTOMDRAW))
+        }
+        WM_COMMAND if wp.0 >> 16 == BN_CLICKED as usize => {
+            let id = wp.0 & 65535;
+            let anchor = ANCHOR.get();
+            if matches!(id, ID_DETAILS | ID_EXIT | ID_SETTINGS) {
+                close();
+            }
+            handle_command(anchor, id);
+        }
+        _ => return DefWindowProcW(h, msg, wp, lp),
     }
-
-    match command {
-        ID_DETAILS => popup::toggle(hwnd),
-        ID_SETTINGS => crate::settings::open_for(bar.id),
-        ID_EXIT => quit(),
-        _ => {}
-    }
-    crate::settings::preferences_changed();
+    LRESULT(0)
 }

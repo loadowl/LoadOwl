@@ -1,4 +1,4 @@
-//! Settings pages use the same per-display records and active sensor hub as
+//! Settings pages use the same shared preferences and active sensor hub as
 //! the taskbar menus. Only unsaved threshold text lives in the controls.
 use super::*;
 #[cfg(test)]
@@ -22,8 +22,15 @@ pub(super) const START: usize = 502;
 const START_NOTE: usize = 561;
 const LAYOUT_LABEL: usize = 562;
 const LAYOUT: usize = 563;
+const SPEEDS: usize = 564;
+const SHOW_BARS: usize = 565;
+const APPEARANCE: usize = 566;
+pub(super) const OPACITY: usize = 567;
+const OPACITY_LABEL: usize = 568;
+const OPACITY_VALUE: usize = 569;
+const TBM_GETPOS: u32 = WM_USER; // Trackbar message zero in the WM_USER range.
 const SCREEN: usize = 503;
-const SCREEN_LABEL: usize = 504;
+const SETUP_NOTE: usize = 504;
 const MODE: usize = 505;
 const VISIBLE: usize = 506;
 const POSITION: usize = 507;
@@ -55,7 +62,7 @@ const PROVIDERS: [u32; 4] = [BATTERY, ENERGY, GPU_TEMP, ZONES];
 const FIELDS: [usize; 7] = [MODE, POSITION, INSET, SKIN, SPACING, ACCENT, COLORS];
 
 pub(super) fn controls() -> std::ops::Range<usize> {
-    LANGUAGE..LAYOUT + 1
+    LANGUAGE..OPACITY_VALUE + 1
 }
 
 #[derive(Default)]
@@ -66,6 +73,8 @@ struct State {
     screens: Vec<Display>,
     profile: Profile,
     active: Vec<u64>,
+    mode: u32,
+    setup_note: &'static str,
     centered: bool,
     vertical: bool,
     sources: [Vec<(Pin, String)>; 2],
@@ -126,7 +135,7 @@ pub(super) unsafe fn create() -> Result<()> {
     text(LANG_LABEL)?;
     combo(LANGUAGE)?;
     button(ADVANCED)?;
-    text(SCREEN_LABEL)?;
+    text(SETUP_NOTE)?;
     combo(SCREEN)?;
     button(LIMITS)?;
     for (i, id) in FIELDS.into_iter().enumerate() {
@@ -159,6 +168,19 @@ pub(super) unsafe fn create() -> Result<()> {
             send(id, EM_SETLIMITTEXT, 4, 0);
         }
     }
+    check(SPEEDS)?;
+    check(SHOW_BARS)?;
+    text(APPEARANCE)?;
+    text(OPACITY_LABEL)?;
+    text(OPACITY_VALUE)?;
+    add(
+        OPACITY,
+        TRACKBAR_CLASSW,
+        "",
+        WS_TABSTOP | WINDOW_STYLE(TBS_NOTICKS),
+    )?;
+    send(OPACITY, TBM_SETRANGEMIN, 0, 25);
+    send(OPACITY, TBM_SETRANGEMAX, 1, 100);
     check(DOWNLOAD)?;
     check(UPLOAD)?;
     button(RESET)?;
@@ -176,6 +198,11 @@ pub(super) unsafe fn create() -> Result<()> {
 
 pub(super) unsafe fn localize() {
     label(ADAPTER_LABEL, tr!("Network adapter", "Bộ điều hợp mạng"));
+    label(SPEEDS, tr!("Network speeds", "Tốc độ mạng"));
+    label(SHOW_BARS, tr!("Show load bars", "Hiện thanh tải"));
+    label(APPEARANCE, tr!("Appearance", "Giao diện"));
+    label(OPACITY_LABEL, tr!("Background opacity", "Độ đục nền"));
+    label(OPACITY, tr!("Background opacity", "Độ đục nền"));
     label(DOWNLOAD, tr!("Download ↓", "Tải xuống ↓"));
     label(UPLOAD, tr!("Upload ↑", "Tải lên ↑"));
     label(LANG_LABEL, tr!("Language", "Ngôn ngữ"));
@@ -195,9 +222,8 @@ pub(super) unsafe fn localize() {
             "Mở LoadOwl khi bạn đăng nhập"
         ),
     );
-    label(SCREEN_LABEL, tr!("Display", "Màn hình"));
     let labels = [
-        tr!("Show on", "Hiển thị trên"),
+        tr!("Show widget on", "Hiển thị trên"),
         tr!("Position", "Vị trí"),
         tr!("Move inward", "Dịch vào trong"),
         tr!("Skin", "Giao diện"),
@@ -223,12 +249,12 @@ pub(super) unsafe fn localize() {
     items(INSET, ["0 px", "16 px", "32 px", "64 px"]);
     items(SKIN, displays::skins());
     items(SPACING, displays::spacing());
-    label(LAYOUT_LABEL, tr!("Widget layout", "Bố cục tiện ích"));
+    label(LAYOUT_LABEL, tr!("Layout", "Bố cục"));
     items(LAYOUT, displays::layouts());
     items(ACCENT, displays::accents());
     items(COLORS, displays::warnings());
-    label(RESET, tr!("Reset this display", "Đặt lại màn hình này"));
-    label(COLUMN, tr!("Show on taskbar", "Hiển thị trên thanh tác vụ"));
+    label(RESET, tr!("Reset widget", "Đặt lại tiện ích"));
+    label(COLUMN, tr!("Readings", "Chỉ số"));
     label(COLUMN + 1, tr!("Warning", "Cảnh báo"));
     label(COLUMN + 2, tr!("Critical", "Nguy cấp"));
     label(SAVE, tr!("Save thresholds", "Lưu ngưỡng"));
@@ -261,9 +287,9 @@ pub(super) unsafe fn show_page(next: u32) {
     label(
         LIMITS,
         if limits {
-            tr!("▾  Advanced thresholds", "▾  Ngưỡng nâng cao")
+            tr!("‹  Back to taskbar", "‹  Thanh tác vụ")
         } else {
-            tr!("▸  Advanced thresholds", "▸  Ngưỡng nâng cao")
+            tr!("›   Position and thresholds", "›   Vị trí và ngưỡng")
         },
     );
     for (i, flag) in OPTIONS.into_iter().enumerate() {
@@ -279,9 +305,17 @@ pub(super) unsafe fn show_page(next: u32) {
         let visible = match id {
             LANGUAGE..=START | ADVANCED | START_NOTE => next == 0,
             ADAPTER | ADAPTER_LABEL => next == 0 && enabled(NETWORK),
-            DOWNLOAD | UPLOAD => next == DISPLAYS && enabled(NETWORK) && !limits,
-            SCREEN..=SCREEN_LABEL | LIMITS | METRIC..WARNING | COLUMN => next == DISPLAYS,
-            MODE..=RESET | LAYOUT_LABEL | LAYOUT => next == DISPLAYS && !limits,
+            DOWNLOAD | UPLOAD => next == DISPLAYS && enabled(NETWORK) && limits,
+            SCREEN | VISIBLE => {
+                next == DISPLAYS && !limits && displays::current_mode() == displays::CUSTOM
+            }
+            SETUP_NOTE => next == DISPLAYS && !limits,
+            LIMITS | METRIC..WARNING | COLUMN => next == DISPLAYS,
+            POSITION | INSET | COLORS => next == DISPLAYS && limits,
+            FIELD..PREVIEW if [FIELD + 1, FIELD + 2, FIELD + 6].contains(&id) => {
+                next == DISPLAYS && limits
+            }
+            MODE..=RESET | LAYOUT_LABEL..=OPACITY_VALUE => next == DISPLAYS && !limits,
             WARNING..=DEFAULTS => next == DISPLAYS && limits,
             _ => next == SOURCES,
         };
@@ -306,6 +340,19 @@ pub(super) unsafe fn layout(width: i32, step: i32) {
     let half = (width - scale(32)) / 2;
     let right = left + half + scale(32);
     let place = |id, x, y, w, h| {
+        // Distribute extra height between sections on a full-size frame.
+        let y = if page() == DISPLAYS && step == 33 && !STATE.with_borrow(|s| s.limits) {
+            y + match y {
+                445.. => 44,
+                410.. => 36,
+                344.. => 29,
+                318.. => 25,
+                241.. => 14,
+                _ => 0,
+            }
+        } else {
+            y
+        };
         let _ = MoveWindow(control(id), x, scale(y), w, scale(h), true);
     };
     let field = |name, id, x, y, w| {
@@ -325,41 +372,65 @@ pub(super) unsafe fn layout(width: i32, step: i32) {
     place(START_NOTE, column, y(5) + 5, available, 29);
     general_field(LANG_LABEL, LANGUAGE, y(6), available.min(scale(340)));
     place(ADVANCED, left, y(7), scale(176), 32);
-    field(SCREEN_LABEL, SCREEN, left, 148, width - scale(228));
-    place(LIMITS, left + width - scale(216), 145, scale(216), 31);
-    for (i, id) in FIELDS.into_iter().enumerate() {
-        let x = if i == 0 || i % 2 == 1 { left } else { right };
-        field(FIELD + i, id, x, 186 + 34 * i.div_ceil(2) as i32, half);
-    }
-    place(VISIBLE, right, 183, half, 30);
-    preview_size(width);
-    field(LAYOUT_LABEL, LAYOUT, left, 322, half);
-    place(RESET, left + width - scale(186), 431, scale(186), 32);
-    if STATE.with_borrow(|s| s.limits) {
+    let limits = STATE.with_borrow(|s| s.limits);
+    if limits {
+        place(LIMITS, left, 145, scale(172), 30);
+        field(FIELD + 1, POSITION, left, 184, half);
+        field(FIELD + 2, INSET, right, 184, half);
+        field(FIELD + 6, COLORS, left, 218, half);
+        place(UPLOAD, right, 218, half / 2, 26);
+        place(DOWNLOAD, right + half / 2, 218, half / 2, 26);
         let step = width / 3;
         for i in 0..3 {
-            place(COLUMN + i, left + i as i32 * step, 190, step, 24);
+            place(COLUMN + i, left + i as i32 * step, 251, step, 22);
         }
         for i in 0..6 {
-            let y = 217 + 33 * i as i32;
-            place(METRIC + i, left, y, step - scale(12), 26);
+            let y = 275 + 27 * i as i32;
+            place(METRIC + i, left, y, step - scale(8), 25);
             place(WARNING + i, left + step, y, step - scale(22), 25);
             place(CRITICAL + i, left + 2 * step, y, step - scale(22), 25);
         }
-        place(SAVE, left, 424, scale(180), 32);
-        place(DEFAULTS, left + scale(192), 424, scale(190), 32);
+        place(SAVE, left, 444, scale(180), 29);
+        place(DEFAULTS, left + scale(192), 444, scale(190), 29);
     } else {
-        place(COLUMN, left, 354, width, 23);
+        field(FIELD, MODE, left, 138, half);
+        place(SCREEN, right, 138, half - scale(166), 240);
+        place(VISIBLE, right + half - scale(161), 138, scale(161), 28);
+        place(SETUP_NOTE, left, 169, width, 23);
+        preview_size(width);
+        place(COLUMN, left, 241, width, 22);
         let step = width / 4;
-        for (i, id) in (METRIC..WARNING).chain([DOWNLOAD, UPLOAD]).enumerate() {
+        for (i, id) in [
+            METRIC,
+            METRIC + 1,
+            METRIC + 3,
+            METRIC + 2,
+            METRIC + 4,
+            METRIC + 5,
+            SPEEDS,
+            SHOW_BARS,
+        ]
+        .into_iter()
+        .enumerate()
+        {
             place(
                 id,
                 left + (i % 4) as i32 * step,
-                375 + (i / 4) as i32 * 24,
+                264 + (i / 4) as i32 * 25,
                 step,
                 24,
             );
         }
+        place(APPEARANCE, left, 318, width, 22);
+        field(LAYOUT_LABEL, LAYOUT, left, 344, half);
+        field(FIELD + 3, SKIN, right, 344, half);
+        field(FIELD + 4, SPACING, left, 378, half);
+        field(FIELD + 5, ACCENT, right, 378, half);
+        place(OPACITY_LABEL, left, 416, scale(158), 26);
+        place(OPACITY, left + scale(161), 410, width - scale(235), 32);
+        place(OPACITY_VALUE, left + width - scale(65), 416, scale(65), 26);
+        place(LIMITS, left, 445, width - scale(168), 31);
+        place(RESET, left + width - scale(156), 445, scale(156), 31);
     }
     for i in 0..2 {
         let y = 151 + 104 * i as i32;
@@ -380,10 +451,37 @@ pub(super) unsafe fn layout(width: i32, step: i32) {
 }
 
 unsafe fn preview_size(width: i32) {
-    let dpi = GetDpiForWindow(WINDOW.get()).max(96);
-    let profile = STATE.with_borrow(|s| s.profile);
-    let w = overlay::widget_width(dpi as f32 / 96., profile).min(width - scale(196));
-    let _ = MoveWindow(control(PREVIEW), scale(24), scale(428), w, scale(38), true);
+    let mut r = RECT::default();
+    let _ = GetClientRect(WINDOW.get(), &mut r);
+    let _ = MoveWindow(
+        control(PREVIEW),
+        scale(24),
+        scale(193),
+        width,
+        scale(if r.bottom >= scale(574) { 54 } else { 43 }),
+        true,
+    );
+}
+
+pub(super) fn heading(id: usize) -> bool {
+    matches!(id, COLUMN | APPEARANCE)
+}
+
+pub(super) unsafe fn opacity() {
+    if page() == DISPLAYS {
+        let value = send(OPACITY, TBM_GETPOS, 0, 0) as u32;
+        if STATE.with_borrow(|s| s.profile.opacity) != value {
+            let value = value.clamp(25, 100);
+            let saved = displays::set_opacity(value);
+            STATE.with_borrow_mut(|state| state.profile.opacity = saved);
+            label(OPACITY_VALUE, &format!("{saved}%"));
+            if value != saved {
+                send(OPACITY, TBM_SETPOS, 1, saved as isize);
+                failed();
+            }
+            refresh_preview();
+        }
+    }
 }
 
 unsafe fn refresh_preview() {
@@ -411,6 +509,9 @@ fn active(screens: &[Display]) -> Vec<u64> {
 unsafe fn display_page(reload_limits: bool) {
     let screens = displays::inventory();
     let shown = active(&screens);
+    let ready = displays::ready(&screens);
+    let note = displays::setup_status(&screens);
+    label(SETUP_NOTE, note);
     let centered = overlay::taskbar_centered();
     let current = STATE.with_borrow(|s| s.screen);
     let index = screens
@@ -422,9 +523,12 @@ unsafe fn display_page(reload_limits: bool) {
         .and_then(|d| d.tray)
         .is_some_and(|tray| overlay::vertical_taskbar(tray));
     let id = selected.map(|d| d.id);
-    let profile = id.map(Profile::load).unwrap_or_default();
+    let profile = Profile::load();
     let changed = STATE.with_borrow_mut(|s| {
-        let changed = s.screen != id || s.profile.limits != profile.limits;
+        // Thresholds are shared. Keep unfinished edits when a display disconnects.
+        let changed = s.profile.limits != profile.limits;
+        s.mode = displays::current_mode();
+        s.setup_note = note;
         s.screen = id;
         s.profile = profile;
         s.centered = centered;
@@ -455,10 +559,10 @@ unsafe fn display_page(reload_limits: bool) {
     checked(VISIBLE, visible);
     enable(
         VISIBLE,
-        selected.is_some_and(|d| d.tray.is_some()) && (!visible || shown.len() > 1),
+        ready && selected.is_some_and(|d| d.tray.is_some()) && (!visible || shown.len() > 1),
     );
     for (field, value) in FIELDS.into_iter().zip([
-        displays::MODE.get(),
+        displays::current_mode(),
         (profile.left && centered) as u32,
         profile.inset,
         profile.skin,
@@ -467,8 +571,21 @@ unsafe fn display_page(reload_limits: bool) {
         profile.thresholds,
     ]) {
         choose(field, value as usize);
-        enable(field, id.is_some() && (field != POSITION || centered));
+        enable(
+            field,
+            id.is_some() && (field != POSITION || centered) && (field != MODE || ready),
+        );
     }
+    send(OPACITY, TBM_SETPOS, 1, profile.opacity as isize);
+    label(OPACITY_VALUE, &format!("{}%", profile.opacity));
+    enable(OPACITY, !overlay::skin::Palette::resolve(profile).contrast);
+    checked(SHOW_BARS, profile.bars);
+    let speeds = profile.effective() & overlay::NETWORK_MASK != 0;
+    checked(SPEEDS, speeds);
+    enable(
+        SPEEDS,
+        !speeds || profile.effective() & overlay::BASE_MASK != 0,
+    );
     choose(LAYOUT, profile.layout as usize);
     enable(LAYOUT, id.is_some());
     enable(
@@ -476,7 +593,7 @@ unsafe fn display_page(reload_limits: bool) {
         id.is_some() && profile.layout != displays::WidgetLayout::Compact,
     );
     enable(RESET, id.is_some());
-    enable(SCREEN, id.is_some());
+    enable(SCREEN, ready);
     {
         for (i, control) in [(6, DOWNLOAD), (7, UPLOAD)] {
             checked(control, profile.shown(i));
@@ -505,7 +622,7 @@ unsafe fn display_page(reload_limits: bool) {
         .enumerate()
         {
             label(METRIC + i, name);
-            let available = id.is_some() && Profile::available() & (1 << i) != 0;
+            let available = id.is_some();
             checked(METRIC + i, profile.shown(i));
             enable(
                 METRIC + i,
@@ -637,7 +754,7 @@ unsafe fn network() {
         let n = &m.network;
         (
             n.choices(),
-            format!("{}    ↓ {}    ↑ {}", n.name(), n.rate(false), n.rate(true)),
+            format!("{}    ↑ {}    ↓ {}", n.name(), n.rate(true), n.rate(false)),
         )
     }) else {
         return;
@@ -686,6 +803,8 @@ pub(super) unsafe fn refresh() {
             if send(SCREEN, CB_GETDROPPEDSTATE, 0, 0) == 0
                 && STATE.with_borrow(|s| {
                     s.screens != screens
+                        || s.mode != displays::current_mode()
+                        || s.setup_note != displays::setup_status(&screens)
                         || s.active != selected
                         || s.centered != overlay::taskbar_centered()
                         || s.vertical
@@ -697,6 +816,7 @@ pub(super) unsafe fn refresh() {
                 })
             {
                 display_page(false);
+                show_page(DISPLAYS);
             }
             if page() == DISPLAYS {
                 refresh_preview();
@@ -802,9 +922,16 @@ unsafe fn edit(id: usize, value: u32) {
         display_page(true);
         return;
     }
-    let mut p = Profile::load(key);
+    let mut p = Profile::load();
     match id {
         MODE | VISIBLE => {
+            if !displays::ready(&screens)
+                || STATE.with_borrow(|s| s.screens != screens || s.mode != displays::current_mode())
+            {
+                display_page(false);
+                show_page(DISPLAYS);
+                return;
+            }
             let before = active(&screens);
             if id == VISIBLE {
                 displays::toggle(&screens, key);
@@ -817,9 +944,10 @@ unsafe fn edit(id: usize, value: u32) {
                 && if id == VISIBLE {
                     active(&screens).contains(&key) != before.contains(&key)
                 } else {
-                    displays::MODE.get() == value
+                    displays::current_mode() == value
                 };
             display_page(false);
+            show_page(DISPLAYS);
             if !ok {
                 failed();
             }
@@ -832,6 +960,7 @@ unsafe fn edit(id: usize, value: u32) {
         LAYOUT => p.layout = displays::WidgetLayout::from_index(value),
         ACCENT => p.accent = value,
         COLORS => p.thresholds = value,
+        SHOW_BARS => p.bars = !p.bars,
         RESET => p = Profile::default(),
         SAVE => {
             if !limits(&mut p) {
@@ -839,20 +968,24 @@ unsafe fn edit(id: usize, value: u32) {
             }
         }
         DEFAULTS => p.limits = Profile::default().limits,
-        _ if (METRIC..METRIC + 6).contains(&id) || matches!(id, DOWNLOAD | UPLOAD) => {
-            let i = match id {
-                DOWNLOAD => 6,
-                UPLOAD => 7,
-                _ => id - METRIC,
-            };
-            if !p.toggle_metric(i) {
+        SPEEDS | METRIC..WARNING => {
+            let index = if id == SPEEDS { 6 } else { id - METRIC };
+            let result = overlay::toggle_reading(p, index);
+            display_page(false);
+            if let Err(reason) = result {
+                label(STATUS, reason);
+            }
+            return;
+        }
+        UPLOAD | DOWNLOAD => {
+            if !p.toggle_metric(if id == UPLOAD { 7 } else { 6 }) {
                 display_page(false);
                 return;
             }
         }
         _ => return,
     }
-    let result = displays::commit(key, p);
+    let result = displays::commit(p);
     display_page(matches!(id, SAVE | DEFAULTS | RESET));
     if let Err(reason) = result {
         label(STATUS, reason);
@@ -860,8 +993,8 @@ unsafe fn edit(id: usize, value: u32) {
         label(
             STATUS,
             tr!(
-                "Thresholds saved for this display.",
-                "Đã lưu ngưỡng cho màn hình này."
+                "Thresholds saved for all displays.",
+                "Đã lưu ngưỡng cho mọi màn hình."
             ),
         );
     }
@@ -876,7 +1009,7 @@ pub(super) unsafe fn command(id: usize, code: u32) {
         label(
             STATUS,
             tr!(
-                "Save thresholds before switching tabs or displays. Press Enter to save.",
+                "Save thresholds before switching tabs. Press Enter to save.",
                 "Lưu ngưỡng trước khi đổi thẻ hoặc màn hình. Nhấn Enter để lưu."
             ),
         );

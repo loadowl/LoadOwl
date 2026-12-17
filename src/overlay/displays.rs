@@ -37,7 +37,6 @@ impl Display {
 }
 
 thread_local! {
-    pub static MODE: Cell<u32> = Cell::new(load_mode());
     pub(crate) static SCREENS: RefCell<Vec<Display>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -150,36 +149,42 @@ pub fn warnings() -> [&'static str; 3] {
     ]
 }
 
-/// Save by stable display identity, including when its widget is hidden.
-/// The menu and Settings share the same geometry checks and repaint path.
-pub unsafe fn commit(id: u64, profile: Profile) -> std::result::Result<(), &'static str> {
-    let bar = bars::current().into_iter().find(|b| b.id == id);
-    if let Some(bar) = bar {
-        let old = bar.profile;
-        let moved = (
-            profile.bits(),
-            profile.left,
-            profile.inset,
-            profile.compact_spacing(),
-        ) != (old.bits(), old.left, old.inset, old.compact_spacing());
-        // Users must be able to remove readings one at a time from an
-        // already crowded taskbar, even if it still needs compact spacing.
-        let shrinking =
-            profile.effective() != old.effective() && profile.effective() & !old.effective() == 0;
-        if moved
-            && !shrinking
-            && IsWindowVisible(bar.tray).as_bool()
-            && target_rect(bar.tray, profile).is_none()
-        {
-            return Err(tr!(
-                "Not enough taskbar space. Try compact spacing or fewer metrics.",
-                "Không đủ chỗ trên thanh tác vụ. Hãy chọn khoảng cách thu gọn hoặc bớt chỉ số."
-            ));
+const WIDGET: PCWSTR = w!("Software\\LoadOwl\\Widget");
+
+/// On upgrade, seed the shared settings once from the primary monitor.
+/// Retain old records for rollback and keep display visibility independent.
+pub(super) fn migrate(screens: &[Display]) {
+    if read_dword(WIDGET, SHOWN_VALUE).is_none() {
+        if let Some(primary) = screens.iter().find(|d| d.primary) {
+            Profile::read(PCWSTR(key(primary.id).as_ptr())).save();
         }
     }
-    profile.save(id);
-    let saved = Profile::load(id);
-    if let Some(bar) = bar {
+}
+
+// The slider sends a notification for each step while dragging. Avoid
+// rewriting the other preferences or probing taskbar geometry each time.
+pub unsafe fn set_opacity(value: u32) -> u32 {
+    write_setting(WIDGET, w!("Opacity"), value);
+    let saved = read_dword(WIDGET, w!("Opacity"))
+        .filter(|n| (25..=100).contains(n))
+        .unwrap_or(75);
+    for bar in bars::current() {
+        bars::set_profile(
+            bar.hwnd,
+            Profile {
+                opacity: saved,
+                ..bar.profile
+            },
+        );
+    }
+    redraw();
+    saved
+}
+
+pub unsafe fn commit(profile: Profile) -> std::result::Result<(), &'static str> {
+    profile.save();
+    let saved = Profile::load();
+    for bar in bars::current() {
         menu::apply(bar.hwnd, saved);
     }
     popup::refresh();
@@ -196,70 +201,11 @@ pub fn key(id: u64) -> HSTRING {
     HSTRING::from(format!("Software\\LoadOwl\\Displays\\{id:016x}"))
 }
 
-pub fn selected(screens: &[Display]) -> Vec<Display> {
-    let eligible = screens.iter().filter(|s| s.tray.is_some());
-    let mut active: Vec<_> = eligible
-        .clone()
-        .filter(|s| match MODE.get() {
-            ALL => true,
-            CUSTOM => read_dword(PCWSTR(key(s.id).as_ptr()), w!("Visible")) == Some(1),
-            _ => s.primary,
-        })
-        .copied()
-        .collect();
-    // A disconnected selection must not leave the user without a menu.
-    if active.is_empty() && MODE.get() == CUSTOM {
-        if let Some(first) = eligible.clone().next() {
-            active.push(*first);
-        }
-    }
-    active
-}
-
-fn load_mode() -> u32 {
-    match read_dword(SETTINGS_KEY, ALL_VALUE) {
-        Some(PRIMARY) => PRIMARY,
-        Some(CUSTOM) => CUSTOM,
-        _ => ALL,
-    }
-}
-
-pub fn mode(mode: u32) {
-    write_setting(SETTINGS_KEY, ALL_VALUE, mode);
-    MODE.set(load_mode());
-}
-
-pub fn toggle(screens: &[Display], id: u64) {
-    if !screens.iter().any(|s| s.id == id && s.tray.is_some()) {
-        return;
-    }
-    let active = selected(screens);
-    let checked = active.iter().any(|s| s.id == id);
-    if checked && active.len() == 1 {
-        return;
-    }
-    let mut ids: Vec<_> = active
-        .into_iter()
-        .filter(|d| d.id != id)
-        .map(|d| d.id)
-        .collect();
-    if !checked {
-        ids.push(id);
-    }
-    custom(screens, &ids);
-}
-
-pub fn custom(screens: &[Display], ids: &[u64]) {
-    for screen in screens.iter().filter(|s| s.tray.is_some()) {
-        let enabled = ids.contains(&screen.id);
-        write_setting(
-            PCWSTR(key(screen.id).as_ptr()),
-            w!("Visible"),
-            enabled as u32,
-        );
-    }
-    mode(CUSTOM);
-}
+mod setups;
+pub use setups::{current_mode, custom, mode, ready, selected, setup_status, toggle};
+pub(crate) use setups::{observe, settling};
+#[cfg(test)]
+pub(crate) use setups::{restart, saved_mode};
 
 // One DWORD per metric. A zero pair disables coloring. Temperature is
 // stored in ninths of a degree Celsius so switching display units never changes when it fires.
@@ -330,6 +276,8 @@ pub fn layouts() -> [&'static str; 4] {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Profile {
+    pub opacity: u32,
+    pub bars: bool,
     pub metrics: u32,
     pub directions: u32,
     pub left: bool,
@@ -345,6 +293,8 @@ pub struct Profile {
 impl Default for Profile {
     fn default() -> Self {
         Self {
+            opacity: 75,
+            bars: true,
             metrics: DEFAULT_SHOWN,
             directions: 3,
             left: false,
@@ -352,7 +302,7 @@ impl Default for Profile {
             skin: 0, // Follow Windows
             layout: WidgetLayout::Balanced,
             compact: false,
-            accent: 4, // Neutral
+            accent: 1, // Blue
             thresholds: 0,
             limits: std::array::from_fn(|i| {
                 if i < 4 {
@@ -369,12 +319,19 @@ impl Default for Profile {
 }
 
 impl Profile {
-    pub fn load(id: u64) -> Self {
-        let key = key(id);
-        let get = |name| read_dword(PCWSTR(key.as_ptr()), name);
+    pub fn load() -> Self {
+        Self::read(WIDGET)
+    }
+
+    pub(super) fn read(path: PCWSTR) -> Self {
+        let get = |name| read_dword(path, name);
         let choice = |name, max| get(name).filter(|v| *v <= max).unwrap_or_default();
         let directions = get(w!("NetworkMetrics")).filter(|v| *v < 4);
         Self {
+            opacity: get(w!("Opacity"))
+                .filter(|n| (25..=100).contains(n))
+                .unwrap_or(75),
+            bars: get(w!("ShowBars")) != Some(0),
             directions: directions.unwrap_or(3),
             metrics: get(SHOWN_VALUE)
                 .filter(|v| (1..64).contains(v) || (*v == 0 && directions.is_some_and(|d| d != 0)))
@@ -403,14 +360,15 @@ impl Profile {
         }
     }
 
-    pub fn save(self, id: u64) {
-        let key = key(id);
+    pub fn save(self) {
         for (name, limit) in LIMIT_KEYS.into_iter().zip(self.limits) {
             let n = u32::from(limit.warning) | (u32::from(limit.critical) << 16);
-            write_setting(PCWSTR(key.as_ptr()), name, n);
+            write_setting(WIDGET, name, n);
         }
         for (name, v) in [
             (SHOWN_VALUE, self.metrics),
+            (w!("ShowBars"), self.bars as u32),
+            (w!("Opacity"), self.opacity),
             (w!("NetworkMetrics"), self.directions),
             (POSITION_VALUE, self.left as u32),
             (w!("Inset"), self.inset),
@@ -420,7 +378,7 @@ impl Profile {
             (w!("Accent"), self.accent),
             (w!("Thresholds"), self.thresholds),
         ] {
-            write_setting(PCWSTR(key.as_ptr()), name, v);
+            write_setting(WIDGET, name, v);
         }
     }
 

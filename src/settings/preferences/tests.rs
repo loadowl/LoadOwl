@@ -80,41 +80,88 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     assert!(IsWindowEnabled(control(VISIBLE)).as_bool());
     assert_eq!(index(MODE), 1);
     assert_eq!(index(SKIN), 0);
-    assert_eq!(index(ACCENT), 4);
+    assert_eq!(index(ACCENT), 1);
+    assert_eq!(send(OPACITY, TBM_GETPOS, 0, 0), 75);
+    if !crate::overlay::skin::system_contrast() {
+        use windows::Win32::Graphics::Gdi::*;
+        let mut r = RECT::default();
+        GetClientRect(control(OPACITY), &mut r).unwrap();
+        let dc = CreateCompatibleDC(None);
+        let screen = GetDC(None);
+        let bmp = CreateCompatibleBitmap(screen, r.right, r.bottom);
+        ReleaseDC(None, screen);
+        let old = SelectObject(dc, bmp.into());
+        send(OPACITY, WM_PRINTCLIENT, dc.0 as usize, PRF_CLIENT as isize);
+        let active = GetPixel(dc, r.right / 3, r.bottom / 2);
+        let inactive = GetPixel(dc, r.right * 9 / 10, r.bottom / 2);
+        SelectObject(dc, old);
+        let _ = DeleteObject(bmp.into());
+        let _ = DeleteDC(dc);
+        assert_ne!(active, inactive, "Opacity track should be visible");
+    }
+    send(OPACITY, TBM_SETPOS, 1, 60);
+    opacity();
+    assert_eq!(Profile::load().opacity, 60);
+    click(SHOW_BARS);
+    assert!(!Profile::load().bars);
+    click(RESET);
+    assert_eq!(Profile::load(), Profile::default());
+    assert!(!IsWindowVisible(control(SCREEN)).as_bool());
     assert_eq!(index(LAYOUT), 0);
     assert_eq!(send(LAYOUT, CB_GETCOUNT, 0, 0), 4);
     assert_eq!(send(METRIC + 4, BM_GETCHECK, 0, 0), 0);
     assert_eq!(send(METRIC + 5, BM_GETCHECK, 0, 0), 1);
     for variant in [1, 2, 3, 0] {
         pick(LAYOUT, variant);
-        assert_eq!(Profile::load(1).layout as usize, variant);
+        assert_eq!(Profile::load().layout as usize, variant);
         assert_eq!(IsWindowEnabled(control(SPACING)).as_bool(), variant != 2);
         assert_eq!(index(SPACING), isize::from(variant == 2));
-        assert_eq!(Profile::load(2), Profile::default());
+        assert_eq!(Profile::load().layout as usize, variant);
     }
-    let _ = SetFocus(Some(control(SCREEN)));
-    let tab = MSG {
-        hwnd: control(SCREEN),
-        message: WM_KEYDOWN,
-        wParam: WPARAM(VK_TAB.0 as usize),
-        ..Default::default()
-    };
-    assert!(dialog(&tab));
-    assert_eq!(GetFocus(), control(LIMITS));
-    pick(MODE, 1);
+    pick(MODE, 2);
+    assert!(IsWindowVisible(control(SCREEN)).as_bool());
     assert_eq!(active(&displays::inventory()), vec![1, 2]);
+    // Switch to another two-monitor setup without closing Settings.
+    // Both initially show both taskbars, but only one uses custom mode.
+    let switch = |id| {
+        let now = std::time::Instant::now();
+        displays::SCREENS.with_borrow_mut(|v| v[1].id = id);
+        let screens = displays::inventory();
+        displays::observe(&screens, now);
+        refresh();
+        assert!(!IsWindowEnabled(control(MODE)).as_bool());
+        assert!(!IsWindowEnabled(control(VISIBLE)).as_bool());
+        assert!(text(SETUP_NOTE).contains("Checking"));
+        displays::observe(&screens, now + std::time::Duration::from_secs(2));
+        overlay::sync().unwrap();
+        refresh();
+        assert!(IsWindowEnabled(control(MODE)).as_bool());
+        assert!(IsWindowVisible(control(SETUP_NOTE)).as_bool());
+        assert!(bounds(SETUP_NOTE).bottom <= bounds(PREVIEW).top);
+    };
+    switch(30);
+    assert_eq!(index(MODE), 1);
+    assert!(text(SETUP_NOTE).contains("New monitor setup"));
+    assert!(!IsWindowVisible(control(SCREEN)).as_bool());
+    assert_eq!(active(&displays::inventory()), vec![1, 30]);
+    switch(2);
+    assert_eq!(index(MODE), 2);
+    assert!(text(SETUP_NOTE).contains("remembers"));
+    assert!(IsWindowVisible(control(SCREEN)).as_bool());
     pick(SCREEN, 1);
     click(VISIBLE);
     assert_eq!(index(MODE), 2);
     assert_eq!(active(&displays::inventory()), vec![1]);
+    click(LIMITS);
     pick(POSITION, 1);
     pick(INSET, 2);
+    pick(COLORS, 1);
+    click(LIMITS);
     pick(SKIN, 1);
     pick(ACCENT, 3);
     pick(SPACING, 1);
-    pick(COLORS, 1);
-    assert_eq!(Profile::load(1), Profile::default());
-    let p = Profile::load(2);
+
+    let p = Profile::load();
     assert!(p.left && p.compact);
     assert_eq!((p.inset, p.skin, p.accent, p.thresholds), (2, 1, 3, 1));
     click(VISIBLE);
@@ -139,7 +186,7 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     assert!(text(WARNING + 4).is_empty());
     label(WARNING, "88");
     click(SAVE);
-    assert_eq!(Profile::load(2).limits, Profile::default().limits);
+    assert_eq!(Profile::load().limits, Profile::default().limits);
     label(WARNING, "50");
     label(CRITICAL, "79");
     label(WARNING + 4, "36");
@@ -149,7 +196,7 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     click(METRIC + 2);
     click(METRIC + 4);
     assert_eq!(text(WARNING), "50");
-    assert_eq!(Profile::load(2).metrics, 63);
+    assert_eq!(Profile::load().metrics, 63);
     let enter = MSG {
         hwnd: control(CRITICAL + 5),
         message: WM_KEYDOWN,
@@ -157,7 +204,7 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
         ..Default::default()
     };
     assert!(dialog(&enter));
-    let saved = Profile::load(2).limits;
+    let saved = Profile::load().limits;
     assert_eq!(
         saved[0],
         Limits {
@@ -167,12 +214,12 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     );
     assert_eq!(saved[4].level(36.), 1);
     assert_eq!(saved[5].level(80. * 9.), 2);
-    assert_eq!(Profile::load(1), Profile::default());
+    assert_eq!(Profile::load().limits, saved);
     for i in 1..6 {
         click(METRIC + i);
     }
     assert!(!IsWindowEnabled(control(METRIC)).as_bool());
-    assert_eq!(Profile::load(2).metrics, 1);
+    assert_eq!(Profile::load().metrics, 1);
 
     crate::MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().sensors.fixture());
     click(NAV + 2);
@@ -204,18 +251,18 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     assert_eq!(text(CRITICAL + 5), "176");
     label(WARNING + 5, "141");
     click(SAVE);
-    assert_eq!(Profile::load(2).limits[5].warning, 545);
+    assert_eq!(Profile::load().limits[5].warning, 545);
     click(NAV + 2);
     click(CHECK + 2);
     click(NAV + 1);
     click(SAVE);
-    assert_eq!(Profile::load(2).limits[5].warning, 545);
+    assert_eq!(Profile::load().limits[5].warning, 545);
     click(DEFAULTS);
-    assert_eq!(Profile::load(2).limits, Profile::default().limits);
-    assert_eq!(Profile::load(2).metrics, 1);
+    assert_eq!(Profile::load().limits, Profile::default().limits);
+    assert_eq!(Profile::load().metrics, 1);
     click(LIMITS);
     click(RESET);
-    assert_eq!(Profile::load(2), Profile::default());
+    assert_eq!(Profile::load(), Profile::default());
     pick(MODE, 0);
     assert_eq!(active(&displays::inventory()), vec![1]);
     click(NAV);
@@ -271,6 +318,9 @@ unsafe fn exercise_network() {
     use crate::network::Network;
     let inactive = || crate::with_monitor(|m| m.network.inactive()) == Some(true);
     let fixture = || crate::MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().network.fixture());
+    assert_eq!(flags(), SENSORS | NETWORK);
+    assert!(IsWindowVisible(control(ADAPTER)).as_bool());
+    click(CHECK + 5);
     assert!(inactive());
     assert!(!enabled(NETWORK));
     assert!(!IsWindowVisible(control(ADAPTER)).as_bool());
@@ -298,18 +348,20 @@ unsafe fn exercise_network() {
         Some("–".to_string())
     );
     click(NAV + 1);
+    assert_eq!(send(SPEEDS, BM_GETCHECK, 0, 0), 1);
+    click(LIMITS);
     assert!(IsWindowVisible(control(DOWNLOAD)).as_bool());
     assert_eq!(send(UPLOAD, BM_GETCHECK, 0, 0), 1);
     click(UPLOAD);
-    assert_eq!(Profile::load(1).directions, 1);
-    assert_eq!(Profile::load(2).directions, 3);
+    assert_eq!(Profile::load().directions, 1);
+    assert_eq!(Profile::load().directions, 1);
     click(NAV);
     click(CHECK + 5);
     assert!(inactive());
     assert_eq!(Network::saved(), Some(12));
     click(NAV + 1);
     assert!(!IsWindowVisible(control(UPLOAD)).as_bool());
-    assert_eq!(Profile::load(1).effective(), Profile::default().metrics);
+    assert_eq!(Profile::load().effective(), Profile::default().metrics);
     click(NAV);
     click(CHECK + 5);
     crate::MONITOR.with_borrow_mut(|m| m.as_mut().unwrap().network.reset());
@@ -326,7 +378,8 @@ unsafe fn exercise_network() {
     click(NAV + 1);
     assert_eq!(send(UPLOAD, BM_GETCHECK, 0, 0), 0);
     click(UPLOAD);
-    assert_eq!(Profile::load(1), Profile::default());
+    assert_eq!(Profile::load(), Profile::default());
+    click(LIMITS);
     click(NAV);
     click(CHECK + 5);
     assert_eq!(load(), SENSORS);

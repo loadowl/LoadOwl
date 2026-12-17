@@ -7,6 +7,10 @@ fn widget_font(size: i32) -> Font {
 }
 use crate::{features, sensors};
 
+fn value_font(size: i32) -> Font {
+    Font::with_face(size.max(8), 600, "Segoe UI Variable Text")
+}
+
 pub(super) struct Layout {
     pub width: i32,
     pad: i32,
@@ -101,7 +105,40 @@ fn center(c: &Canvas, x: i32, y: i32, w: i32, s: &str, color: COLORREF) {
 pub(crate) fn draw_bar(hdc: HDC, rc: RECT, scale: f32, profile: Profile) {
     let canvas = Canvas::new(rc.right, rc.bottom);
     let colors = Palette::resolve(profile);
-    draw(&canvas, scale, profile, false, colors);
+    let dark = colors.bg.0 & 255 < 128;
+    canvas.fill(
+        0,
+        0,
+        canvas.w,
+        canvas.h,
+        if dark {
+            rgb(22, 33, 49)
+        } else {
+            rgb(217, 227, 241)
+        },
+    );
+    let font = Font::new(px(14., scale), 600);
+    canvas.font(&font);
+    canvas.text(
+        px(16., scale),
+        (canvas.h - canvas.measure("A").1) / 2,
+        tr!("Live preview", "Xem trước"),
+        colors.text,
+    );
+    canvas.release_font();
+    let width = layout(scale, profile).width;
+    if let Ok(mut layer) = crate::gdi::Layer::new(width, px(38., scale)) {
+        draw(layer.canvas(), scale, profile, false, colors);
+        if layer
+            .prepare(colors.bg, colors.contrast, scale, profile.opacity)
+            .is_ok()
+        {
+            let x = ((canvas.w - width) / 2)
+                .max(px(116., scale))
+                .min(canvas.w - width);
+            layer.composite(&canvas, x, (canvas.h - px(38., scale)) / 2);
+        }
+    }
     canvas.blit(hdc);
 }
 
@@ -115,10 +152,11 @@ pub(super) fn present(
     if rc.right <= 0 || rc.bottom <= 0 {
         return Ok(());
     }
-    let layer = crate::gdi::Layer::new(rc.right, rc.bottom)?;
+    let mut layer = crate::gdi::Layer::new(rc.right, rc.bottom)?;
     let colors = Palette::resolve(profile);
     draw(layer.canvas(), scale, profile, stack, colors);
-    layer.present(hwnd, colors.bg, colors.contrast, scale)
+    layer.prepare(colors.bg, colors.contrast, scale, profile.opacity)?;
+    layer.show(hwnd, 255)
 }
 
 fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) {
@@ -144,7 +182,7 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
         WidgetLayout::Inline => (12., 13., 16., 4.),
     };
     let small = widget_font(p(label_px));
-    let large = widget_font(p(value_px));
+    let large = value_font(p(value_px));
     c.fill(0, 0, c.w, c.h, colors.bg);
     let (vals, temps, rated) = with_monitor(|m| {
         let g = m.snap.main_gpu();
@@ -174,7 +212,7 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
     let narrow = widget_font(px(9., scale));
     let tiny = widget_font(px(8., scale));
     let bar_y = p(34.).min(row_height + trim - p(thickness).max(1));
-    let h = p(thickness).max(1);
+    let h = if profile.bars { p(thickness).max(1) } else { 0 };
     for (i, w) in l.widths.into_iter().enumerate() {
         if w == 0 {
             continue;
@@ -188,12 +226,26 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
         if i == 6 {
             let both = profile.shown(6) && profile.shown(7);
 
-            for j in [6, 7] {
+            let rates = [7, 6].map(|j| {
+                (
+                    j,
+                    with_monitor(|m| short_rate(&m.network.rate(j == 7)))
+                        .unwrap_or_else(|| "–".into()),
+                )
+            });
+            c.font(&large);
+            // Align the two arrows as a pair, even when one value is shorter.
+            let span = rates
+                .iter()
+                .filter(|(j, _)| profile.shown(*j))
+                .map(|(j, r)| c.measure(LABELS[*j]).0 + p(3.) + c.measure(r).0)
+                .max()
+                .unwrap_or(w);
+            let start = x + (w - span).max(0) / 2;
+            for (j, rate) in rates {
                 if !profile.shown(j) {
                     continue;
                 }
-                let rate = with_monitor(|m| short_rate(&m.network.rate(j == 7)))
-                    .unwrap_or_else(|| "–".into());
                 c.font(&large);
                 if stack && c.measure(LABELS[j]).0 + c.measure(&rate).0 > w {
                     c.font(&narrow);
@@ -204,14 +256,16 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
                 let height = c.measure("0").1;
                 let cy = if !both {
                     row_height / 2
-                } else if j == 6 {
+                } else if j == 7 {
                     row_height / 4
                 } else {
                     row_height * 3 / 4
                 };
                 let y = offset + trim + cy - height / 2;
-                c.text(x, y, LABELS[j], colors.accent);
-                c.text_right(x + w, y, &rate, colors.text);
+                let available = w - c.measure(&rate).0 - c.measure(LABELS[j]).0;
+                let gap = p(3.).min(available).max(0);
+                c.text(start, y, LABELS[j], colors.text);
+                c.text(start + c.measure(LABELS[j]).0 + gap, y, &rate, colors.text);
             }
             break;
         }
@@ -242,7 +296,11 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
         if let Some(t) = temps.get(i).copied().flatten() {
             let digits = degrees(t);
             let heat = sensors::heat_level(t, rated[i], profile.limits[5]);
-            let color = colors.load_color(heat);
+            let color = if heat == 0 {
+                colors.dim
+            } else {
+                colors.load_color(heat)
+            };
             let gap = if stack { p(2.) } else { p(4.) };
             if stack && c.measure(label).0 + gap + c.measure(&digits).0 > w {
                 c.font(&narrow);
@@ -264,7 +322,7 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
                 if c.measure(&digits).0 > w || 2 * c.measure(label).1 > value_top - offset {
                     c.font(&tiny);
                 }
-                center(c, x, offset, w, label, colors.text);
+                center(c, x, offset, w, label, colors.dim);
                 center(c, x, offset + (value_top - offset) / 2, w, &digits, color);
                 if let Some(v) = value {
                     c.bar(
@@ -282,7 +340,7 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
             }
             let span = c.measure(label).0 + gap + c.measure(&digits).0;
             let start = x + (w - span) / 2;
-            c.text(start, y, label, colors.text);
+            c.text(start, y, label, colors.dim);
             c.text_right(start + span, y, &digits, color);
             if heat > 0 {
                 c.fill(
@@ -297,7 +355,7 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
             if stack && c.measure(label).0 > w {
                 c.font(&narrow);
             }
-            center(c, x, y, w, label, colors.text);
+            center(c, x, y, w, label, colors.dim);
         }
         c.font(&large);
         if stack && c.measure(&text).0 > w {
@@ -307,7 +365,11 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
             c.font(&tiny);
         }
         let bar_color = if level > 0 { ink } else { colors.accent };
-        if profile.layout == WidgetLayout::Inline && i < 4 && c.measure(&text).0 + p(4.) < w {
+        if profile.bars
+            && profile.layout == WidgetLayout::Inline
+            && i < 4
+            && c.measure(&text).0 + p(4.) < w
+        {
             c.text(x, offset + p(18.), &text, ink);
             if let Some(v) = value {
                 let start = x + c.measure(&text).0 + p(4.);
@@ -319,7 +381,14 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
                 );
             }
         } else {
-            center(c, x, offset + p(value_y), w, &text, ink);
+            center(
+                c,
+                x,
+                offset + p(if profile.bars { value_y } else { value_y + 1. }),
+                w,
+                &text,
+                ink,
+            );
             if let Some(v) = value {
                 if i < 4 {
                     c.bar((x, offset + bar_y, w, h), v as f32, bar_color, colors.track);
@@ -345,8 +414,8 @@ mod tests {
         for scale in [1., 1.25, 1.5, 1.75, 2., 2.25, 2.5, 3.] {
             let p = |n| px(n, scale);
             let small = widget_font(p(12.));
-            let large = widget_font(p(14.));
-            let inline = widget_font(p(13.));
+            let large = value_font(p(14.));
+            let inline = value_font(p(13.));
             let c = Canvas::new(1, 1);
             c.font(&small);
             for label in ["CPU", "GPU"] {

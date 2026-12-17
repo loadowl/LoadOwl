@@ -1,4 +1,4 @@
-//! One opt-in policy for both controls and collectors. Never persist observations.
+//! Shared feature flags for both controls and collectors. Never persist observations.
 use std::cell::Cell;
 use windows::core::w;
 
@@ -12,6 +12,7 @@ pub const NETWORK: u32 = 128;
 pub const CORE_BARS: u32 = 1 << 10;
 pub const DISK_SPACE: u32 = 1 << 11;
 pub const SENSORS: u32 = POWER | TEMPERATURE;
+const DEFAULT: u32 = SENSORS | NETWORK;
 const KNOWN: u32 = SENSORS | APPS | FAHRENHEIT | UTILITY | NETWORK | CORE_BARS | DISK_SPACE;
 
 // Existing native readers stay on across upgrades. These bits only mute
@@ -38,7 +39,7 @@ thread_local! {
 }
 
 pub fn load() -> u32 {
-    crate::overlay::read_dword(w!("Software\\LoadOwl"), w!("Features")).unwrap_or(SENSORS) & KNOWN
+    crate::overlay::read_dword(w!("Software\\LoadOwl"), w!("Features")).unwrap_or(DEFAULT) & KNOWN
 }
 pub fn flags() -> u32 {
     FLAGS.get()
@@ -65,8 +66,8 @@ pub(crate) fn network_for_layout() {
 mod tests {
     use super::*;
     #[test]
-    fn only_required_sensors_default_on() {
-        assert_eq!(SENSORS & (APPS | NETWORK | CORE_BARS | DISK_SPACE), 0);
+    fn default_collectors_exclude_app_ranking_and_disk() {
+        assert_eq!(DEFAULT & (APPS | CORE_BARS | DISK_SPACE), 0);
         assert_eq!(SENSORS, POWER | TEMPERATURE);
         // Retired bits must never activate a different feature on upgrade.
         assert_eq!(KNOWN & (8 | 16 | 256 | 512), 0);

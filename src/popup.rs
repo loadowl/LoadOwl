@@ -1,4 +1,4 @@
-//! Detail panel shown when the bar is clicked. CPU, RAM and C: on the left, GPUs and system details on the right.
+//! Responsive dashboard with one or two columns and a persistent action bar.
 //! Closes on focus loss or Esc.
 
 mod disk;
@@ -32,6 +32,9 @@ const PAD: f32 = 16.0;
 pub(crate) const TIMER_TICK: usize = 1;
 
 thread_local! {
+    static OFFSET: Cell<i32> = const { Cell::new(0) };
+    static MAX_SCROLL: Cell<i32> = const { Cell::new(0) };
+    static SCROLL_DRAG: Cell<bool> = const { Cell::new(false) };
     static DRAW_SCALE: Cell<f32> = const { Cell::new(1.0) };
     static ANCHOR: Cell<HWND> = Cell::new(HWND::default());
     static HIDDEN_AT: Cell<u64> = const { Cell::new(0) };
@@ -91,6 +94,7 @@ pub fn toggle(bar: HWND) {
                 return;
             }
         }
+        OFFSET.set(0);
         sensors::reset();
         ANCHOR.set(bar);
         place(p);
@@ -123,6 +127,7 @@ pub fn refresh() {
 
 unsafe fn hide(p: HWND) {
     disk::clear();
+    SCROLL_DRAG.set(false);
     sensors::reset();
     let _ = ShowWindow(p, SW_HIDE);
     HIDDEN_AT.set(GetTickCount64());
@@ -134,6 +139,59 @@ fn scale() -> f32 {
 
 fn width(s: f32) -> i32 {
     px(2.0 * PAD + 2.0 * COL_W + GUTTER, s)
+}
+
+fn responsive_width(available: i32, s: f32) -> i32 {
+    if available >= width(s) {
+        width(s)
+    } else {
+        available.min(px(428., s))
+    }
+}
+
+fn scroll(delta: i32) {
+    OFFSET.set(
+        OFFSET
+            .get()
+            .saturating_add(delta)
+            .clamp(0, MAX_SCROLL.get()),
+    );
+    unsafe {
+        let _ = InvalidateRect(Some(POPUP.get()), None, false);
+    }
+}
+
+fn scroll_geometry(height: i32, s: f32) -> (i32, i32, i32) {
+    let track = (height - px(56., s)).max(1);
+    let thumb = ((track as f32 * track as f32 / (track + MAX_SCROLL.get()) as f32) as i32)
+        .max(px(22., s))
+        .min(track);
+    let travel = (track - thumb).max(1);
+    let y = px(6., s)
+        + (travel as f32 * OFFSET.get() as f32 / MAX_SCROLL.get().max(1) as f32).round() as i32;
+    (y, thumb, travel)
+}
+
+unsafe fn drag(hwnd: HWND, lp: LPARAM, start: bool) -> bool {
+    if MAX_SCROLL.get() == 0 || sensors::expanded() {
+        return false;
+    }
+    let mut rect = RECT::default();
+    let _ = GetClientRect(hwnd, &mut rect);
+    let s = DRAW_SCALE.get();
+    let y = (lp.0 >> 16) as i16 as i32;
+    if start {
+        if (lp.0 as i16 as i32) < rect.right - px(13., s) || y >= rect.bottom - px(50., s) {
+            return false;
+        }
+        SCROLL_DRAG.set(true);
+        windows::Win32::UI::Input::KeyboardAndMouse::SetCapture(hwnd);
+    }
+    let (_, thumb, travel) = scroll_geometry(rect.bottom, s);
+    let next =
+        ((y - px(6., s) - thumb / 2) as f32 * MAX_SCROLL.get() as f32 / travel as f32) as i32;
+    scroll(next.saturating_sub(OFFSET.get()));
+    true
 }
 
 /// Keep the dashboard inside the work area, beside a vertical taskbar or above/below a horizontal one.
@@ -154,21 +212,33 @@ unsafe fn place(p: HWND) {
     let available_w = (work.right - work.left - 2 * gap).max(1);
     let side = overlay::side_anchor(ANCHOR.get());
     let below = side.is_none() && a.bottom - mi.rcMonitor.top < mi.rcMonitor.bottom - a.top;
-    let bottom = if side.is_some() || below { work.bottom } else { a.top.min(work.bottom) };
-    let available_h = (bottom - work.top - 2 * gap).max(1);
-    let measure = |s| {
-        let c = Canvas::new(width(s), 1);
-        with_monitor(|m| draw(&c, s, m)).unwrap_or(px(200.0, s))
+    let top = if below {
+        work.top.max(a.bottom)
+    } else {
+        work.top
     };
-    let mut h = measure(s);
-    if available_h > 1 && (h > available_h || width(s) > available_w) {
-        // Fit the details to short laptop screens and tall multi-GPU panels.
-        let fit = (available_h as f32 / h as f32).min(available_w as f32 / width(s) as f32);
-        s = (s * fit * 0.97).max(0.5);
-        h = measure(s);
+    let bottom = if side.is_some() || below {
+        work.bottom
+    } else {
+        a.top.min(work.bottom)
+    };
+    let available_h = (bottom - top - 2 * gap).max(1);
+    // Keep text at system size. Flow into a single column before scaling down.
+    let w = responsive_width(available_w, s);
+    s = s.min(w as f32 / (COL_W + 2. * PAD));
+    let measure = |w, s| {
+        let c = Canvas::new(w, 1);
+        with_monitor(|m| draw(&c, s, m)).unwrap_or(px(200., s))
+    };
+    let mut h = measure(w, s);
+    if sensors::expanded() && h > available_h {
+        s *= available_h as f32 / h as f32 * 0.97;
+        h = measure(w, s);
     }
+    MAX_SCROLL.set((h - available_h).max(0));
+    OFFSET.set(OFFSET.get().min(MAX_SCROLL.get()));
+    h = h.min(available_h);
     DRAW_SCALE.set(s);
-    let w = width(s);
     let mon = mi.rcMonitor;
     let x = if let Some(tray) = side {
         if tray.left - mon.left < mon.right - tray.right {
@@ -185,7 +255,7 @@ unsafe fn place(p: HWND) {
     let y = if side.is_some() {
         (a.bottom - h).min(work.bottom - h - gap)
     } else if below {
-        a.bottom + gap
+        top + gap
     } else {
         bottom - h - gap
     };
@@ -211,12 +281,16 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
     let snap = &m.snap;
     c.fill(0, 0, c.w, c.h, colors.bg);
     let pad = px(PAD, s);
-    let col_w = px(COL_W, s);
+    let narrow = c.w < width(s);
+    let col_w = if narrow { c.w - 2 * pad } else { px(COL_W, s) };
     let mut d = Doc::new(c, s, pad, col_w, colors);
 
     if sensors::expanded() {
         return sensors::details(&mut d, m, pad);
     }
+    let offset = if c.h > 1 { OFFSET.get() } else { 0 };
+    let origin = pad - offset;
+    d.y = origin;
     sensors::begin_dashboard(&d);
     // Left column
     let cpu = if snap.utility {
@@ -235,11 +309,47 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
     } else {
         String::new()
     };
-    let cpu_name = m.cpu_name.split_once(" w/ Radeon").map_or(m.cpu_name.as_str(), |v| v.0);
+    let cpu_name = m
+        .cpu_name
+        .split_once(" w/ Radeon")
+        .map_or(m.cpu_name.as_str(), |v| v.0);
     d.line(cpu_name, &ghz);
     d.spark(&m.cpu_hist, colors.accent, None);
     if !snap.cores.is_empty() {
         d.cores(&snap.cores);
+    }
+    let gpu = |d: &mut Doc| {
+        for (i, g) in snap.gpus.iter().enumerate() {
+            if i > 0 || narrow {
+                d.divider();
+            }
+            let title = if snap.gpus.len() > 1 {
+                format!("GPU {i}")
+            } else {
+                "GPU".into()
+            };
+            d.header(&title, &status(g.util), colors.gpu);
+            d.line(&g.name, "");
+            d.line(
+                "VRAM",
+                &format!("{} / {} GB", gb(g.vram_used), gb(g.vram_total)),
+            );
+            d.thin_bar(g.vram_pct(), colors.vram);
+            d.line(
+                tr!("Shared memory", "Bộ nhớ dùng chung"),
+                &format!("{} GB", gb(g.shared_used)),
+            );
+            if !narrow {
+                d.spark(
+                    &m.gpu_hist[i],
+                    colors.gpu,
+                    Some((&m.vram_hist[i], colors.vram)),
+                );
+            }
+        }
+    };
+    if narrow {
+        gpu(&mut d);
     }
     d.divider();
     d.header("RAM", &status(snap.ram_pct()), colors.ram);
@@ -247,89 +357,88 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
         tr!("In use", "Đang dùng"),
         &format!("{} / {} GB", gb(snap.ram_used), gb(snap.ram_total)),
     );
-    d.line(
-        tr!("Available", "Còn trống"),
-        &format!("{} GB", gb(snap.ram_total.saturating_sub(snap.ram_used))),
-    );
-    d.spark(&m.ram_hist, colors.ram, None);
-    d.divider();
-    let disk_space = crate::features::enabled(crate::features::DISK_SPACE);
-    let system = tr!("System", "Hệ thống");
-    let system_details = |d: &mut Doc| {
-        d.line(tr!("Processes", "Tiến trình"), &thousands(snap.processes as u64));
-        d.line(tr!("Up time", "Thời gian chạy"), &uptime(snap.uptime_s));
-    };
-    if disk_space {
-        disk::draw(&mut d);
+    if narrow {
+        d.thin_bar(snap.ram_pct(), colors.ram);
     } else {
-        d.header(system, "", colors.text);
-        system_details(&mut d);
+        d.line(
+            tr!("Available", "Còn trống"),
+            &format!("{} GB", gb(snap.ram_total.saturating_sub(snap.ram_used))),
+        );
+        d.spark(&m.ram_hist, colors.ram, None);
+    }
+    if crate::features::enabled(crate::features::DISK_SPACE) {
+        d.divider();
+        disk::draw(&mut d);
     }
     if crate::features::enabled(crate::features::NETWORK) {
         d.divider();
-        d.header(tr!("Network", "Mạng"), "", colors.accent);
-        d.line(m.network.name(), "");
-        d.line(tr!("Download", "Tải xuống"), &m.network.rate(false));
-        d.line(tr!("Upload", "Tải lên"), &m.network.rate(true));
+        let network = tr!("Network", "Mạng");
+        d.c.font(&d.title);
+        d.c.text(d.x, d.y + d.p(5.), network, colors.text);
+        let space = d.w - d.c.measure(network).0 - d.p(12.);
+        d.c.font(&d.body);
+        let w = d.c.measure(m.network.name()).0.min(space);
+        d.c.text_fit(
+            d.x + d.w - w,
+            d.y + d.p(5.),
+            w,
+            d.p(20.),
+            m.network.name(),
+            colors.dim,
+        );
+        d.y += d.p(28.);
+        d.line(tr!("↑ Upload", "↑ Tải lên"), &m.network.rate(true));
+        d.line(tr!("↓ Download", "↓ Tải xuống"), &m.network.rate(false));
     }
     let left_h = d.y;
-
-    // Right column
-    d.x = pad + col_w + px(GUTTER, s);
-    d.y = pad;
-    if snap.gpus.is_empty() {
-        d.header("GPU", "–", colors.dim);
-        d.line(tr!("GPU information unavailable", "Không đọc được thông tin GPU"), "");
+    if !narrow {
+        d.x = pad + col_w + px(GUTTER, s);
+        d.y = origin;
+        gpu(&mut d);
     }
-    for (i, g) in snap.gpus.iter().enumerate() {
-        if i > 0 {
-            d.divider();
-        }
-        let title = if snap.gpus.len() > 1 {
-            format!("GPU {i}")
-        } else {
-            "GPU".into()
-        };
-        d.header(&title, &status(g.util), colors.gpu);
-        d.line(&g.name, "");
-        d.line("VRAM", &format!("{} / {} GB", gb(g.vram_used), gb(g.vram_total)));
-        d.thin_bar(g.vram_pct(), colors.vram);
-        d.line(
-            tr!("Shared memory", "Bộ nhớ dùng chung"),
-            &format!("{} GB", gb(g.shared_used)),
-        );
-        d.spark(&m.gpu_hist[i], colors.gpu, Some((&m.vram_hist[i], colors.vram)));
+    if d.y > origin {
+        d.divider();
     }
     let sensors = crate::features::enabled(crate::features::SENSORS);
-    if disk_space || sensors {
-        d.divider();
-        let heading = match (disk_space, sensors) {
-            (true, true) => tr!("System & hardware", "Hệ thống và phần cứng"),
-            (true, false) => system,
-            _ => tr!("Hardware", "Phần cứng"),
-        };
-        d.header(heading, "", colors.text);
-        if disk_space {
-            system_details(&mut d);
+    let heading = if sensors {
+        tr!("System & hardware", "Hệ thống và phần cứng")
+    } else {
+        tr!("System", "Hệ thống")
+    };
+    d.header(heading, "", colors.text);
+    d.line(
+        tr!("Processes", "Tiến trình"),
+        &thousands(snap.processes as u64),
+    );
+    d.line(tr!("Up time", "Thời gian chạy"), &uptime(snap.uptime_s));
+    if sensors {
+        sensors::summary(&mut d, m, profile.limits[5]);
+    }
+    d.y += d.p(6.);
+    let more_y = d.y;
+    if sensors::has_details(m) {
+        d.y += d.p(30.);
+    }
+    let end = left_h.max(d.y) + d.p(12.);
+    let height = end + offset + d.p(56.);
+    if c.h > 1 {
+        let footer = c.h - d.p(56.);
+        if !narrow {
+            c.fill(
+                pad + col_w + d.p(GUTTER / 2.),
+                origin,
+                d.p(1.).max(1),
+                end - origin,
+                colors.divider,
+            );
         }
-        if sensors {
-            sensors::summary(&mut d, m, profile.limits[5]);
+        sensors::dashboard(&mut d, pad, footer, more_y, m);
+        if MAX_SCROLL.get() > 0 {
+            let (y, h, _) = scroll_geometry(c.h, s);
+            c.fill(c.w - d.p(7.), y, d.p(4.), h, colors.dim);
         }
     }
-    // Reserve one aligned action row below both columns, including network
-    // speeds and multi-GPU layouts. The sensor controls are optional.
-    d.y = (left_h + d.p(12.)).max(d.y + d.p(7.));
-    sensors::dashboard(&d, pad, m);
-    let h = d.y + d.p(32.) + pad;
-    // Column divider
-    c.fill(
-        pad + col_w + px(GUTTER / 2.0, s),
-        pad,
-        px(1.0, s).max(1),
-        h - 2 * pad,
-        colors.divider,
-    );
-    h
+    height
 }
 
 /// Line-by-line drawing cursor within a column.
@@ -366,7 +475,8 @@ impl<'a> Doc<'a> {
 
     fn header(&mut self, label: &str, value: &str, color: COLORREF) {
         self.c.font(&self.title);
-        self.c.text(self.x, self.y + self.p(5.0), label, self.colors.text);
+        self.c
+            .text(self.x, self.y + self.p(5.0), label, self.colors.text);
         self.c.font(&self.big);
         self.c.text_right(self.x + self.w, self.y, value, color);
         self.y += self.p(30.0);
@@ -380,10 +490,17 @@ impl<'a> Doc<'a> {
         } else {
             self.c.measure(right).0 + self.p(8.0)
         };
-        self.c
-            .text_fit(self.x, self.y, self.w - rw, self.p(18.0), left, self.colors.dim);
+        self.c.text_fit(
+            self.x,
+            self.y,
+            self.w - rw,
+            self.p(18.0),
+            left,
+            self.colors.dim,
+        );
         if !right.is_empty() {
-            self.c.text_right(self.x + self.w, self.y, right, self.colors.text);
+            self.c
+                .text_right(self.x + self.w, self.y, right, self.colors.text);
         }
         self.y += self.p(19.0);
     }
@@ -403,8 +520,13 @@ impl<'a> Doc<'a> {
         self.c.fill(self.x, y, self.w, h, self.colors.panel);
         let thick = self.p(1.5);
         let bounds = (self.x, y, self.w, h);
-        self.c
-            .spark(bounds, data, color, Some(blend(color, self.colors.panel, 0.22)), thick);
+        self.c.spark(
+            bounds,
+            data,
+            color,
+            Some(blend(color, self.colors.panel, 0.22)),
+            thick,
+        );
         if let Some((d2, c2)) = second {
             self.c.spark(bounds, d2, c2, None, thick);
         }
@@ -421,7 +543,11 @@ impl<'a> Doc<'a> {
         let per_row = (((self.w + gap) / (self.p(6.0) + gap)).max(1) as usize).min(n);
         let rows = n.div_ceil(per_row);
         let bw = (self.w - gap * (per_row as i32 - 1)) / per_row as i32;
-        let bh = if rows == 1 { self.p(28.0) } else { self.p(18.0) };
+        let bh = if rows == 1 {
+            self.p(28.0)
+        } else {
+            self.p(18.0)
+        };
         for (i, &v) in cores.iter().enumerate() {
             let bx = self.x + (i % per_row) as i32 * (bw + gap);
             let by = self.y + (i / per_row) as i32 * (bh + gap);
@@ -434,8 +560,13 @@ impl<'a> Doc<'a> {
 
     fn divider(&mut self) {
         self.y += self.p(10.0);
-        self.c
-            .fill(self.x, self.y, self.w, self.p(1.0).max(1), self.colors.divider);
+        self.c.fill(
+            self.x,
+            self.y,
+            self.w,
+            self.p(1.0).max(1),
+            self.colors.divider,
+        );
         self.y += self.p(12.0);
     }
 }
@@ -500,7 +631,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         // Alt+F4 closes the panel, but its window must keep the session timer.
         WM_CLOSE => hide(hwnd),
         WM_DISPLAYCHANGE | WM_DEVICECHANGE | WM_POWERBROADCAST => {
-            if msg == WM_POWERBROADCAST && matches!(wp.0 as u32, PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND) {
+            if msg == WM_POWERBROADCAST
+                && matches!(wp.0 as u32, PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND)
+            {
                 disk::clear();
                 crate::MONITOR.with(|m| {
                     if let Ok(mut m) = m.try_borrow_mut() {
@@ -513,7 +646,6 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             overlay::reload_displays();
             return DefWindowProcW(hwnd, msg, wp, lp);
         }
-        WM_MENUSELECT => overlay::preview(wp),
         WM_HOTKEY => overlay::keyboard_menu(),
         WM_SYSCOLORCHANGE | WM_THEMECHANGED | WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => {
             overlay::redraw();
@@ -524,6 +656,14 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_ACTIVATE if (wp.0 & 0xffff) as u32 == WA_INACTIVE => hide(hwnd),
         WM_KEYDOWN if sensors::keyboard(wp, lp) => (),
         WM_KEYDOWN if wp.0 == 27 => hide(hwnd),
+        WM_LBUTTONDOWN if drag(hwnd, lp, true) => (),
+        WM_MOUSEMOVE if SCROLL_DRAG.get() => {
+            drag(hwnd, lp, false);
+        }
+        WM_LBUTTONUP if SCROLL_DRAG.replace(false) => {
+            let _ = windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
+        }
+        WM_CAPTURECHANGED => SCROLL_DRAG.set(false),
         WM_LBUTTONDOWN => sensors::press(lp),
         WM_LBUTTONUP => sensors::click(lp),
         WM_MOUSEMOVE if sensors::interactive(lp) => {
@@ -532,6 +672,16 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
         }
         WM_MOUSEWHEEL if sensors::expanded() => sensors::wheel(wp),
+        WM_MOUSEWHEEL => scroll(-((wp.0 >> 16) as i16 as i32) * px(54., DRAW_SCALE.get()) / 120),
+        WM_KEYDOWN if !sensors::expanded() => match wp.0 {
+            38 => scroll(-px(36., DRAW_SCALE.get())),
+            40 => scroll(px(36., DRAW_SCALE.get())),
+            33 => scroll(-px(200., DRAW_SCALE.get())),
+            34 => scroll(px(200., DRAW_SCALE.get())),
+            36 => scroll(i32::MIN),
+            35 => scroll(i32::MAX),
+            _ => return DefWindowProcW(hwnd, msg, wp, lp),
+        },
         _ => return DefWindowProcW(hwnd, msg, wp, lp),
     }
     LRESULT(0)

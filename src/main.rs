@@ -116,7 +116,7 @@ fn run() -> std::result::Result<(), (&'static str, windows::core::Error)> {
 
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-            if settings::dialog(&msg) { continue; }
+            if overlay::menu_key(&msg) || settings::dialog(&msg) { continue; }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }

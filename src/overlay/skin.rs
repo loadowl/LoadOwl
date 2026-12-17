@@ -27,7 +27,7 @@ pub(crate) struct Palette {
     pub contrast: bool,
 }
 
-fn system_contrast() -> bool {
+pub(crate) fn system_contrast() -> bool {
     let mut p = HIGHCONTRASTW {
         cbSize: size_of::<HIGHCONTRASTW>() as u32,
         ..Default::default()
@@ -181,7 +181,13 @@ impl Palette {
         };
         colors.accent = readable(
             match p.accent {
-                1 => rgb(30, 140, 255),
+                1 => {
+                    if light {
+                        rgb(0, 120, 212)
+                    } else {
+                        rgb(40, 155, 255)
+                    }
+                }
                 2 => rgb(151, 95, 238),
                 3 => rgb(0, 164, 138),
                 4 => colors.text,
@@ -218,7 +224,7 @@ mod tests {
         let mut p = Profile::default();
         for light in [true, false] {
             let c = Palette::make(p, light, false, rgb(0, 180, 240));
-            assert_eq!(c.accent, c.text);
+            assert_ne!(c.accent, c.text);
             assert_eq!(
                 c.bg,
                 if light {

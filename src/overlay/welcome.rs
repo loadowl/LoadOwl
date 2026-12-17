@@ -1,9 +1,8 @@
-//! A single, non-activating first-run hint. Its entire animation lives on the UI thread.
+//! A single, non-activating startup hint. Its entire animation lives on the UI thread.
 use super::*;
 use crate::gdi::{premultiplied, Layer};
 use std::{cell::RefCell, time::Instant};
 
-const PENDING: PCWSTR = w!("WelcomePending");
 const TIP_CLASS: PCWSTR = w!("LoadOwl.Welcome");
 const FRAME: usize = 1;
 const LIFE: u64 = 10_000;
@@ -15,28 +14,10 @@ thread_local! {
     static ACTIVE: RefCell<Option<Tip>> = const { RefCell::new(None) };
 }
 
-// Check before any other setup can create the preferences key. An existing
-// profile without this marker predates the hint and should never be prompted.
-pub(crate) unsafe fn initialize() {
-    let mut key = HKEY::default();
-    let fresh = match RegOpenKeyExW(HKEY_CURRENT_USER, SETTINGS_KEY, None, KEY_READ, &mut key) {
-        ERROR_SUCCESS => {
-            let _ = RegCloseKey(key);
-            read_dword(SETTINGS_KEY, PENDING) == Some(1)
-        }
-        ERROR_FILE_NOT_FOUND => {
-            write_setting(SETTINGS_KEY, PENDING, 1);
-            true
-        }
-        _ => false,
-    };
-    WAITING.set(fresh);
-}
-
-fn acknowledge() {
-    if WAITING.replace(false) {
-        write_setting(SETTINGS_KEY, PENDING, 0);
-    }
+// Once per process, after the first visible taskbar. Explorer restarts and
+// display changes should never replay a dismissed introduction.
+pub(crate) fn initialize() {
+    WAITING.set(true);
 }
 
 pub(crate) fn tick() {
@@ -54,7 +35,7 @@ pub(crate) unsafe fn replay(settings: HWND) -> bool {
 
 pub(crate) fn dismiss() {
     // Someone who already found the widget doesn't need a delayed hint.
-    acknowledge();
+    WAITING.set(false);
     close();
 }
 
@@ -84,7 +65,7 @@ unsafe fn show(settings: HWND) -> bool {
         }
         if let Ok(tip) = Tip::new(bar) {
             ACTIVE.replace(Some(tip));
-            acknowledge();
+            WAITING.set(false);
             return true;
         }
     }
@@ -480,7 +461,7 @@ pub(super) unsafe fn exercise(tray: HWND, anchor: HWND) {
     assert!(WAITING.get());
     tick();
     assert!(active().is_none());
-    assert_eq!(read_dword(SETTINGS_KEY, PENDING), Some(1));
+    assert!(WAITING.get());
     initialize();
     let before = GetForegroundWindow();
     SetWindowPos(
@@ -499,15 +480,18 @@ pub(super) unsafe fn exercise(tray: HWND, anchor: HWND) {
     let tip = active().expect("First visible overlay gets a welcome tip");
     assert!(IsWindowVisible(tip).as_bool());
     assert_eq!(GetForegroundWindow(), before);
-    assert_eq!(read_dword(SETTINGS_KEY, PENDING), Some(0));
+    assert!(!WAITING.get());
     tick();
     assert_eq!(active(), Some(tip));
     SendMessageW(tip, WM_LBUTTONUP, None, None);
     assert!(active().is_none());
     assert!(!IsWindow(Some(tip)).as_bool());
-    initialize();
     tick();
     assert!(active().is_none());
+    initialize();
+    tick();
+    assert!(active().is_some());
+    dismiss();
     assert!(replay(HWND::default()));
     let replayed = active().unwrap();
     ACTIVE
@@ -518,11 +502,6 @@ pub(super) unsafe fn exercise(tray: HWND, anchor: HWND) {
     let _ = ShowWindow(tray, SW_HIDE);
     update_position(anchor);
     assert!(active().is_none());
-    // Prior releases already have settings and no welcome marker.
-    RegDeleteKeyValueW(HKEY_CURRENT_USER, SETTINGS_KEY, PENDING)
-        .ok()
-        .unwrap();
-    initialize();
     assert!(!WAITING.get());
 }
 
