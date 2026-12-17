@@ -83,6 +83,9 @@ try {
 # loaded account by SID so this test uses only the standard user's profile.
 $sid = $principal.Identity.User.Value
 $homePath = Get-ItemPropertyValue -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid" -Name ProfileImagePath
+$env:LOCALAPPDATA = Join-Path $homePath 'AppData\Local'
+$env:TEMP = $env:TMP = Join-Path $env:LOCALAPPDATA 'Temp'
+$null = New-Item -ItemType Directory -Path $env:TEMP -Force
 $install = Join-Path $homePath ("LoadOwl-" + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $install
 $copy = Join-Path $install 'loadowl.exe'
@@ -117,6 +120,8 @@ $info = [Diagnostics.ProcessStartInfo]::new((Join-Path $PSScriptRoot 'session.ex
 $info.UseShellExecute = $false
 $info.CreateNoWindow = $true
 $info.RedirectStandardError = $true
+# Direct invocation skips the Rust test parent that normally supplies this empty profile.
+$info.Environment['LOCALAPPDATA'] = Join-Path $env:TEMP ("LoadOwlProfile-" + [guid]::NewGuid().ToString('N'))
 $info.Arguments = '--exact overlay::tests::isolated_windows_session --nocapture'
 $ui = [Diagnostics.Process]::Start($info)
 try {
@@ -136,9 +141,6 @@ try {
 }
 # Run inside the disposable standard user's smoke script, after its profile checks.
 # Beta 2 has no installer protocol. Verify its real Run entry migrates on setup.
-$env:LOCALAPPDATA = Join-Path $homePath 'AppData\Local'
-$env:TEMP = $env:TMP = Join-Path $env:LOCALAPPDATA 'Temp'
-$null = New-Item -ItemType Directory -Path $env:TEMP -Force
 $env:LOADOWL_ISOLATED_CHILD = $env:LOADOWL_MEASURE_UI = $null
 $old = Join-Path $PSScriptRoot 'loadowl (2).exe'
 if ((Get-FileHash -LiteralPath $old).Hash -ne 'f9608cd293b82d63fbddd0b81af76414e5c080884dffa8de79a40f992dd9dd72') { exit 31 }
