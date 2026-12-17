@@ -22,6 +22,24 @@ Check that the host is `x86_64-pc-windows-msvc`. Exit your own running build bef
 
 See the [Phase 0 verification record](PHASE-0.md) for offline tests, popup timing, counter comparison and overhead measurements. The account and event-trace scripts under `.github/scripts` run only on disposable GitHub-hosted Windows runners.
 
+## Local installer preview
+
+The public beta still ships as portable files. The [installer source](../installer/LoadOwl.iss) wraps those same four files in a per-user Windows setup. Use PowerShell 7, the x64 MSVC toolchain above and [Inno Setup](https://jrsoftware.org/isinfo.php) 6.7.3. Fetch Cargo dependencies once before building offline.
+
+```powershell
+cargo fetch --locked
+./scripts/Stage-Installer.ps1
+./scripts/Test-Installer.ps1
+```
+
+Both scripts accept `-Compiler` for a custom path to `ISCC.exe`. To reuse a verified payload of the exact version in Cargo.toml, supply `-PayloadDir` with the executable, its checksum and both notices. Verify the origin and version yourself before using this option. The build script checks file consistency and cannot authenticate the publisher.
+
+The build places `LoadOwl-Setup.exe` and its SHA-256 file in the Cargo target directory under `installer`. The test script builds a separate installer with a unique app name, temporary shortcuts, a test registry key and no automatic launch. It exercises installation, startup defaults, opting out, reinstalling and uninstalling. It does not modify the real startup entry.
+
+To review the real installer, exit LoadOwl first. The single screen offers startup and a desktop shortcut. Installation writes to `%LOCALAPPDATA%\Programs\LoadOwl`, creates a Start menu shortcut, registers an uninstaller under **Settings → Apps → Installed apps** and launches the widget. Silent installation skips launch. Removal retains widget preferences and removes the startup entry only if it still points to the installed app.
+
+This preview is unsigned. It has no background installer service. Existing copies in other folders are left in place. Automatic migration and in-app installation of updates are separate work.
+
 ## Upstream
 
 See the [upstream credit](PLAN.md#credit) and [MIT notice](../LICENSE). To compare changes with the original project, add its read-only remote once in a new checkout.

@@ -74,6 +74,20 @@ See the [published beta 2 checks](VERIFICATION.md#beta-2) and [beta 1 verificati
 - [ ] Exit LoadOwl before replacing the binary. Keep old preferences for rollback and verify the startup path after switching versions.
 - [ ] Publish a corrected version under a new tag. Re-run the failed scenario and the clean install check.
 
+## Installation and updates
+
+Beta 2 remains portable on GitHub. The next distribution milestone is a per-user Windows installer. Review each stage before moving to the next.
+
+| Phase | Scope |
+| --- | --- |
+| A · [Installer preview](DEVELOPMENT.md#local-installer-preview) | Test the one-screen installer, startup preference, shortcuts, launch and uninstall locally. |
+| B · Migration | Detect portable copies, resolve old startup paths and preserve monitor setups and preferences. |
+| C · Update controls | Keep checks manual by default. Offer optional periodic checks, release notes, skip and remind later. |
+| D · Update engine | Authenticate downloads, install on request, restart and recover from failed upgrades. |
+| E · Packaging | Build the installer, portable ZIP, checksums and signed update manifest in CI. |
+| F · Release | Test upgrades and rollback before switching the main download to the installer. |
+| G · Distribution | Evaluate WinGet and Microsoft Store packaging. |
+
 ## Deferred decisions
 
 The initial distribution is a portable executable. Store packaging needs a separate LoadOwl identity. Decide on signing, WinGet and additional architectures after validating the portable release. A driver, cloud dashboard, remote agent endpoint and unattended system changes are outside 1.0.
