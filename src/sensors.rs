@@ -397,7 +397,7 @@ impl Hub {
             .tick((power && features::provider(features::BATTERY)).then_some(Provider::Battery));
         self.zones
             .tick((temp && features::provider(features::ZONES)).then_some(Provider::Zones));
-        if id.is_some() && id != self.last_gpu {
+        if id != self.last_gpu {
             self.gpu.peaks.clear();
             self.last_gpu = id;
         }

@@ -34,6 +34,10 @@ To see the tip again, select **Settings → About → Show welcome tip**.
 
 ## Read the dashboard
 
+An ellipsis **…** means the CPU or GPU needs another sample. A dash **—** means the reading is unavailable. A measured **0%** means idle. Missing samples leave gaps in the graphs. LoadOwl clears the graphs on resume or after a sampling gap of ten seconds or more.
+
+RAM and video memory use GiB. If Windows changes the order of the graphics adapters, each graph follows its adapter. A replacement GPU starts a fresh graph.
+
 Turn on **Settings → General → Disk space (C:)** to replace the System section below RAM with a capacity widget. This option starts off. The bar and percentage show the fraction used. The two rows show used, total and available space in GiB for your Windows account. LoadOwl checks on opening and every ten seconds while the dashboard is in view. If C: is missing, inaccessible or not a fixed drive, the widget shows a dash. It never substitutes another drive.
 
 With disk space enabled, **System & hardware** groups process count and uptime with battery status, selected power and the temperature table. With both sensor categories turned off, **System** still shows process count and uptime.
@@ -44,17 +48,17 @@ Open **Settings → General**. The default readings use Windows counters and dri
 
 ![General with power and temperature on and optional collection off](settings-general.png)
 
-Turn on **App ranking** to show the Apps tab. LoadOwl samples apps only while that tab is open. Leaving Apps discards the results. **Start with Windows** appears below Network speeds and starts enabled for the portable app. On the first run of this version, including an upgrade from an older preview, LoadOwl adds a sign-in entry for the current account if one is missing. Clear the checkbox to remove it. Your choice survives restarts. If you move the executable, turn this off first, then enable it again from its new location.
+Turn on **App ranking** to show the Apps tab. LoadOwl samples apps only while that tab is open. Leaving Apps discards the results. **Start with Windows** appears below Network speeds and starts enabled for the portable app. On the first run of this version, including an upgrade from an older preview, LoadOwl adds a sign-in entry for the current account if one is missing. Clear the checkbox to remove it. Your choice survives restarts. If another copy is registered, General shows **Startup points to another copy**. Choose **Use this version** to start the running copy at sign-in. Leave the setting alone when testing a temporary preview.
 
 Expand [General → Advanced](settings-advanced.png) for two CPU options. **Processor utility** accounts for CPU speed. Leave it off for busy time, the fraction of the interval the processors spent working. **CPU core bars** adds one dashboard bar per logical processor. Both options start off.
 
 ## Show LoadOwl on multiple monitors
 
-Open **Settings → Taskbar**. Use **Show widget on** to select **Primary only**, **All taskbars** (the default) or **Custom selection**. Select a monitor and toggle **Show on this display** to include or exclude it. Keep at least one selected.
+Open **Settings → Taskbar**. Use **Show widget on** to select **Primary only**, **All taskbars** (the default) or **Custom selection**. Select a monitor and toggle **Show on this display** to include or exclude it. Keep at least one selected. You can switch to **All taskbars** or **Primary only** and return to **Custom selection** later. Your previous choices for this setup are still there.
 
 LoadOwl remembers the selection for each group of connected monitors. For example, choose just the large screen at work. The first time you dock at home, LoadOwl shows up on **All taskbars**. Pick the screens you want there. When you return to work, your office selection comes back automatically, even after restarting LoadOwl.
 
-While Windows detects a new setup, LoadOwl waits for the same monitors to stay connected for two seconds. The display controls pause briefly. If the selected taskbar disappears, another available taskbar temporarily hosts the widget. The note below **Show widget on** explains what is happening. There are no extra notifications.
+While Windows detects a new setup, LoadOwl waits for the same monitors to stay connected for two seconds. The display controls pause briefly. If the selected taskbar disappears, another available taskbar temporarily hosts the widget. The temporary taskbar stays out of your saved selection unless you select it yourself. The note below **Show widget on** explains what is happening. There are no extra notifications.
 
 Changing the primary display, resolution, scale or arrangement keeps the same setup. **Primary only** follows the current primary screen. The widget layout, readings, opacity and thresholds are shared across all setups.
 
@@ -120,7 +124,7 @@ The dashboard shows total GPU usage, VRAM, shared memory and the activity chart.
 
 ![Default metrics and percentage thresholds on the primary display](settings-metrics.png)
 
-Most changes take effect immediately. Expand **Taskbar → Position and thresholds**. For each reading, enter both limits with the warning below the critical level. Choose **Save thresholds** or press **Enter** before changing tabs or displays. Clear both boxes to remove a custom threshold pair. **Restore thresholds** resets all six pairs for all displays and keeps your metric selection. Power highlighting starts off. For CPU and GPU temperatures, blank fields use the dashboard’s automatic colors. The widget and dashboard share your custom temperature thresholds. Changing these limits affects highlighting only.
+Most changes take effect immediately. Expand **Taskbar → Position and thresholds**. For each reading, enter both limits with the warning below the critical level. You can switch tabs or displays while editing. An unfinished temperature pair keeps its original unit even if you switch between °C and °F. Choose **Save thresholds** or press **Enter** before closing Settings. Clear both boxes to remove a custom threshold pair. **Restore thresholds** resets all six pairs for all displays and keeps your metric selection. Power highlighting starts off. For CPU and GPU temperatures, blank fields use the dashboard’s automatic colors. The widget and dashboard share your custom temperature thresholds. Changing these limits affects highlighting only.
 
 ## Show network speeds
 
@@ -150,7 +154,7 @@ The dashboard shows battery status, the selected power reading and separate CPU 
 
 **CPU · THRM** identifies a CPU-related firmware zone on [verified hardware](HARDWARE.md#dashboard-temperatures). The CPU limit applies to the processor junction. A firmware zone can lag or differ from junction temperature.
 
-CPU load uses the display’s warning and critical colors, starting at 60% and 85% by default. With no custom temperature limits, **Current** and **Peak** are highlighted at 80% and 90% of the rated maximum in Celsius. Where the rating is unknown, the visual thresholds are 80°C and 90°C. These are display preferences only. **Taskbar → Position and thresholds** overrides them for all displays. Switching to Fahrenheit preserves the same limits.
+CPU, GPU and RAM load use the shared warning and critical colors, starting at 60% and 85% by default. With no custom temperature limits, **Current** and **Peak** are highlighted at 80% and 90% of the rated maximum in Celsius. Where the rating is unknown, the visual thresholds are 80°C and 90°C. These are display preferences only. **Taskbar → Position and thresholds** overrides them for all displays. Switching to Fahrenheit preserves the same limits.
 
 | Taskbar label | Reading |
 | --- | --- |

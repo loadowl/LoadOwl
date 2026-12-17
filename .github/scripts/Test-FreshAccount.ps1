@@ -99,7 +99,10 @@ try {
 }
 Remove-Item -LiteralPath $copy
 Remove-Item -LiteralPath $install
-Remove-Item -LiteralPath $key
+# This disposable account started with no LoadOwl key. New profiles create
+# nested Widget and MonitorSetups keys, even before the first settings edit.
+if ($key -cne 'HKCU:\Software\LoadOwl' -or (Resolve-Path -LiteralPath $key).Path -cne $key) { exit 28 }
+Remove-Item -LiteralPath $key -Recurse -Force
 if ((Test-Path -LiteralPath $copy) -or (Test-Path -LiteralPath $key)) { exit 26 }
 
 # Exercise menu handlers on a private desktop under this same non-admin token.

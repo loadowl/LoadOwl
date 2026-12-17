@@ -27,7 +27,43 @@ pub fn enabled() -> bool {
     if packaged() {
         return task().and_then(|t| t.State().ok()).is_some_and(is_on);
     }
-    unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, VALUE, RRF_RT_REG_SZ, None, None, None) == ERROR_SUCCESS }
+    unsafe {
+        RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, VALUE, RRF_RT_REG_SZ, None, None, None) == ERROR_SUCCESS
+    }
+}
+
+/// A portable upgrade or preview may be running alongside a different
+/// registered copy. Never rewrite that path without a deliberate action.
+pub fn other_copy() -> bool {
+    if packaged() {
+        return false;
+    }
+    let mut size = 0;
+    let read = |buffer, size| unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            RUN_KEY,
+            VALUE,
+            RRF_RT_REG_SZ,
+            None,
+            buffer,
+            Some(size),
+        )
+    };
+    if read(None, &mut size) != ERROR_SUCCESS || size > 65536 {
+        return false;
+    }
+    let mut data = vec![0u16; (size as usize).div_ceil(2)];
+    if read(Some(data.as_mut_ptr().cast()), &mut size) != ERROR_SUCCESS {
+        return false;
+    }
+    let cmd = String::from_utf16_lossy(&data);
+    let command = cmd.trim_end_matches('\0').trim();
+    let path = command
+        .strip_prefix('"')
+        .and_then(|v| v.strip_suffix('"'))
+        .unwrap_or(command);
+    exe_path().is_some_and(|exe| !exe.to_string_lossy().eq_ignore_ascii_case(path))
 }
 
 /// Register once. The Run value itself is not a preference marker: the user
@@ -63,7 +99,10 @@ pub fn set(on: bool) -> bool {
             );
         }
         let Some(exe) = exe_path() else { return false };
-        let cmd: Vec<u16> = format!("\"{}\"", exe.display()).encode_utf16().chain([0]).collect();
+        let cmd: Vec<u16> = format!("\"{}\"", exe.display())
+            .encode_utf16()
+            .chain([0])
+            .collect();
         RegSetKeyValueW(
             HKEY_CURRENT_USER,
             RUN_KEY,
@@ -72,6 +111,7 @@ pub fn set(on: bool) -> bool {
             Some(cmd.as_ptr() as _),
             (cmd.len() * 2) as u32,
         ) == ERROR_SUCCESS
+            && !other_copy()
     }
 }
 

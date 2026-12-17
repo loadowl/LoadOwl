@@ -202,7 +202,7 @@ pub fn key(id: u64) -> HSTRING {
 }
 
 mod setups;
-pub use setups::{current_mode, custom, mode, ready, selected, setup_status, toggle};
+pub use setups::{chosen, current_mode, mode, ready, restore_custom, selected, setup_status, toggle};
 pub(crate) use setups::{observe, settling};
 #[cfg(test)]
 pub(crate) use setups::{restart, saved_mode};

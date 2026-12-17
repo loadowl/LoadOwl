@@ -97,13 +97,27 @@ impl Probe {
         })
     }
 
-    fn sample(&mut self, rect: RECT) -> Option<&[Range]> {
+    fn sample(&mut self, rect: RECT, restart: impl FnOnce() -> Option<Self>) -> Option<&[Range]> {
         let now = Instant::now();
         while let Ok((r, ranges)) = self.result.try_recv() {
             self.last = Some((r, ranges, now));
         }
         if now >= self.next {
-            let _ = self.request.try_send(rect);
+            // A full queue means UI Automation is busy. Only replace a worker
+            // that actually exited (e.g. COM was unavailable at logon).
+            if matches!(
+                self.request.try_send(rect),
+                Err(mpsc::TrySendError::Disconnected(_))
+            ) {
+                self.last = None;
+                self.next = now + Duration::from_secs(3);
+                if let Some(mut worker) = restart() {
+                    worker.next = self.next;
+                    let _ = worker.request.try_send(rect);
+                    *self = worker;
+                }
+                return None;
+            }
             self.next = now + Duration::from_millis(900);
         }
         self.last
@@ -164,7 +178,7 @@ pub(super) unsafe fn target(
                 entry.insert(Probe::new(key, owner)?)
             }
         };
-        let ranges = probe.sample(tr)?;
+        let ranges = probe.sample(tr, || Probe::new(key, owner))?;
         if ranges.is_empty() {
             return None;
         }
@@ -238,6 +252,45 @@ fn place(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dead_probe_recovers_but_a_busy_probe_is_not_duplicated() {
+        let make = || {
+            let (request, rx) = mpsc::sync_channel(1);
+            let (tx, result) = mpsc::channel();
+            (
+                Probe {
+                    request,
+                    result,
+                    next: Instant::now(),
+                    last: None,
+                },
+                rx,
+                tx,
+            )
+        };
+        let rect = RECT {
+            right: 48,
+            bottom: 768,
+            ..Default::default()
+        };
+        let (mut probe, rx, _) = make();
+        drop(rx);
+        assert!(probe.sample(rect, || None).is_none());
+        assert!(probe
+            .sample(rect, || panic!("retry was not throttled"))
+            .is_none());
+        let (fresh, requests, results) = make();
+        probe.next = Instant::now();
+        assert!(probe.sample(rect, || Some(fresh)).is_none());
+        probe.next = Instant::now();
+        assert!(probe
+            .sample(rect, || panic!("busy probe was replaced"))
+            .is_none());
+        assert_eq!(requests.try_recv().unwrap(), rect);
+        results.send((rect, vec![(40, 90)])).unwrap();
+        assert_eq!(probe.sample(rect, || None), Some([(40, 90)].as_slice()));
+    }
 
     #[test]
     fn left_and_right_avoid_icons_and_notifications_at_multiple_dpis() {

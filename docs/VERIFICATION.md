@@ -8,6 +8,15 @@
 
 # Preview verification
 
+## Phase A reliability checks
+
+The development build includes the following regression checks. The published beta is unchanged.
+
+- An isolated Windows desktop and temporary registry test a partial monitor inventory at startup, returning to a saved custom selection, a missing taskbar, and restoring the previous choice after a restart.
+- The same session tests startup path repair and opt-out, switching tabs with unsaved thresholds, changing temperature units and a sensor row moving between mouse down and mouse up.
+- Sampler tests cover a missing counter, a true zero, a long sampling gap, resume and simulated graphics adapter replacement or reordering. A disconnected taskbar measurement worker retries with a delay. A busy worker stays in place.
+- Run `cargo test --locked` for these checks. Simulations leave the physical monitor arrangement and sleep state alone. The separate connected-taskbar check requires exiting the running widget.
+
 ## Public beta verification
 
 [LoadOwl v0.1.0-beta.1](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1) uses commit [2fb7fb2](https://github.com/loadowl/LoadOwl/commit/2fb7fb2d61c7f0ed7a34e93217725a63258f7593). [Windows CI](https://github.com/loadowl/LoadOwl/actions/runs/49914121607) and the [release workflow](https://github.com/loadowl/LoadOwl/actions/runs/49915064914) passed. The tagged binary passed a fresh-account test. The two CI monitoring traces recorded zero new files, writes and network events with network speeds off and on.

@@ -28,6 +28,7 @@ const APPEARANCE: usize = 566;
 pub(super) const OPACITY: usize = 567;
 const OPACITY_LABEL: usize = 568;
 const OPACITY_VALUE: usize = 569;
+const USE_COPY: usize = 570;
 const TBM_GETPOS: u32 = WM_USER; // Trackbar message zero in the WM_USER range.
 const SCREEN: usize = 503;
 const SETUP_NOTE: usize = 504;
@@ -62,13 +63,14 @@ const PROVIDERS: [u32; 4] = [BATTERY, ENERGY, GPU_TEMP, ZONES];
 const FIELDS: [usize; 7] = [MODE, POSITION, INSET, SKIN, SPACING, ACCENT, COLORS];
 
 pub(super) fn controls() -> std::ops::Range<usize> {
-    LANGUAGE..OPACITY_VALUE + 1
+    LANGUAGE..USE_COPY + 1
 }
 
 #[derive(Default)]
 struct State {
     advanced: bool,
     limits: bool,
+    limit_fahrenheit: Option<bool>,
     screen: Option<u64>,
     screens: Vec<Display>,
     profile: Profile,
@@ -132,6 +134,7 @@ pub(super) unsafe fn create() -> Result<()> {
     combo(ADAPTER)?;
     check(START)?;
     text(START_NOTE)?;
+    button(USE_COPY)?;
     text(LANG_LABEL)?;
     combo(LANGUAGE)?;
     button(ADVANCED)?;
@@ -215,13 +218,7 @@ pub(super) unsafe fn localize() {
         ],
     );
     label(START, tr!("Start with Windows", "Khởi động cùng Windows"));
-    label(
-        START_NOTE,
-        tr!(
-            "Launch LoadOwl when you sign in",
-            "Mở LoadOwl khi bạn đăng nhập"
-        ),
-    );
+    label(USE_COPY, tr!("Use this version", "Dùng bản này"));
     let labels = [
         tr!("Show widget on", "Hiển thị trên"),
         tr!("Position", "Vị trí"),
@@ -304,6 +301,7 @@ pub(super) unsafe fn show_page(next: u32) {
     for id in controls() {
         let visible = match id {
             LANGUAGE..=START | ADVANCED | START_NOTE => next == 0,
+            USE_COPY => next == 0 && autostart::other_copy(),
             ADAPTER | ADAPTER_LABEL => next == 0 && enabled(NETWORK),
             DOWNLOAD | UPLOAD => next == DISPLAYS && enabled(NETWORK) && limits,
             SCREEN | VISIBLE => {
@@ -369,7 +367,14 @@ pub(super) unsafe fn layout(width: i32, step: i32) {
     };
     general_field(ADAPTER_LABEL, ADAPTER, y(4) + step + 1, available);
     place(START, left, y(5), scale(207), 29);
-    place(START_NOTE, column, y(5) + 5, available, 29);
+    place(START_NOTE, column, y(5) + 5, available - scale(166), 24);
+    place(
+        USE_COPY,
+        column + available - scale(158),
+        y(5),
+        scale(158),
+        29,
+    );
     general_field(LANG_LABEL, LANGUAGE, y(6), available.min(scale(340)));
     place(ADVANCED, left, y(7), scale(176), 32);
     let limits = STATE.with_borrow(|s| s.limits);
@@ -503,7 +508,7 @@ pub(super) unsafe fn draw(item: &DRAWITEMSTRUCT) {
 }
 
 fn active(screens: &[Display]) -> Vec<u64> {
-    displays::selected(screens).iter().map(|d| d.id).collect()
+    displays::chosen(screens).iter().map(|d| d.id).collect()
 }
 
 unsafe fn display_page(reload_limits: bool) {
@@ -524,9 +529,21 @@ unsafe fn display_page(reload_limits: bool) {
         .is_some_and(|tray| overlay::vertical_taskbar(tray));
     let id = selected.map(|d| d.id);
     let profile = Profile::load();
-    let changed = STATE.with_borrow_mut(|s| {
-        // Thresholds are shared. Keep unfinished edits when a display disconnects.
-        let changed = s.profile.limits != profile.limits;
+    // Thresholds are shared across all displays. Navigation and background
+    // updates must not replace drafts, even while monitors are reconnecting.
+    let (units, saved) = STATE.with_borrow(|s| (s.limit_fahrenheit, s.profile.limits));
+    let reload = reload_limits || units.is_none() || saved != profile.limits;
+    let fahrenheit = enabled(FAHRENHEIT);
+    // Keep the original unit label with an unfinished temperature pair. Once
+    // saved, show it in the newly selected unit without losing precision.
+    let convert = units != Some(fahrenheit)
+        && !reload
+        && input(WARNING + 5, 5, saved[5].warning) == Some(saved[5].warning)
+        && input(CRITICAL + 5, 5, saved[5].critical) == Some(saved[5].critical);
+    STATE.with_borrow_mut(|s| {
+        if reload || convert {
+            s.limit_fahrenheit = Some(fahrenheit);
+        }
         s.mode = displays::current_mode();
         s.setup_note = note;
         s.screen = id;
@@ -535,7 +552,6 @@ unsafe fn display_page(reload_limits: bool) {
         s.vertical = vertical;
         s.active = shown.clone();
         s.screens = screens.clone();
-        changed
     });
     if send(SCREEN, CB_GETDROPPEDSTATE, 0, 0) == 0 {
         items(SCREEN, screens.iter().map(Display::label));
@@ -612,7 +628,7 @@ unsafe fn display_page(reload_limits: bool) {
             "VRAM (%)",
             "RAM (%)",
             tr!("Power (W)", "Công suất (W)"),
-            if enabled(FAHRENHEIT) {
+            if limit_fahrenheit() {
                 tr!("Temperature (°F)", "Nhiệt độ (°F)")
             } else {
                 tr!("Temperature (°C)", "Nhiệt độ (°C)")
@@ -630,7 +646,7 @@ unsafe fn display_page(reload_limits: bool) {
             );
             enable(WARNING + i, available);
             enable(CRITICAL + i, available);
-            if changed || reload_limits {
+            if reload || (i == 5 && convert) {
                 let l = profile.limits[i];
                 label(WARNING + i, &format_limit(i, l.warning));
                 label(CRITICAL + i, &format_limit(i, l.critical));
@@ -772,14 +788,30 @@ unsafe fn network() {
     }
 }
 
-pub(super) unsafe fn sync(reload_limits: bool) {
+pub(super) unsafe fn sync() {
     match page() {
         0 => {
             network();
             choose(LANGUAGE, i18n::choice() as usize);
             checked(START, autostart::enabled());
+            let other = autostart::other_copy();
+            label(
+                START_NOTE,
+                if other {
+                    tr!(
+                        "Startup points to another copy.",
+                        "Đang khởi động bản khác."
+                    )
+                } else {
+                    tr!(
+                        "Launch LoadOwl when you sign in",
+                        "Mở LoadOwl khi bạn đăng nhập"
+                    )
+                },
+            );
+            show(USE_COPY, other);
         }
-        DISPLAYS => display_page(reload_limits),
+        DISPLAYS => display_page(false),
         SOURCES => {
             for (i, bit) in PROVIDERS.into_iter().enumerate() {
                 checked(PROVIDER + i, provider(bit));
@@ -829,6 +861,10 @@ pub(super) unsafe fn refresh() {
 
 // Temperature limits use ninths of a degree Celsius. Both whole Celsius
 // and Fahrenheit inputs are exact, even across repeated unit switches.
+fn limit_fahrenheit() -> bool {
+    STATE.with_borrow(|s| s.limit_fahrenheit.unwrap_or_default())
+}
+
 fn format_limit(i: usize, v: u16) -> String {
     if v == 0 {
         return String::new();
@@ -836,7 +872,7 @@ fn format_limit(i: usize, v: u16) -> String {
     if i != 5 {
         return v.to_string();
     }
-    if enabled(FAHRENHEIT) {
+    if limit_fahrenheit() {
         (32 + (v + 2) / 5).to_string()
     } else {
         ((v + 4) / 9).to_string()
@@ -859,7 +895,7 @@ unsafe fn input(id: usize, i: usize, old: u16) -> Option<u16> {
     if i != 5 {
         return Some(v);
     }
-    if enabled(FAHRENHEIT) {
+    if limit_fahrenheit() {
         v.checked_sub(32)?.checked_mul(5).filter(|v| *v > 0)
     } else {
         v.checked_mul(9)
@@ -891,7 +927,7 @@ unsafe fn limits(p: &mut Profile) -> bool {
         }
         let range = match i {
             4 => "1–9999 W",
-            5 if enabled(FAHRENHEIT) => "33–320 °F",
+            5 if limit_fahrenheit() => "33–320 °F",
             5 => "1–160 °C",
             _ => "1–100%",
         };
@@ -919,7 +955,7 @@ unsafe fn edit(id: usize, value: u32) {
     };
     let screens = displays::inventory();
     if !screens.iter().any(|d| d.id == key) {
-        display_page(true);
+        display_page(false);
         return;
     }
     let mut p = Profile::load();
@@ -936,7 +972,7 @@ unsafe fn edit(id: usize, value: u32) {
             if id == VISIBLE {
                 displays::toggle(&screens, key);
             } else if value == displays::CUSTOM {
-                displays::custom(&screens, &before);
+                displays::restore_custom(&screens);
             } else {
                 displays::mode(value);
             }
@@ -986,7 +1022,7 @@ unsafe fn edit(id: usize, value: u32) {
         _ => return,
     }
     let result = displays::commit(p);
-    display_page(matches!(id, SAVE | DEFAULTS | RESET));
+    display_page(result.is_ok() && matches!(id, SAVE | DEFAULTS | RESET));
     if let Err(reason) = result {
         label(STATUS, reason);
     } else if matches!(id, SAVE | DEFAULTS) {
@@ -1009,8 +1045,8 @@ pub(super) unsafe fn command(id: usize, code: u32) {
         label(
             STATUS,
             tr!(
-                "Save thresholds before switching tabs. Press Enter to save.",
-                "Lưu ngưỡng trước khi đổi thẻ hoặc màn hình. Nhấn Enter để lưu."
+                "Press Enter to save these thresholds before closing Settings.",
+                "Nhấn Enter để lưu ngưỡng trước khi đóng Cài đặt."
             ),
         );
         return;
@@ -1042,7 +1078,7 @@ pub(super) unsafe fn command(id: usize, code: u32) {
             });
             super::layout();
             show_page(page());
-            sync(false);
+            sync();
         }
         ADAPTER if enabled(NETWORK) => {
             if let Some(pin) = STATE.with_borrow(|s| s.adapters.get(value).map(|p| p.0)) {
@@ -1068,9 +1104,13 @@ pub(super) unsafe fn command(id: usize, code: u32) {
                 failed();
             }
         }
-        START => {
-            let ok = autostart::set(!autostart::enabled());
-            sync(false);
+        START | USE_COPY => {
+            let ok = if id == USE_COPY {
+                autostart::other_copy() && autostart::set(true)
+            } else {
+                autostart::set(!autostart::enabled())
+            };
+            sync();
             if !ok {
                 failed();
             }
@@ -1080,14 +1120,14 @@ pub(super) unsafe fn command(id: usize, code: u32) {
             if let Some(id) = key {
                 select(id);
             }
-            display_page(true);
+            display_page(false);
         }
         _ if (SOURCE..SOURCE + 2).contains(&id) => {
             let pin = STATE.with_borrow(|s| s.sources[id - SOURCE].get(value).map(|p| p.0.clone()));
             if let Some(pin) = pin {
                 let ok = crate::MONITOR
                     .with_borrow_mut(|m| m.as_mut().is_some_and(|m| m.sensors.pin(pin)));
-                sync(false);
+                sync();
                 if !ok {
                     failed();
                 }

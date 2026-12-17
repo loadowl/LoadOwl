@@ -165,8 +165,35 @@ fn exercise_setups() {
     for d in office {
         write_setting(PCWSTR(displays::key(d.id).as_ptr()), w!("Visible"), u32::from(d.id == 12));
     }
-    observe(&office, now);
+    // A waking dock initially exposes only some of the old setup. The
+    // old selection must survive the transient partial match.
+    write_setting(PCWSTR(displays::key(10).as_ptr()), w!("Visible"), 1);
+    observe(laptop, now);
+    assert!(displays::settling());
+    observe(&office[..2], after(500));
+    assert!(displays::settling());
+    observe(&office, after(1500));
+    assert!(displays::settling());
+    observe(&office, after(3500));
+    assert_eq!(visible(&office), [10, 12]);
+    displays::toggle(&office, 10);
     assert_eq!(current_mode(), CUSTOM);
+    for mode in [ALL, PRIMARY] {
+        displays::mode(mode);
+        displays::restart();
+        observe(&office, now);
+        assert_eq!(current_mode(), mode);
+        displays::restore_custom(&office);
+        assert_eq!(visible(&office), [12]);
+    }
+
+    let mut missing = office;
+    missing[2].tray = None;
+    assert_eq!(visible(&missing), [10]);
+    assert!(displays::chosen(&missing).is_empty());
+    displays::toggle(&missing, 11);
+    assert_eq!(visible(&office), [11, 12]);
+    displays::toggle(&office, 11);
     assert_eq!(visible(&office), [12]);
 
     // A missing tray, changing primary, DPI or screen numbers leave the key alone.

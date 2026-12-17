@@ -99,7 +99,7 @@ pub(super) fn draw(d: &mut Doc) {
         tr!("Available", "Còn trống"),
         &format!("{} GiB", gb(space.available)),
     );
-    d.thin_bar(space.percent(), color);
+    d.thin_bar(Some(space.percent()), color);
 }
 
 #[cfg(test)]

@@ -298,12 +298,13 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
     } else {
         tr!("CPU · Busy", "CPU · Bận")
     };
-    if let Some(value) = snap.cpu {
-        let level = profile.limits[0].level(value as f64);
-        d.header(cpu, &load_status(value, level), colors.load_color(level));
-    } else {
-        d.header(cpu, "—", colors.dim);
-    }
+    d.load_header(
+        cpu,
+        snap.cpu,
+        snap.cpu_pending,
+        profile.limits[0],
+        colors.text,
+    );
     let ghz = if snap.cpu_mhz > 0.0 {
         format!("{:.2} GHz", snap.cpu_mhz / 1000.0)
     } else {
@@ -328,16 +329,19 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
             } else {
                 "GPU".into()
             };
-            d.header(&title, &status(g.util), colors.gpu);
-            d.line(&g.name, "");
-            d.line(
-                "VRAM",
-                &format!("{} / {} GB", gb(g.vram_used), gb(g.vram_total)),
+            d.load_header(
+                &title,
+                g.util,
+                snap.gpu_pending,
+                profile.limits[1],
+                colors.gpu,
             );
+            d.line(&g.name, "");
+            d.line("VRAM", &capacity(g.vram_used, Some(g.vram_total)));
             d.thin_bar(g.vram_pct(), colors.vram);
             d.line(
                 tr!("Shared memory", "Bộ nhớ dùng chung"),
-                &format!("{} GB", gb(g.shared_used)),
+                &size_text(g.shared_used),
             );
             if !narrow {
                 d.spark(
@@ -352,17 +356,17 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
         gpu(&mut d);
     }
     d.divider();
-    d.header("RAM", &status(snap.ram_pct()), colors.ram);
+    d.load_header("RAM", snap.ram_pct(), false, profile.limits[3], colors.ram);
     d.line(
         tr!("In use", "Đang dùng"),
-        &format!("{} / {} GB", gb(snap.ram_used), gb(snap.ram_total)),
+        &capacity(snap.ram.map(|v| v.0), snap.ram.map(|v| v.1)),
     );
     if narrow {
         d.thin_bar(snap.ram_pct(), colors.ram);
     } else {
         d.line(
             tr!("Available", "Còn trống"),
-            &format!("{} GB", gb(snap.ram_total.saturating_sub(snap.ram_used))),
+            &size_text(snap.ram.map(|(used, total)| total - used)),
         );
         d.spark(&m.ram_hist, colors.ram, None);
     }
@@ -408,7 +412,9 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
     d.header(heading, "", colors.text);
     d.line(
         tr!("Processes", "Tiến trình"),
-        &thousands(snap.processes as u64),
+        &snap
+            .processes
+            .map_or_else(|| "—".into(), |n| thousands(n as u64)),
     );
     d.line(tr!("Up time", "Thời gian chạy"), &uptime(snap.uptime_s));
     if sensors {
@@ -473,6 +479,23 @@ impl<'a> Doc<'a> {
         px(v, self.s)
     }
 
+    fn load_header(
+        &mut self,
+        label: &str,
+        value: Option<f32>,
+        pending: bool,
+        limits: overlay::displays::Limits,
+        normal: COLORREF,
+    ) {
+        let (text, level) = status(value, pending, limits);
+        let color = match level {
+            None => self.colors.dim,
+            Some(0) => normal,
+            Some(level) => self.colors.load_color(level),
+        };
+        self.header(label, &text, color);
+    }
+
     fn header(&mut self, label: &str, value: &str, color: COLORREF) {
         self.c.font(&self.title);
         self.c
@@ -505,13 +528,15 @@ impl<'a> Doc<'a> {
         self.y += self.p(19.0);
     }
 
-    fn thin_bar(&mut self, v: f32, color: COLORREF) {
-        self.c.bar(
-            (self.x, self.y + self.p(2.0), self.w, self.p(6.0)),
-            v,
-            color,
-            self.colors.track,
-        );
+    fn thin_bar(&mut self, v: Option<f32>, color: COLORREF) {
+        if let Some(v) = v {
+            self.c.bar(
+                (self.x, self.y + self.p(2.0), self.w, self.p(6.0)),
+                v,
+                color,
+                self.colors.track,
+            );
+        }
         self.y += self.p(14.0);
     }
 
@@ -578,8 +603,39 @@ impl Drop for Doc<'_> {
     }
 }
 
-fn status(v: f32) -> String {
-    load_status(v, u8::from(v >= 60.) + u8::from(v >= 85.))
+fn missing(pending: bool) -> &'static str {
+    if pending {
+        "…"
+    } else {
+        "—"
+    }
+}
+
+fn status(
+    value: Option<f32>,
+    pending: bool,
+    limits: overlay::displays::Limits,
+) -> (String, Option<u8>) {
+    let Some(value) = value else {
+        return (missing(pending).into(), None);
+    };
+    let level = limits.level(value as f64);
+    (load_status(value, level), Some(level))
+}
+
+fn size_text(bytes: Option<u64>) -> String {
+    bytes.map_or_else(|| "—".into(), |n| format!("{} GiB", gb(n)))
+}
+
+fn capacity(used: Option<u64>, total: Option<u64>) -> String {
+    match total {
+        Some(total) if total > 0 => format!(
+            "{} / {} GiB",
+            used.map_or_else(|| "—".into(), gb),
+            gb(total)
+        ),
+        _ => size_text(used),
+    }
 }
 
 fn load_status(v: f32, level: u8) -> String {
@@ -631,18 +687,22 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         // Alt+F4 closes the panel, but its window must keep the session timer.
         WM_CLOSE => hide(hwnd),
         WM_DISPLAYCHANGE | WM_DEVICECHANGE | WM_POWERBROADCAST => {
-            if msg == WM_POWERBROADCAST
-                && matches!(wp.0 as u32, PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND)
-            {
+            let resume = msg == WM_POWERBROADCAST
+                && matches!(wp.0 as u32, PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND);
+            if resume {
                 disk::clear();
-                crate::MONITOR.with(|m| {
-                    if let Ok(mut m) = m.try_borrow_mut() {
-                        if let Some(m) = m.as_mut() {
+            }
+            crate::MONITOR.with(|m| {
+                if let Ok(mut m) = m.try_borrow_mut() {
+                    if let Some(m) = m.as_mut() {
+                        if resume {
                             m.resume();
+                        } else if msg != WM_POWERBROADCAST {
+                            m.devices_changed();
                         }
                     }
-                });
-            }
+                }
+            });
             overlay::reload_displays();
             return DefWindowProcW(hwnd, msg, wp, lp);
         }
@@ -685,4 +745,34 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         _ => return DefWindowProcW(hwnd, msg, wp, lp),
     }
     LRESULT(0)
+}
+
+#[cfg(test)]
+mod reliability_tests {
+    use super::*;
+    use crate::overlay::displays::Limits;
+
+    #[test]
+    fn unavailable_pending_and_idle_are_distinct() {
+        let limits = Limits::default();
+        assert_eq!(status(None, false, limits), ("—".into(), None));
+        assert_eq!(status(None, true, limits), ("…".into(), None));
+        assert_eq!(status(Some(0.), false, limits), ("0%".into(), Some(0)));
+        assert_eq!(status(Some(95.), false, limits), ("95%".into(), Some(0)));
+        assert_eq!(
+            status(
+                Some(40.),
+                false,
+                Limits {
+                    warning: 20,
+                    critical: 35
+                }
+            )
+            .1,
+            Some(2)
+        );
+        assert_eq!(capacity(None, None), "—");
+        assert_eq!(capacity(None, Some(1 << 30)), "— / 1.0 GiB");
+        assert_eq!(size_text(Some(0)), "0.0 GiB");
+    }
 }

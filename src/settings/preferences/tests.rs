@@ -67,6 +67,28 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     assert_eq!(bounds(ADAPTER).left, bounds(LANGUAGE).left);
     assert!(bounds(CHECK + 5).bottom <= bounds(START).top);
     assert!(bounds(START).bottom <= bounds(LANGUAGE).top);
+    assert!(!IsWindowVisible(control(USE_COPY)).as_bool());
+    {
+        use windows::Win32::System::Registry::*;
+        let old = HSTRING::from(r#""C:\Previous LoadOwl\loadowl.exe""#);
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run"),
+            w!("LoadOwl"),
+            REG_SZ.0,
+            Some(old.as_ptr().cast()),
+            ((old.len() + 1) * 2) as u32,
+        )
+        .ok()
+        .unwrap();
+    }
+    autostart::initialize();
+    sync();
+    assert!(autostart::other_copy());
+    assert!(text(START_NOTE).contains("another copy"));
+    click(USE_COPY);
+    assert!(autostart::enabled() && !autostart::other_copy());
+    assert!(!IsWindowVisible(control(USE_COPY)).as_bool());
     click(START);
     autostart::initialize();
     assert!(!autostart::enabled());
@@ -152,6 +174,10 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     click(VISIBLE);
     assert_eq!(index(MODE), 2);
     assert_eq!(active(&displays::inventory()), vec![1]);
+    pick(MODE, 1);
+    assert_eq!(active(&displays::inventory()), vec![1, 2]);
+    pick(MODE, 2);
+    assert_eq!(active(&displays::inventory()), vec![1]);
     click(LIMITS);
     pick(POSITION, 1);
     pick(INSET, 2);
@@ -185,6 +211,12 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     assert_eq!(text(CRITICAL), "85");
     assert!(text(WARNING + 4).is_empty());
     label(WARNING, "88");
+    click(NAV);
+    click(NAV + 1);
+    assert_eq!(text(WARNING), "88");
+    pick(SCREEN, 0);
+    assert_eq!(text(WARNING), "88");
+    pick(SCREEN, 1);
     click(SAVE);
     assert_eq!(Profile::load().limits, Profile::default().limits);
     label(WARNING, "50");
@@ -193,6 +225,15 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     label(CRITICAL + 4, "65");
     label(WARNING + 5, "60");
     label(CRITICAL + 5, "80");
+    click(NAV + 2);
+    click(CHECK + 2);
+    click(NAV + 1);
+    assert_eq!(text(WARNING + 5), "60");
+    assert!(text(METRIC + 5).contains("°C"));
+    assert_eq!(Profile::load().limits, Profile::default().limits);
+    click(NAV + 2);
+    click(CHECK + 2);
+    click(NAV + 1);
     click(METRIC + 2);
     click(METRIC + 4);
     assert_eq!(text(WARNING), "50");

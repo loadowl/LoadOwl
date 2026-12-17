@@ -312,6 +312,13 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
     let (selected, failed) = PANEL.with_borrow_mut(|p| {
         if d.c.h > 1 {
             p.targets.clear();
+            // Meter rows can change between mouse-down and mouse-up.
+            // A click must never pin the new occupant of the pressed row.
+            if let Some(Action::Choose(i)) = p.pressed {
+                if p.choices.get(i) != rows.get(i).map(|row| &row.pin) {
+                    p.pressed = None;
+                }
+            }
             let previous = p.choices.get(p.selected);
             p.selected = previous
                 .and_then(|pin| rows.iter().position(|r| &r.pin == pin))
@@ -330,11 +337,23 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
         } else {
             "GPU".into()
         };
-        d.header(&name, &status(gpu.util), d.colors.gpu);
+        d.load_header(
+            &name,
+            gpu.util,
+            m.snap.gpu_pending,
+            overlay::profile(ANCHOR.get()).limits[1],
+            d.colors.gpu,
+        );
         let engines = gpu
             .engines
             .iter()
-            .map(|&(k, v)| format!("{}  {}", ENGINE_LABELS[k], pct(v)))
+            .map(|&(k, v)| {
+                format!(
+                    "{}  {}",
+                    ENGINE_LABELS[k],
+                    v.map_or_else(|| missing(m.snap.gpu_pending).into(), pct)
+                )
+            })
             .collect::<Vec<_>>();
         for chunk in engines.chunks(3) {
             d.line(&chunk.join("     ·     "), "");
@@ -707,7 +726,14 @@ pub(crate) unsafe fn exercise_sensors(bar: HWND) {
     refresh();
     assert!(!disk::sampled());
     assert!(PANEL.with_borrow(|p| p.choices.len() > 20));
+    // A live refresh can reorder sensors between mouse down and mouse up.
+    PANEL.with_borrow_mut(|p| {
+        p.choices.swap(1, 2);
+        p.pressed = Some(Action::Choose(2));
+    });
     verify_size();
+    assert!(PANEL.with_borrow(|p| p.pressed.is_none()));
+    assert_eq!(with_monitor(|m| m.sensors.automatic(true)), Some(true));
     refresh();
     paint();
     key(VK_END);

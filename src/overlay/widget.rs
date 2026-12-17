@@ -184,7 +184,7 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
     let small = widget_font(p(label_px));
     let large = value_font(p(value_px));
     c.fill(0, 0, c.w, c.h, colors.bg);
-    let (vals, temps, rated) = with_monitor(|m| {
+    let (vals, pending, temps, rated) = with_monitor(|m| {
         let g = m.snap.main_gpu();
         let (temps, rated) = if profile.shown(5) {
             (
@@ -197,15 +197,21 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
         (
             [
                 m.snap.cpu,
-                g.map(|g| g.util),
-                g.map(|g| g.vram_pct()),
-                Some(m.snap.ram_pct()),
+                g.and_then(|g| g.util),
+                g.and_then(|g| g.vram_pct()),
+                m.snap.ram_pct(),
+            ],
+            [
+                m.snap.cpu_pending,
+                g.is_some() && m.snap.gpu_pending,
+                false,
+                false,
             ],
             temps,
             rated,
         )
     })
-    .unwrap_or(([None; 4], [None; 2], [None; 2]));
+    .unwrap_or(([None; 4], [false; 4], [None; 2], [None; 2]));
     let mut x = (c.w - l.width) / 2 + l.pad;
     let mut offset = -trim;
     let pad = px(if c.w < px(40., scale) { 1. } else { 2. }, scale);
@@ -273,7 +279,10 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
             let v = vals[i];
             (
                 LABELS[i],
-                v.map_or_else(|| "–".into(), |v| format!("{v:.0}%")),
+                v.map_or_else(
+                    || if pending[i] { "…" } else { "—" }.into(),
+                    |v| format!("{v:.0}%"),
+                ),
                 v.map(f64::from),
             )
         } else {

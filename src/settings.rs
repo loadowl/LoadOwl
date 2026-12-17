@@ -437,7 +437,7 @@ unsafe fn navigate(next: u32) {
     show(SEARCH, active);
     show(LIST, active);
     label(STATUS, "");
-    preferences::sync(true);
+    preferences::sync();
     about::show_page(next == ABOUT);
     label(SEARCH, "");
     headers();
@@ -505,7 +505,7 @@ pub fn preferences_changed() {
             setup();
             preferences::show_page(page());
             layout();
-            preferences::sync(false);
+            preferences::sync();
         }
     }
 }
@@ -780,7 +780,7 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
 pub unsafe fn open_for(display: u64) {
     preferences::select(display);
     open();
-    preferences::sync(true);
+    preferences::sync();
 }
 unsafe fn open() {
     if !WINDOW.get().is_invalid() {

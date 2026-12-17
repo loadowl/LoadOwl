@@ -69,21 +69,17 @@ fn read(ids: &[u64]) -> Option<Choice> {
         return None;
     }
     let mode = u32::from(data[0]);
-    match mode {
-        PRIMARY | ALL => Some(Choice {
-            mode,
-            visible: Vec::new(),
-        }),
-        CUSTOM => {
-            let visible: Vec<_> = ids
-                .iter()
-                .zip(&data[1..])
-                .filter_map(|(&id, &flag)| (flag == 1).then_some(id))
-                .collect();
-            (!visible.is_empty()).then_some(Choice { mode, visible })
-        }
-        _ => None,
+    if !matches!(mode, PRIMARY | ALL | CUSTOM) || data[1..].iter().any(|&v| v > 1) {
+        return None;
     }
+    // Keep the custom mask even when the user switches to All or Primary.
+    // Previously saved non-custom records have an empty mask.
+    let visible: Vec<_> = ids
+        .iter()
+        .zip(&data[1..])
+        .filter_map(|(&id, &flag)| (flag == 1).then_some(id))
+        .collect();
+    (mode != CUSTOM || !visible.is_empty()).then_some(Choice { mode, visible })
 }
 
 fn save(ids: &[u64], choice: &Choice) -> bool {
@@ -131,7 +127,9 @@ impl Tracker {
             self.choice = choice;
             return;
         }
-        let import = read_dword(SETUPS, MIGRATED) != Some(1);
+        // A lone laptop can use its only taskbar without consuming the
+        // one-time migration intended for the user's docked monitors.
+        let import = self.ids.len() > 1 && read_dword(SETUPS, MIGRATED) != Some(1);
         let old = import.then(|| legacy(&self.ids)).flatten();
         self.new = old.is_none();
         self.choice = old.unwrap_or_default();
@@ -145,7 +143,13 @@ impl Tracker {
             self.pending = None;
             return;
         }
-        if !self.ids.is_empty() {
+        // Known setups restore immediately. During the first upgrade even
+        // the initial inventory may be only a subset of a waking dock.
+        let upgrading = self.ids.is_empty()
+            && read_dword(SETTINGS_KEY, ALL_VALUE).is_some()
+            && read_dword(SETUPS, MIGRATED) != Some(1)
+            && read(&ids).is_none();
+        if upgrading || !self.ids.is_empty() {
             match &self.pending {
                 Some((next, since)) if *next == ids => {
                     if now.duration_since(*since) < SETTLE {
@@ -193,6 +197,15 @@ pub fn setup_status(screens: &[Display]) -> &'static str {
                 "Checking connected displays…",
                 "Đang kiểm tra màn hình đã kết nối…"
             )
+        } else if t.choice.mode == CUSTOM
+            && !screens
+                .iter()
+                .any(|d| d.tray.is_some() && t.choice.visible.contains(&d.id))
+        {
+            tr!(
+                "Using a temporary taskbar until a selected taskbar returns.",
+                "Dùng thanh tác vụ tạm thời cho đến khi thanh tác vụ đã chọn trở lại."
+            )
         } else if t.new {
             tr!(
                 "New monitor setup. Showing LoadOwl on all available taskbars.",
@@ -207,24 +220,30 @@ pub fn setup_status(screens: &[Display]) -> &'static str {
     })
 }
 
-pub fn selected(screens: &[Display]) -> Vec<Display> {
+/// Explicit choices only. A fallback is a placement decision, never a preference.
+pub fn chosen(screens: &[Display]) -> Vec<Display> {
     SETUP.with_borrow(|t| {
-        let mut eligible = screens.iter().filter(|s| s.tray.is_some());
-        let mut active: Vec<_> = eligible
-            .clone()
-            .filter(|s| match t.choice.mode {
-                ALL => true,
-                CUSTOM => t.choice.visible.contains(&s.id),
-                _ => s.primary,
+        screens
+            .iter()
+            .filter(|s| {
+                s.tray.is_some()
+                    && match t.choice.mode {
+                        ALL => true,
+                        CUSTOM => t.choice.visible.contains(&s.id),
+                        _ => s.primary,
+                    }
             })
             .copied()
-            .collect();
-        // Keep the menu reachable without persisting a temporary fallback.
-        if active.is_empty() {
-            active.extend(eligible.next().copied());
-        }
-        active
+            .collect()
     })
+}
+
+pub fn selected(screens: &[Display]) -> Vec<Display> {
+    let mut active = chosen(screens);
+    if active.is_empty() {
+        active.extend(screens.iter().find(|s| s.tray.is_some()).copied());
+    }
+    active
 }
 
 pub fn mode(mode: u32) {
@@ -232,51 +251,60 @@ pub fn mode(mode: u32) {
         SETUP.with_borrow_mut(|t| {
             t.update(Choice {
                 mode,
-                visible: Vec::new(),
-            })
+                visible: t.choice.visible.clone(),
+            });
         });
     }
 }
 
-pub fn custom(screens: &[Display], ids: &[u64]) {
+pub fn restore_custom(screens: &[Display]) {
+    if !ready(screens) {
+        return;
+    }
+    let initial = chosen(screens);
     SETUP.with_borrow_mut(|t| {
-        if t.ids != identities(screens)
-            || !screens
-                .iter()
-                .any(|d| d.tray.is_some() && ids.contains(&d.id))
-        {
-            return;
+        let mut visible = t.choice.visible.clone();
+        if visible.is_empty() {
+            visible.extend(initial.iter().map(|s| s.id));
+            if visible.is_empty() {
+                visible.extend(screens.iter().find(|s| s.primary).map(|s| s.id));
+            }
         }
-        // An unavailable taskbar must not lose its previous preference.
-        let visible = screens
-            .iter()
-            .filter(|d| {
-                if d.tray.is_some() {
-                    ids.contains(&d.id)
-                } else {
-                    t.choice.visible.contains(&d.id)
-                }
-            })
-            .map(|d| d.id)
-            .collect();
-        t.update(Choice {
-            mode: CUSTOM,
-            visible,
-        });
+        if !visible.is_empty() {
+            t.update(Choice {
+                mode: CUSTOM,
+                visible,
+            });
+        }
     });
 }
 
 pub fn toggle(screens: &[Display], id: u64) {
-    if !screens.iter().any(|s| s.id == id && s.tray.is_some()) {
+    if !ready(screens) || !screens.iter().any(|s| s.id == id && s.tray.is_some()) {
         return;
     }
-    let mut ids: Vec<_> = selected(screens).iter().map(|s| s.id).collect();
+    let mut ids: Vec<_> = chosen(screens).iter().map(|s| s.id).collect();
     if ids.contains(&id) {
         ids.retain(|&other| other != id);
     } else {
         ids.push(id);
     }
-    custom(screens, &ids);
+    if ids.is_empty() {
+        return;
+    }
+    SETUP.with_borrow_mut(|t| {
+        // Keep deliberately selected monitors whose tray is being rebuilt.
+        ids.extend(
+            screens
+                .iter()
+                .filter(|d| d.tray.is_none() && t.choice.visible.contains(&d.id))
+                .map(|d| d.id),
+        );
+        t.update(Choice {
+            mode: CUSTOM,
+            visible: ids,
+        });
+    });
 }
 
 #[cfg(test)]

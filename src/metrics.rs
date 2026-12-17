@@ -3,10 +3,13 @@
 //! adapter names and VRAM size via DXGI.
 
 use std::collections::{HashMap, VecDeque};
+use std::time::{Duration, Instant};
 
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::ERROR_SUCCESS;
-use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE};
+use windows::Win32::Graphics::Dxgi::{
+    CreateDXGIFactory1, IDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_ERROR_NOT_FOUND,
+};
 use windows::Win32::System::Performance::*;
 use windows::Win32::System::ProcessStatus::{GetPerformanceInfo, PERFORMANCE_INFORMATION};
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ};
@@ -30,17 +33,17 @@ fn push(r: &mut Ring, v: f32) {
 #[derive(Clone, Default)]
 pub struct GpuStat {
     pub name: String,
-    pub util: f32,
+    pub util: Option<f32>,
     /// (index into ENGINE_LABELS, %), only engine types this adapter has reported
-    pub engines: Vec<(usize, f32)>,
-    pub vram_used: u64,
+    pub engines: Vec<(usize, Option<f32>)>,
+    pub vram_used: Option<u64>,
     pub vram_total: u64,
-    pub shared_used: u64,
+    pub shared_used: Option<u64>,
 }
 
 impl GpuStat {
-    pub fn vram_pct(&self) -> f32 {
-        pct(self.vram_used, self.vram_total)
+    pub fn vram_pct(&self) -> Option<f32> {
+        pct(self.vram_used?, self.vram_total)
     }
 }
 
@@ -50,9 +53,11 @@ pub struct Snapshot {
     pub utility: bool,
     pub cpu_mhz: f32,
     pub cores: Vec<f32>,
-    pub ram_used: u64,
-    pub ram_total: u64,
-    pub processes: u32,
+    pub cpu_pending: bool,
+    pub gpu_pending: bool,
+    /// Physical bytes in use and total. None if Windows has no valid sample.
+    pub ram: Option<(u64, u64)>,
+    pub processes: Option<u32>,
     pub uptime_s: u64,
     pub gpus: Vec<GpuStat>,
     /// Adapter shown on the taskbar bar: the one with the most dedicated VRAM
@@ -60,8 +65,9 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    pub fn ram_pct(&self) -> f32 {
-        pct(self.ram_used, self.ram_total)
+    pub fn ram_pct(&self) -> Option<f32> {
+        let (used, total) = self.ram?;
+        pct(used, total)
     }
 
     pub fn main_gpu(&self) -> Option<&GpuStat> {
@@ -69,11 +75,13 @@ impl Snapshot {
     }
 }
 
-fn pct(used: u64, total: u64) -> f32 {
-    if total == 0 {
-        0.0
-    } else {
-        (used as f64 / total as f64 * 100.0) as f32
+fn pct(used: u64, total: u64) -> Option<f32> {
+    (total > 0).then(|| (used as f64 / total as f64 * 100.0) as f32)
+}
+
+fn accumulate_bytes(total: &mut Option<u64>, value: f64) {
+    if value.is_finite() && value >= 0.0 && value < u64::MAX as f64 {
+        *total = total.unwrap_or(0).checked_add(value as u64);
     }
 }
 
@@ -94,7 +102,10 @@ pub struct Monitor {
     pub cpu_name: String,
     pub snap: Snapshot,
     pub cpu_hist: Ring,
-    last_cpu: Option<std::time::Instant>,
+    last_tick: Option<Instant>,
+    cpu_ready: bool,
+    gpu_ready: bool,
+    refresh_at: Option<Instant>,
     pub ram_hist: Ring,
     pub gpu_hist: Vec<Ring>,
     pub vram_hist: Vec<Ring>,
@@ -102,7 +113,9 @@ pub struct Monitor {
 
 impl Monitor {
     pub fn new() -> Self {
-        let adapters = enum_adapters();
+        let found = enum_adapters();
+        let refresh_at = found.is_none().then(|| Instant::now() + Duration::from_secs(3));
+        let adapters = found.unwrap_or_default();
         let n = adapters.len();
         Self {
             pdh: Pdh::new(),
@@ -112,7 +125,10 @@ impl Monitor {
             cpu_name: cpu_name(),
             snap: Snapshot::default(),
             cpu_hist: Ring::new(),
-            last_cpu: None,
+            last_tick: None,
+            cpu_ready: false,
+            gpu_ready: false,
+            refresh_at,
             ram_hist: Ring::new(),
             gpu_hist: vec![Ring::new(); n],
             vram_hist: vec![Ring::new(); n],
@@ -137,55 +153,125 @@ impl Monitor {
             self.snap.cores.clear();
             self.cpu_hist.clear();
             self.pdh.set_cpu_mode(utility);
-            self.last_cpu = None;
+            self.cpu_ready = false;
+            self.snap.cpu_pending = true;
         }
-        self.sensors
-            .tick(self.snap.main_gpu.and_then(|i| self.adapters.get(i)).map(|a| a.id));
+        self.sensors.tick(
+            self.snap
+                .main_gpu
+                .and_then(|i| self.adapters.get(i))
+                .map(|a| a.id),
+        );
     }
 
     pub fn resume(&mut self) {
         self.network.reset();
         self.sensors.reset();
-        self.last_cpu = None;
-        self.snap.cpu = None;
-        self.snap.cores.clear();
+        self.last_tick = None;
+        self.cpu_ready = false;
+        self.gpu_ready = false;
+        self.snap = Snapshot::default();
         self.cpu_hist.clear();
+        self.ram_hist.clear();
+        for history in self.gpu_hist.iter_mut().chain(&mut self.vram_hist) {
+            history.clear();
+        }
+        self.refresh_at = Some(Instant::now());
+    }
+
+    /// Coalesce device broadcasts. Run DXGI discovery outside the window procedure.
+    pub fn devices_changed(&mut self) {
+        let due = Instant::now() + Duration::from_millis(750);
+        self.refresh_at = Some(self.refresh_at.map_or(due, |old| old.min(due)));
+    }
+
+    fn refresh_adapters(&mut self, mut next: Vec<Adapter>) {
+        // Enumeration order is not stable. Only the same Windows LUID may
+        // inherit graphs. Moved adapters keep history and new ones start empty.
+        let mut gpu = Vec::with_capacity(next.len());
+        let mut vram = Vec::with_capacity(next.len());
+        let mut changed = next.len() != self.adapters.len();
+        for adapter in &mut next {
+            if let Some(i) = self.adapters.iter().position(|a| a.id == adapter.id) {
+                adapter.seen_engines = self.adapters[i].seen_engines;
+                gpu.push(std::mem::take(&mut self.gpu_hist[i]));
+                vram.push(if adapter.vram_total == self.adapters[i].vram_total {
+                    std::mem::take(&mut self.vram_hist[i])
+                } else {
+                    Ring::new()
+                });
+            } else {
+                changed = true;
+                gpu.push(Ring::new());
+                vram.push(Ring::new());
+            }
+        }
+        self.gpu_hist = gpu;
+        self.vram_hist = vram;
+        self.adapters = next;
+        if changed
+            || !self.gpu_ready
+            || self.snap.gpus.iter().any(|g| g.util.is_none())
+            || self.pdh.gpu_engine.is_none()
+            || self.pdh.gpu_shared.is_none()
+            || self.pdh.gpu_dedicated.is_none()
+        {
+            self.pdh.bind_gpu();
+            self.gpu_ready = false;
+        }
     }
 
     pub fn tick(&mut self) {
+        let now = Instant::now();
+        if self
+            .last_tick
+            .is_some_and(|t| now.duration_since(t) >= Duration::from_secs(10))
+        {
+            self.resume();
+        }
+        self.last_tick = Some(now);
+        if self.refresh_at.is_some_and(|due| Instant::now() >= due) {
+            if let Some(adapters) = enum_adapters() {
+                self.refresh_adapters(adapters);
+                self.refresh_at = None;
+            } else {
+                // A failed enumeration is not evidence that every GPU vanished.
+                self.refresh_at = Some(now + Duration::from_secs(10));
+            }
+        }
         self.network.tick();
         let utility = crate::features::enabled(crate::features::UTILITY);
         if self.pdh.utility != utility {
             self.pdh.set_cpu_mode(utility);
-            self.last_cpu = None;
+            self.cpu_ready = false;
             self.cpu_hist.clear();
         }
-        let now = std::time::Instant::now();
         let collected = self.pdh.collect();
-        let fresh = self.last_cpu.is_some_and(|t| now.duration_since(t).as_secs() < 10);
-        if !fresh {
-            self.cpu_hist.clear();
-        }
-        self.last_cpu = collected.then_some(now);
+        let fresh = std::mem::replace(&mut self.cpu_ready, collected);
+        let gpu_fresh = std::mem::replace(&mut self.gpu_ready, collected);
         let mut s = Snapshot {
             utility,
+            cpu_pending: collected && !fresh && self.pdh.cpu.is_some(),
+            gpu_pending: collected && !gpu_fresh && self.pdh.gpu_engine.is_some(),
             ..Default::default()
         };
         // PDH computes busy time from successive Windows idle-time counters.
         // Only valid intervals contribute. Gaps must not look like idle CPUs.
         if collected && fresh {
             s.cpu = self.pdh.cpu.and_then(|c| self.pdh.value(c)).and_then(cpu_percent);
-        }
-        if let (Some(f), Some(p)) = (self.pdh.freq, self.pdh.perf) {
-            if let (Some(f), Some(p)) = (self.pdh.value(f), self.pdh.value(p)) {
-                s.cpu_mhz = (f * p / 100.0) as f32;
+            if let (Some(f), Some(p)) = (self.pdh.freq, self.pdh.perf) {
+                if let (Some(f), Some(p)) = (self.pdh.value(f), self.pdh.value(p)) {
+                    s.cpu_mhz = (f * p / 100.0) as f32;
+                }
             }
         }
         if let Some(c) = self.pdh.cores.filter(|_| collected && fresh) {
             let mut cores: Vec<((u32, u32), f32)> = Vec::new();
             self.pdh.each(c, |name, v| {
                 // instance names look like "0,5" = (group, thread); skip "_Total" and "0,_Total"
-                let Some((g, i)) = name.split_once(',') else { return };
+                let Some((g, i)) = name.split_once(',') else {
+                    return;
+                };
                 if let (Ok(g), Ok(i)) = (g.parse(), i.parse()) {
                     if let Some(value) = cpu_percent(v) {
                         cores.push(((g, i), value));
@@ -201,16 +287,18 @@ impl Monitor {
             dwLength: size_of::<MEMORYSTATUSEX>() as u32,
             ..Default::default()
         };
-        if unsafe { GlobalMemoryStatusEx(&mut ms) }.is_ok() {
-            s.ram_total = ms.ullTotalPhys;
-            s.ram_used = ms.ullTotalPhys - ms.ullAvailPhys;
+        if unsafe { GlobalMemoryStatusEx(&mut ms) }.is_ok()
+            && ms.ullTotalPhys > 0
+            && ms.ullAvailPhys <= ms.ullTotalPhys
+        {
+            s.ram = Some((ms.ullTotalPhys - ms.ullAvailPhys, ms.ullTotalPhys));
         }
         let mut pi = PERFORMANCE_INFORMATION {
             cb: size_of::<PERFORMANCE_INFORMATION>() as u32,
             ..Default::default()
         };
         if unsafe { GetPerformanceInfo(&mut pi, pi.cb) }.is_ok() {
-            s.processes = pi.ProcessCount;
+            s.processes = Some(pi.ProcessCount);
         }
         s.uptime_s = unsafe { GetTickCount64() } / 1000;
 
@@ -230,8 +318,11 @@ impl Monitor {
         // Instance: "pid_1234_luid_0x00000000_0x0000D1E3_phys_0_eng_0_engtype_3D".
         // Sum all processes per engine; the adapter's % is its busiest engine (same as Task Manager).
         let mut engines: HashMap<(usize, String), (Option<usize>, f64)> = HashMap::new();
-        if let Some(c) = self.pdh.gpu_engine {
+        if let Some(c) = self.pdh.gpu_engine.filter(|_| collected && gpu_fresh) {
             self.pdh.each(c, |name, v| {
+                if !v.is_finite() || v < 0.0 {
+                    return;
+                }
                 let (Some(luid), Some(eng), Some(ty)) = (
                     between(name, "luid_", "_phys_"),
                     between(name, "_phys_", "_engtype_"),
@@ -240,16 +331,18 @@ impl Monitor {
                     return;
                 };
                 let Some(ai) = find(luid) else { return };
-                let e = engines.entry((ai, eng.to_string())).or_insert((engine_kind(ty), 0.0));
+                let e = engines
+                    .entry((ai, eng.to_string()))
+                    .or_insert((engine_kind(ty), 0.0));
                 e.1 += v;
             });
         }
-        let mut kinds = vec![[0f32; ENGINE_LABELS.len()]; gpus.len()];
+        let mut kinds = vec![[None::<f32>; ENGINE_LABELS.len()]; gpus.len()];
         for ((ai, _), (kind, v)) in engines {
             let v = v.clamp(0.0, 100.0) as f32;
-            gpus[ai].util = gpus[ai].util.max(v);
+            gpus[ai].util = Some(gpus[ai].util.unwrap_or(0.).max(v));
             if let Some(k) = kind {
-                kinds[ai][k] = kinds[ai][k].max(v);
+                kinds[ai][k] = Some(kinds[ai][k].unwrap_or(0.).max(v));
                 self.adapters[ai].seen_engines[k] = true;
             }
         }
@@ -264,15 +357,17 @@ impl Monitor {
         let adapters = &self.adapters;
         let find = |luid: &str| adapters.iter().position(|a| a.luid.eq_ignore_ascii_case(luid));
         for (counter, shared) in [(self.pdh.gpu_dedicated, false), (self.pdh.gpu_shared, true)] {
-            let Some(c) = counter else { continue };
+            let Some(c) = counter.filter(|_| collected) else {
+                continue;
+            };
             self.pdh.each(c, |name, v| {
                 let Some(ai) = between(name, "luid_", "_phys").and_then(find) else {
                     return;
                 };
                 if shared {
-                    gpus[ai].shared_used += v as u64;
+                    accumulate_bytes(&mut gpus[ai].shared_used, v);
                 } else {
-                    gpus[ai].vram_used += v as u64;
+                    accumulate_bytes(&mut gpus[ai].vram_used, v);
                 }
             });
         }
@@ -280,10 +375,10 @@ impl Monitor {
         s.gpus = gpus;
 
         push(&mut self.cpu_hist, s.cpu.unwrap_or(f32::NAN));
-        push(&mut self.ram_hist, s.ram_pct());
+        push(&mut self.ram_hist, s.ram_pct().unwrap_or(f32::NAN));
         for (i, g) in s.gpus.iter().enumerate() {
-            push(&mut self.gpu_hist[i], g.util);
-            push(&mut self.vram_hist[i], g.vram_pct());
+            push(&mut self.gpu_hist[i], g.util.unwrap_or(f32::NAN));
+            push(&mut self.vram_hist[i], g.vram_pct().unwrap_or(f32::NAN));
         }
         self.sensors
             .tick(s.main_gpu.and_then(|i| self.adapters.get(i)).map(|a| a.id));
@@ -386,12 +481,24 @@ impl Pdh {
         pdh.set_cpu_mode(crate::features::enabled(crate::features::UTILITY));
         pdh.freq = pdh.add(w!("\\Processor Information(_Total)\\Processor Frequency"));
         pdh.perf = pdh.add(w!("\\Processor Information(_Total)\\% Processor Performance"));
-        pdh.gpu_engine = pdh.add(w!("\\GPU Engine(*)\\Utilization Percentage"));
-        pdh.gpu_dedicated = pdh.add(w!("\\GPU Adapter Memory(*)\\Dedicated Usage"));
-        pdh.gpu_shared = pdh.add(w!("\\GPU Adapter Memory(*)\\Shared Usage"));
-        // Rate counters need two samples; take the first now so the first tick already has values
-        pdh.collect();
+        pdh.bind_gpu();
         pdh
+    }
+
+    fn bind_gpu(&mut self) {
+        for handle in [
+            self.gpu_engine.take(),
+            self.gpu_dedicated.take(),
+            self.gpu_shared.take(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            unsafe { PdhRemoveCounter(handle) };
+        }
+        self.gpu_engine = self.add(w!("\\GPU Engine(*)\\Utilization Percentage"));
+        self.gpu_dedicated = self.add(w!("\\GPU Adapter Memory(*)\\Dedicated Usage"));
+        self.gpu_shared = self.add(w!("\\GPU Adapter Memory(*)\\Shared Usage"));
     }
 
     pub fn value(&self, c: PDH_HCOUNTER) -> Option<f64> {
@@ -477,15 +584,16 @@ impl Drop for Pdh {
     }
 }
 
-fn enum_adapters() -> Vec<Adapter> {
+fn enum_adapters() -> Option<Vec<Adapter>> {
     let mut out: Vec<Adapter> = Vec::new();
-    let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else {
-        return out;
-    };
-    let mut i = 0;
-    while let Ok(a) = unsafe { factory.EnumAdapters1(i) } {
-        i += 1;
-        let Ok(d) = (unsafe { a.GetDesc1() }) else { continue };
+    let factory = unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }.ok()?;
+    for i in 0.. {
+        let a = match unsafe { factory.EnumAdapters1(i) } {
+            Ok(a) => a,
+            Err(e) if e.code() == DXGI_ERROR_NOT_FOUND => break,
+            Err(_) => return None,
+        };
+        let d = unsafe { a.GetDesc1() }.ok()?;
         if d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0 || d.VendorId == MICROSOFT_VENDOR_ID {
             continue;
         }
@@ -509,12 +617,15 @@ fn enum_adapters() -> Vec<Adapter> {
             seen_engines: Default::default(),
         });
     }
-    out
+    Some(out)
 }
 
 fn cpu_name() -> String {
-    hardware_string(w!("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0"), w!("ProcessorNameString"))
-        .unwrap_or_else(|| "CPU".into())
+    hardware_string(
+        w!("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0"),
+        w!("ProcessorNameString"),
+    )
+    .unwrap_or_else(|| "CPU".into())
 }
 
 pub(crate) fn hardware_string(key: PCWSTR, name: PCWSTR) -> Option<String> {
@@ -565,11 +676,15 @@ mod tests {
             monitor.tick();
             let time = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis();
             let s = &monitor.snap;
-            let gpu = s.main_gpu().map(|gpu| format!("{:.1}", gpu.util)).unwrap_or_default();
+            let gpu = s
+                .main_gpu()
+                .and_then(|gpu| gpu.util)
+                .map(|v| format!("{v:.1}"))
+                .unwrap_or_default();
             let u = monitor.pdh.value(utility).unwrap();
             let b = monitor.pdh.value(busy).unwrap();
             assert_eq!(s.cpu, cpu_percent(if s.utility { u } else { b }));
-            println!("{time},{u:.1},{b:.1},{:.1},{gpu}", s.ram_pct());
+            println!("{time},{u:.1},{b:.1},{:.1},{gpu}", s.ram_pct().unwrap());
         }
     }
 
@@ -589,6 +704,91 @@ mod tests {
         assert!(monitor.cpu_hist.back().unwrap().is_nan());
     }
 
+    fn adapter(id: u32, vram_total: u64) -> Adapter {
+        Adapter {
+            name: "Test GPU".into(),
+            luid: format!("fixture-{id}"),
+            id: windows::Win32::Foundation::LUID {
+                LowPart: id,
+                HighPart: -1,
+            },
+            vram_total,
+            seen_engines: Default::default(),
+        }
+    }
+
+    #[test]
+    fn gpu_history_follows_identity_and_vram_capacity() {
+        let mut m = Monitor::new();
+        m.refresh_adapters(vec![adapter(1, 200), adapter(2, 300)]);
+        m.adapters[0].seen_engines[1] = true;
+        for (i, value) in [11., 22.].into_iter().enumerate() {
+            m.gpu_hist[i].push_back(value);
+            m.vram_hist[i].push_back(value);
+        }
+        m.refresh_adapters(vec![adapter(2, 300), adapter(1, 400)]);
+        assert_eq!(m.gpu_hist[0], [22.]);
+        assert_eq!(m.gpu_hist[1], [11.]);
+        assert_eq!(m.vram_hist[0], [22.]);
+        assert!(m.vram_hist[1].is_empty());
+        assert!(m.adapters[1].seen_engines[1]);
+        m.gpu_ready = true;
+        m.refresh_adapters(vec![adapter(2, 300), adapter(3, 400)]);
+        assert!(!m.gpu_ready && m.gpu_hist[1].is_empty());
+        assert!(!m.adapters[1].seen_engines[1]);
+        m.refresh_adapters(vec![]);
+        assert!(m.gpu_hist.is_empty() && m.vram_hist.is_empty());
+    }
+
+    #[test]
+    fn missing_counters_are_gaps_and_real_zero_is_idle() {
+        let s = Snapshot::default();
+        assert_eq!(s.ram_pct(), None);
+        assert_eq!(s.processes, None);
+        let mut m = Monitor::new();
+        m.refresh_at = None;
+        m.refresh_adapters(vec![adapter(1, 1000)]);
+        m.adapters[0].seen_engines[0] = true;
+        m.pdh.gpu_engine = None;
+        m.pdh.gpu_dedicated = None;
+        m.pdh.gpu_shared = None;
+        m.tick();
+        let gpu = m.snap.main_gpu().unwrap();
+        assert!(!m.snap.gpu_pending);
+        assert_eq!(gpu.util, None);
+        assert_eq!(gpu.engines, [(0, None)]);
+        assert_eq!(gpu.shared_used, None);
+        assert_eq!(gpu.vram_pct(), None);
+        assert!(m.gpu_hist[0][0].is_nan() && m.vram_hist[0][0].is_nan());
+        let mut bytes = None;
+        for invalid in [f64::NAN, f64::INFINITY, -1.] {
+            accumulate_bytes(&mut bytes, invalid);
+            assert_eq!(bytes, None);
+        }
+        accumulate_bytes(&mut bytes, 0.);
+        assert_eq!(bytes, Some(0));
+        assert_eq!(pct(bytes.unwrap(), 1000), Some(0.));
+    }
+
+    #[test]
+    fn a_long_gap_discards_all_old_samples_and_restarts_rates() {
+        let mut m = Monitor::new();
+        m.tick();
+        m.tick();
+        assert_eq!(m.ram_hist.len(), 2);
+        m.last_tick = Some(Instant::now() - Duration::from_secs(11));
+        m.tick();
+        assert_eq!(m.cpu_hist.len(), 1);
+        assert!(m.cpu_hist[0].is_nan());
+        assert_eq!(m.ram_hist.len(), 1);
+        assert!(m.gpu_hist.iter().all(|h| h.len() == 1 && h[0].is_nan()));
+        assert!(m.vram_hist.iter().all(|h| h.len() == 1));
+        m.resume();
+        assert!(m.cpu_hist.is_empty() && m.ram_hist.is_empty());
+        assert!(m.gpu_hist.iter().chain(&m.vram_hist).all(Ring::is_empty));
+        assert!(m.snap.ram.is_none() && m.snap.gpus.is_empty());
+    }
+
     #[test]
     fn history_keeps_the_last_minute_in_order() {
         let mut history = Ring::new();
@@ -602,17 +802,17 @@ mod tests {
     #[test]
     fn memory_usage_handles_large_counters_and_missing_capacity() {
         let gib = 1_u64 << 30;
-        assert_eq!(pct(12 * gib, 32 * gib), 37.5);
-        assert_eq!(pct(0, 0), 0.0);
+        assert_eq!(pct(12 * gib, 32 * gib), Some(37.5));
+        assert_eq!(pct(0, 0), None);
     }
 
     #[test]
     fn windows_sampler_records_one_sample_per_tick() {
         let mut monitor = Monitor::new();
         monitor.tick();
-        assert!(monitor.snap.ram_total > 0);
+        assert!(monitor.snap.ram.is_some());
         assert_eq!(monitor.cpu_hist.len(), 1);
-        assert_eq!(monitor.ram_hist.back(), Some(&monitor.snap.ram_pct()));
+        assert_eq!(monitor.ram_hist.back(), monitor.snap.ram_pct().as_ref());
         assert_eq!(monitor.gpu_hist.len(), monitor.snap.gpus.len());
         assert!(monitor.gpu_hist.iter().all(|h| h.len() == 1));
     }
