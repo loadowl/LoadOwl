@@ -193,6 +193,24 @@ pub(super) unsafe fn target(
     })
 }
 
+pub(super) fn dimensions(width: i32, scale: f32, profile: Profile) -> (i32, i32) {
+    let p = |n| px(n, scale);
+    // Keep both shell borders visible, including at fractional display scales.
+    let margin = (width / 12).clamp(p(2.), p(8.)) + p(1.);
+    let w = (width - 2 * margin).min(p(88.));
+    let preferred = if w < p(36.) {
+        p(42.)
+    } else {
+        ((w + 2 * p(1.)) / 4 + p(26.)).clamp(p(34.), p(40.))
+    };
+    let preferred = if profile.compact_spacing() {
+        preferred - p(4.)
+    } else {
+        preferred
+    };
+    (w, preferred)
+}
+
 // Use the first suitable gap from the requested end. Compress the row height
 // temporarily when another app opens, without changing the display profile.
 fn place(
@@ -208,20 +226,8 @@ fn place(
     }
     let p = |n| px(n, scale);
     let inset = p([0., 16., 32., 64.][profile.inset as usize]);
-    // Keep both shell borders visible, including at fractional display scales.
     let width = area.right - area.left;
-    let margin = (width / 12).clamp(p(2.), p(8.)) + p(1.);
-    let w = (width - 2 * margin).min(p(88.));
-    let preferred = if w < p(36.) {
-        p(42.)
-    } else {
-        ((w + 2 * p(1.)) / 4 + p(26.)).clamp(p(34.), p(40.))
-    };
-    let preferred = if profile.compact_spacing() {
-        preferred - p(4.)
-    } else {
-        preferred
-    };
+    let (w, preferred) = dimensions(width, scale, profile);
     let min_row = if w < p(36.) { p(34.) } else { p(25.) };
     let mut start = area.top;
     let mut best = None;

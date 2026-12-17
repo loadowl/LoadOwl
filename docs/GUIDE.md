@@ -48,13 +48,15 @@ Open **Settings → General**. The default readings use Windows counters and dri
 
 ![General with power and temperature on and optional collection off](settings-general.png)
 
+Settings opens on the display where you invoked the widget. If the window is too small for the controls, use the scrollbars or the mouse wheel. **Tab** and **Shift+Tab** move between controls and bring the focused control into view. On a button, **Page Up** and **Page Down** scroll the page. Press **Alt** to see tab shortcuts.
+
 Turn on **App ranking** to show the Apps tab. LoadOwl samples apps only while the Apps tab is open and Settings is visible. Minimizing Settings stops the worker and clears the results. Restoring Settings keeps the search and sort order and starts a fresh sample. Leaving Apps also stops the worker. **Start with Windows** appears below Network speeds and starts enabled for the portable app. On the first run of this version, including an upgrade from an older preview, LoadOwl adds a sign-in entry for the current account if one is missing. Clear the checkbox to remove it. Your choice survives restarts. If another copy is registered, General shows **Startup points to another copy**. Choose **Use this version** to start the running copy at sign-in. Leave the setting alone when testing a temporary preview.
 
 Expand [General → Advanced](settings-advanced.png) for two CPU options. **Processor utility** accounts for CPU speed. Leave it off for busy time, the fraction of the interval the processors spent working. **CPU core bars** adds one dashboard bar per logical processor. Both options start off.
 
 ## Show LoadOwl on multiple monitors
 
-Open **Settings → Taskbar**. Use **Show widget on** to select **Primary only**, **All taskbars** (the default) or **Custom selection**. Select a monitor and toggle **Show on this display** to include or exclude it. Keep at least one selected. You can switch to **All taskbars** or **Primary only** and return to **Custom selection** later. Your previous choices for this setup are still there.
+Open **Settings → Taskbar**. Use **Show widget on** to select **Primary only**, **All taskbars** (the default) or **Custom selection**. Select a monitor and toggle **Show on this display** (**Show here** in a narrow window) to include or exclude it. Keep at least one selected. You can switch to **All taskbars** or **Primary only** and return to **Custom selection** later. Your previous choices for this setup are still there.
 
 LoadOwl remembers the selection for each group of connected monitors. For example, choose just the large screen at work. The first time you dock at home, LoadOwl shows up on **All taskbars**. Pick the screens you want there. When you return to work, your office selection comes back automatically, even after restarting LoadOwl.
 
@@ -67,14 +69,16 @@ Each selected taskbar uses one shared layout, appearance, set of readings and th
 | Control | What you can change |
 | --- | --- |
 | Readings | Toggle metrics and load bars across all selected taskbars. |
-| Background opacity | Adjust the surface from 25% to 100%. Text and bars stay opaque. |
+| Background opacity | Drag to preview 25% to 100% and release to save. Text and bars stay opaque. High contrast uses 100% and keeps your previous setting for other skins. |
 | Position | Choose the notification area or the left edge, then move inward by 0, 16, 32 or 64 pixels at 100% scale. The left edge requires centered taskbar icons. |
 | Appearance | Choose a skin, compact or comfortable spacing, accent and threshold colors. Windows contrast themes take priority. |
 | Reset widget | Restore shared widget defaults and keep the current display selection. |
 
 On upgrade, the primary display’s settings become the shared design. Power is available on the dashboard even with its taskbar checkbox cleared. Choose **Midnight Navy** and **Skin default** for the owl colors.
 
-Settings shows a live preview. Quick menu changes save immediately. Press **Esc** to close the menu. Click a bar to open details in the same skin. **Ctrl+Alt+Shift+L** opens the native menu on the display under the pointer when the shortcut is available. Use the arrow keys and **Enter** to make a selection.
+The live preview follows the selected taskbar's orientation. Look for the stacked preview on the right when the taskbar is vertical. **Auto-fit** means LoadOwl temporarily tightened the spacing or hid some readings to fit the available space. Your saved choices return when there is room again.
+
+Quick menu changes save immediately. Press **Esc** to close the menu. Click a bar to open details in the same skin. **Ctrl+Alt+Shift+L** opens the native menu on the display under the pointer when the shortcut is available. Use the arrow keys and **Enter** to make a selection.
 
 If a monitor has no Windows taskbar, enable **Show my taskbar on all displays** under **Settings → Personalization → Taskbar → Taskbar behaviors**.
 
@@ -124,7 +128,7 @@ The dashboard shows total GPU usage, VRAM, shared memory and the activity chart.
 
 ![Default metrics and percentage thresholds on the primary display](settings-metrics.png)
 
-Most changes take effect immediately. Expand **Taskbar → Position and thresholds**. For each reading, enter both limits with the warning below the critical level. You can switch tabs or displays while editing. An unfinished temperature pair keeps its original unit even if you switch between °C and °F. Choose **Save thresholds** or press **Enter** before closing Settings. Clear both boxes to remove a custom threshold pair. **Restore thresholds** resets all six pairs for all displays and keeps your metric selection. Power highlighting starts off. For CPU and GPU temperatures, blank fields use the dashboard’s automatic colors. The widget and dashboard share your custom temperature thresholds. Changing these limits affects highlighting only.
+Most changes take effect immediately. Expand **Taskbar → Position and thresholds**. For each reading, enter both limits with the warning below the critical level. You can switch tabs or displays while editing. An unfinished temperature pair keeps its original unit even if you switch between °C and °F. Choose **Save thresholds** or press **Enter** before closing Settings. If a pair is invalid, LoadOwl selects the field to correct and shows the range for that reading. Clear both boxes to remove a custom threshold pair. **Restore thresholds** resets all six pairs for all displays and keeps your metric selection. Power highlighting starts off. For CPU and GPU temperatures, blank fields use the dashboard’s automatic colors. The widget and dashboard share your custom temperature thresholds. Changing these limits affects highlighting only.
 
 ## Show network speeds
 
@@ -152,7 +156,7 @@ The dashboard shows battery status, the selected power reading and separate CPU 
 | Peak | Highest observed sample for that source since launch. Sampling runs about every three seconds and can miss brief spikes. Changing GPU adapters resets the GPU peak. |
 | Rated max | A published limit for the exact CPU model or the maximum reported by the graphics driver. A dash means no verified limit. |
 
-**CPU · THRM** identifies a CPU-related firmware zone on [verified hardware](HARDWARE.md#dashboard-temperatures). The CPU limit applies to the processor junction. A firmware zone can lag or differ from junction temperature.
+**CPU · THRM** identifies a CPU-related firmware zone on [verified hardware](HARDWARE.md#dashboard-temperatures). The CPU limit applies to the processor junction. A firmware zone can lag or differ from junction temperature. **No verified sensor** means LoadOwl cannot link a firmware sensor to the CPU on this PC. A dash in **Current** means there is no fresh reading. A processor can have a known rated limit even when its current temperature is unavailable.
 
 CPU, GPU and RAM load use the shared warning and critical colors, starting at 60% and 85% by default. With no custom temperature limits, **Current** and **Peak** are highlighted at 80% and 90% of the rated maximum in Celsius. Where the rating is unknown, the visual thresholds are 80°C and 90°C. These are display preferences only. **Taskbar → Position and thresholds** overrides them for all displays. Switching to Fahrenheit preserves the same limits.
 
@@ -164,7 +168,7 @@ CPU, GPU and RAM load use the shared warning and critical colors, starting at 60
 | CPU°, GPU°, ZONE | Verified CPU temperature, graphics temperature or a thermal zone. Automatic temperature prefers the GPU, then the hottest available zone. A zone may cover several devices. |
 | PWR, TEMP | Generic labels when the source has no short name or no reading is available. |
 
-Choose **More sensors** or press **Enter** in the popup to see GPU Copy and Compute activity, original sensor names, sources and values. A dot marks the source in use when selection is automatic. Click a row or use the arrow keys and **Enter** to pin it across all displays. **Page Up** and **Page Down** move between pages. Choose **Automatic** for that category to reset it. **Esc** returns to the summary, then closes the popup. A missing pinned source stays selected and displays a dash.
+Choose **More sensors** or press **Enter** in the popup to see GPU Copy and Compute activity, original sensor names, sources and values. A dot marks the source in use when selection is automatic. Click a row or use the arrow keys and **Enter** to pin it across all displays. Short screens show fewer sensors on each page to keep the text readable. **Page Up** and **Page Down** move one visible page at a time. Choose **Automatic** for that category to reset it. **Esc** returns to your previous position in the summary. Press it again to close the popup. A missing pinned source stays selected and displays a dash.
 
 APU and socket meters remain separate in **More sensors**. If you pin Socket Power and the raw readings match for five consecutive samples with changing power, its dashboard label includes APU until they diverge. Component readings can overlap. Adding them can overstate consumption.
 

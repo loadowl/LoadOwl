@@ -8,6 +8,17 @@
 
 # Preview verification
 
+## Phase C interface checks
+
+The development build includes the following checks in `cargo test --locked`.
+
+- Fit Settings inside a small work area on a secondary display with negative coordinates. On the isolated desktop, shrink the actual Settings window, check both native scrollbars, tab to Reset and scroll with the wheel.
+- Rotate a simulated taskbar to a side edge and back. Check preview placement, threshold drafts across unit changes, focus after a validation error and the opacity value during a drag. Switch to high contrast and back to verify the original opacity survives.
+- Check the dashboard and sensor view at 100%, 125%, 150%, 200% and 225% scale. Verify the sensor rows and navigation fit a short window and Page Down and Page Up use the visible row count.
+- Distinguish an unverified CPU sensor from missing data on verified firmware. Preserve independent rated limits. Re-select the Apps tab while filtering and check that the query survives.
+
+These tests simulate monitor rotation. The [physical checks](#remaining-hardware-checks) are tracked separately.
+
 ## Phase B performance checks
 
 The development build keeps the one-second widget refresh. These checks exercise the work done at each refresh.

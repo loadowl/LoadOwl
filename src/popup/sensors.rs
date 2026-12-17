@@ -13,6 +13,8 @@ const PAGE: usize = 10;
 #[derive(Default)]
 struct Panel {
     open: bool,
+    page_size: usize,
+    saved_offset: i32,
     selected: usize,
     choices: Vec<Pin>,
     targets: Vec<(RECT, Action)>,
@@ -106,7 +108,18 @@ fn thermal_table(d: &mut Doc, rows: &[ThermalRow], limits: Limits) {
     d.y += d.p(20.);
     for row in rows {
         d.c.text_fit(d.x, d.y, d.p(94.), d.p(18.), &row.label, d.colors.text);
+        if row.unmapped {
+            d.c.text_right(
+                ends[1],
+                d.y,
+                tr!("No verified sensor", "Chưa xác minh"),
+                d.colors.dim,
+            );
+        }
         for (i, value) in [row.current, row.peak, row.rated].into_iter().enumerate() {
+            if row.unmapped && i < 2 {
+                continue;
+            }
             let Some(c) = value else {
                 d.c.text_right(ends[i], d.y, "—", d.colors.dim);
                 continue;
@@ -264,7 +277,21 @@ pub(super) fn dashboard(d: &mut Doc, pad: i32, footer: i32, more_y: i32, m: &Mon
     }
 }
 
-pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
+pub(super) fn row_count(hub: &crate::sensors::Hub) -> usize {
+    [(POWER, true), (TEMPERATURE, false)]
+        .into_iter()
+        .filter(|(flag, _)| enabled(*flag))
+        .map(|(_, power)| 1 + hub.row_count(power))
+        .sum::<usize>()
+        .min(PAGE)
+}
+
+// Prefer fewer rows to shrinking the whole table on a short desktop.
+fn capacity(available: i32, row_height: i32, count: usize) -> usize {
+    (available.max(0) as usize / row_height.max(1) as usize).clamp(1, count.clamp(1, PAGE))
+}
+
+pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32, available_height: i32) -> i32 {
     let hub = &m.sensors;
     d.w = d.c.w - 2 * pad;
     let mut rows = Vec::new();
@@ -370,11 +397,19 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
         );
         return d.y + d.p(28.) + pad;
     }
-    let start = selected / PAGE * PAGE;
-    let pages = rows.len().div_ceil(PAGE);
+    let narrow = d.w < d.p(580.);
+    let row_h = d.p(if narrow { 38. } else { 32. });
+    // Header, instructions, column titles and navigation are always visible.
+    let chrome = d.y + d.p(30.) + d.p(19.) + 2 * d.p(10.) + d.p(23.) + d.p(28.) + pad;
+    let page_size = capacity(available_height - chrome, row_h, rows.len());
+    if d.c.h > 1 {
+        PANEL.with_borrow_mut(|p| p.page_size = page_size);
+    }
+    let start = selected / page_size * page_size;
+    let pages = rows.len().div_ceil(page_size);
     d.header(
         tr!("Hardware sensors", "Cảm biến"),
-        &format!("{} / {pages}", start / PAGE + 1),
+        &format!("{} / {pages}", start / page_size + 1),
         d.colors.accent,
     );
     d.line(
@@ -385,15 +420,14 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
             )
         } else {
             tr!(
-                "Choose a taskbar source with a click or ↑ ↓ and Enter.",
-                "Chọn nguồn trên thanh tác vụ bằng chuột hoặc ↑ ↓ và Enter."
+                "Click or use ↑ ↓ and Enter.  •  Auto source",
+                "Chọn bằng chuột hoặc ↑ ↓ và Enter.  •  Tự động"
             )
         },
         "",
     );
     d.y += d.p(10.);
     let x = d.x;
-    let narrow = d.w < d.p(580.);
     let source = x + d.p(338.);
     let right = x + d.w - d.p(9.);
     d.c.font(&d.title);
@@ -407,15 +441,14 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
     }
     d.c.text_right(right, d.y, tr!("Reading", "Giá trị"), d.colors.text);
     d.y += d.p(23.);
-    let row_h = d.p(32.);
-    for (i, row) in rows.iter().enumerate().skip(start).take(PAGE) {
-        let y = d.y + d.p(7.);
+    for (i, row) in rows.iter().enumerate().skip(start).take(page_size) {
+        d.c.font(&d.body);
+        let y = d.y + (row_h - d.c.measure("0").1) / 2;
         if i == selected {
             d.c.fill(x, d.y, d.w, row_h, d.colors.panel);
             d.c.fill(x, d.y, d.p(3.).max(1), row_h, d.colors.accent);
         }
         target(d, x, d.y, d.w, row_h, Action::Choose(i));
-        d.c.font(&d.body);
         if row.chosen {
             d.c.text(x + d.p(8.), y, "✓", d.colors.accent);
         }
@@ -425,15 +458,15 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
                 x + d.p(24.),
                 d.y,
                 label_w,
-                d.p(16.),
+                d.p(18.),
                 &row.label,
                 d.colors.text,
             );
             d.c.text_fit(
                 x + d.p(24.),
-                d.y + d.p(15.),
+                d.y + d.p(18.),
                 label_w,
-                d.p(16.),
+                d.p(18.),
                 row.source,
                 d.colors.dim,
             );
@@ -448,7 +481,7 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
         }
         d.y += row_h;
     }
-    d.y += row_h * (PAGE - rows.len().saturating_sub(start).min(PAGE)) as i32 + d.p(10.);
+    d.y += row_h * (page_size - rows.len().saturating_sub(start).min(page_size)) as i32 + d.p(10.);
     button(
         d,
         x,
@@ -465,7 +498,7 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
             Action::Prev,
         );
     }
-    if start + PAGE < rows.len() {
+    if start + page_size < rows.len() {
         button(
             d,
             x + d.w - (d.w / 3).min(d.p(142.)),
@@ -476,6 +509,15 @@ pub(super) fn details(d: &mut Doc, m: &Monitor, pad: i32) -> i32 {
     }
     d.y + d.p(28.) + pad
 }
+#[test]
+fn short_displays_page_at_the_original_font_size() {
+    assert_eq!(capacity(160, 32, 40), 5);
+    assert_eq!(capacity(160, 38, 40), 4);
+    assert_eq!(capacity(1000, 32, 3), 3);
+    assert_eq!(capacity(1000, 32, 40), 10);
+    assert_eq!(capacity(-8, 32, 40), 1);
+}
+
 fn move_by(n: isize) {
     PANEL.with_borrow_mut(|p| {
         p.selected = p
@@ -500,8 +542,18 @@ fn act(action: Action) {
         }
         Action::Toggle => {
             let open = !expanded();
+            let offset = if open {
+                OFFSET.get()
+            } else {
+                PANEL.with_borrow(|p| p.saved_offset)
+            };
             reset();
-            PANEL.with_borrow_mut(|p| p.open = open);
+            PANEL.with_borrow_mut(|p| {
+                p.open = open;
+                p.saved_offset = offset;
+                p.focus = (!open).then_some(Action::Toggle);
+            });
+            OFFSET.set(if open { 0 } else { offset });
         }
         Action::Choose(i) => {
             let Some(pin) = PANEL.with_borrow(|p| p.choices.get(i).cloned()) else {
@@ -516,8 +568,10 @@ fn act(action: Action) {
             unsafe { crate::overlay::redraw() };
             crate::settings::preferences_changed();
         }
-        Action::Prev => return move_by(-(PAGE as isize)),
-        Action::Next => return move_by(PAGE as isize),
+        Action::Prev | Action::Next => {
+            let step = PANEL.with_borrow(|p| p.page_size.max(1)) as isize;
+            return move_by(if action == Action::Prev { -step } else { step });
+        }
     }
     refresh();
 }
@@ -736,6 +790,30 @@ pub(crate) unsafe fn exercise_sensors(bar: HWND) {
     assert_eq!(with_monitor(|m| m.sensors.automatic(true)), Some(true));
     refresh();
     paint();
+    with_monitor(|m| {
+        for s in [1., 1.25, 1.5, 2., 2.25] {
+            let w = px(392., s);
+            let h = px(416., s);
+            let measured = draw_with_limit(&Canvas::new(w, 1), s, m, h);
+            assert!(measured <= h);
+            assert_eq!(draw(&Canvas::new(w, measured), s, m), measured);
+            PANEL.with_borrow(|p| {
+                assert!(p.page_size > 0 && p.page_size < PAGE);
+                assert!(p
+                    .targets
+                    .iter()
+                    .all(|(r, _)| r.left >= 0 && r.right <= w && r.top >= 0 && r.bottom <= h));
+            });
+        }
+    })
+    .unwrap();
+    refresh();
+    paint();
+    let count = PANEL.with_borrow(|p| p.page_size);
+    key(VK_NEXT);
+    assert_eq!(PANEL.with_borrow(|p| p.selected), count);
+    key(VK_PRIOR);
+    assert_eq!(PANEL.with_borrow(|p| p.selected), 0);
     key(VK_END);
     assert!(PANEL.with_borrow(|p| p.selected >= 20));
     key(VK_RETURN);

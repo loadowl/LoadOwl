@@ -390,14 +390,16 @@ unsafe fn paint(h: HWND) {
         }
         let font = Font::new(px(13., s).min(row * 3 / 4), 400);
         c.font(&font);
-        let title = if displays::current_mode() == displays::ALL {
-            tr!("Show on all displays", "Hiện trên mọi màn hình")
-        } else {
-            tr!("Show on taskbar", "Hiện trên thanh tác vụ")
+        let title = match displays::current_mode() {
+            displays::ALL => tr!("Show on all displays", "Hiện trên mọi màn hình"),
+            displays::PRIMARY => tr!("Show on primary display", "Hiện trên màn hình chính"),
+            _ => tr!("Show on selected displays", "Hiện trên màn hình đã chọn"),
         };
-        c.text(
+        c.text_fit(
             pad,
             row_y(2, row) - (row * 4 / 5 + c.measure(title).1) / 2,
+            c.w - 2 * pad,
+            row,
             title,
             p.dim,
         );
@@ -418,6 +420,18 @@ pub(crate) unsafe fn menu_key(msg: &MSG) -> bool {
     KEYBOARD.set(true);
     match VIRTUAL_KEY(msg.wParam.0 as u16) {
         VK_ESCAPE => close(),
+        VK_HOME | VK_END => {
+            if let Ok(button) = GetDlgItem(
+                Some(h),
+                if msg.wParam.0 == VK_HOME.0 as usize {
+                    ID_DETAILS
+                } else {
+                    ID_EXIT
+                } as i32,
+            ) {
+                let _ = SetFocus(Some(button));
+            }
+        }
         VK_UP | VK_DOWN | VK_TAB => {
             let backwards = msg.wParam.0 == VK_UP.0 as usize
                 || (msg.wParam.0 == VK_TAB.0 as usize && GetKeyState(VK_SHIFT.0 as i32) < 0);

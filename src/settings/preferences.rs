@@ -74,6 +74,8 @@ struct State {
     screen: Option<u64>,
     screens: Vec<Display>,
     profile: Profile,
+    pending_opacity: Option<u32>,
+    contrast: bool,
     active: Vec<u64>,
     mode: u32,
     setup_note: &'static str,
@@ -239,10 +241,6 @@ pub(super) unsafe fn localize() {
             tr!("Custom selection", "Tùy chọn màn hình"),
         ],
     );
-    label(
-        VISIBLE,
-        tr!("Show on this display", "Hiển thị trên màn hình này"),
-    );
     items(INSET, ["0 px", "16 px", "32 px", "64 px"]);
     items(SKIN, displays::skins());
     items(SPACING, displays::spacing());
@@ -319,10 +317,72 @@ pub(super) unsafe fn show_page(next: u32) {
         };
         show(id, visible);
     }
+    if next == DISPLAYS {
+        // The same reading checkboxes appear in two different arrangements.
+        // Native Tab and Shift+Tab follow child-window order.
+        let mut previous = control(NAV + PAGES.len() - 1);
+        let mut after = |id| {
+            let hwnd = control(id);
+            let _ = SetWindowPos(
+                hwnd,
+                Some(previous),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+            previous = hwnd;
+        };
+        if limits {
+            for id in [LIMITS, POSITION, INSET, COLORS, UPLOAD, DOWNLOAD] {
+                after(id);
+            }
+            for i in 0..6 {
+                for id in [METRIC + i, WARNING + i, CRITICAL + i] {
+                    after(id);
+                }
+            }
+            after(SAVE);
+            after(DEFAULTS);
+        } else {
+            for id in [
+                MODE,
+                SCREEN,
+                VISIBLE,
+                METRIC,
+                METRIC + 1,
+                METRIC + 3,
+                METRIC + 2,
+                METRIC + 4,
+                METRIC + 5,
+                SPEEDS,
+                SHOW_BARS,
+                LAYOUT,
+                SKIN,
+                SPACING,
+                ACCENT,
+                OPACITY,
+                LIMITS,
+                RESET,
+            ] {
+                after(id);
+            }
+        }
+    }
 }
 
 // Share the feature row grid with the main settings window. Fit the expanded
 // network and advanced sections even at the minimum client height.
+pub(super) fn general_height() -> i32 {
+    let last = if STATE.with_borrow(|s| s.advanced) {
+        9
+    } else {
+        7
+    };
+    general_y(last, 30) + 88
+}
+
 pub(super) fn general_y(row: i32, step: i32) -> i32 {
     let top = if step == 30 { 132 } else { 142 };
     let adapter = if row >= 5 && enabled(NETWORK) {
@@ -333,28 +393,37 @@ pub(super) fn general_y(row: i32, step: i32) -> i32 {
     top + row * step + adapter + (row - 5).clamp(0, 3) * 6
 }
 
+pub(super) fn side_preview() -> bool {
+    page() == DISPLAYS && STATE.with_borrow(|s| s.vertical && !s.limits)
+}
+
 pub(super) unsafe fn layout(width: i32, step: i32) {
     let left = scale(24);
     let half = (width - scale(32)) / 2;
     let right = left + half + scale(32);
+    let side = side_preview();
+    let full_taskbar = page() == DISPLAYS && step == 33 && !STATE.with_borrow(|s| s.limits);
     let place = |id, x, y, w, h| {
         // Distribute extra height between sections on a full-size frame.
-        let y = if page() == DISPLAYS && step == 33 && !STATE.with_borrow(|s| s.limits) {
+        let y = if full_taskbar {
             y + match y {
                 445.. => 44,
+                410.. if side => 25,
                 410.. => 36,
+                344.. if side => 10,
                 344.. => 29,
+                318.. if side => 2,
                 318.. => 25,
-                241.. => 14,
+                241.. if !side => 14,
                 _ => 0,
             }
         } else {
             y
         };
-        let _ = MoveWindow(control(id), x, scale(y), w, scale(h), true);
+        viewport::place(id, x, scale(y), w, scale(h));
     };
     let field = |name, id, x, y, w| {
-        let caption = scale(140);
+        let caption = scale(if w < scale(345) { 123 } else { 140 });
         place(name, x, y + 3, caption - scale(4), 25);
         place(id, x + caption, y, w - caption, 240);
     };
@@ -367,7 +436,17 @@ pub(super) unsafe fn layout(width: i32, step: i32) {
     };
     general_field(ADAPTER_LABEL, ADAPTER, y(4) + step + 1, available);
     place(START, left, y(5), scale(207), 29);
-    place(START_NOTE, column, y(5) + 5, available - scale(166), 24);
+    place(
+        START_NOTE,
+        column,
+        y(5) + 5,
+        if IsWindowVisible(control(USE_COPY)).as_bool() {
+            available - scale(166)
+        } else {
+            available
+        },
+        24,
+    );
     place(
         USE_COPY,
         column + available - scale(158),
@@ -398,12 +477,52 @@ pub(super) unsafe fn layout(width: i32, step: i32) {
         place(SAVE, left, 444, scale(180), 29);
         place(DEFAULTS, left + scale(192), 444, scale(190), 29);
     } else {
-        field(FIELD, MODE, left, 138, half);
-        place(SCREEN, right, 138, half - scale(166), 240);
-        place(VISIBLE, right + half - scale(161), 138, scale(161), 28);
+        let narrow = width < scale(820);
+        let check = scale(if narrow { 114 } else { 184 });
+        let picker = if narrow { left + scale(310) } else { right };
+        let check_left = left + width - check;
+        field(
+            FIELD,
+            MODE,
+            left,
+            138,
+            if narrow { scale(296) } else { half },
+        );
+        place(SCREEN, picker, 138, check_left - picker - scale(8), 240);
+        send(SCREEN, CB_SETDROPPEDWIDTH, scale(350) as usize, 0);
+        label(
+            VISIBLE,
+            if narrow {
+                tr!("Show here", "Hiện ở đây")
+            } else {
+                tr!("Show on this display", "Hiện trên màn hình này")
+            },
+        );
+        place(VISIBLE, check_left, 138, check, 28);
         place(SETUP_NOTE, left, 169, width, 23);
-        preview_size(width);
-        place(COLUMN, left, 241, width, 22);
+        let width = if side {
+            viewport::place(
+                PREVIEW,
+                left + width - scale(116),
+                scale(193),
+                scale(116),
+                scale(335),
+            );
+            width - scale(132)
+        } else {
+            viewport::place(
+                PREVIEW,
+                left,
+                scale(193),
+                width,
+                scale(if step == 33 { 54 } else { 43 }),
+            );
+            width
+        };
+        let half = (width - scale(32)) / 2;
+        let right = left + half + scale(32);
+        let start = if side { 212 } else { 241 };
+        place(COLUMN, left, start, width, 22);
         let step = width / 4;
         for (i, id) in [
             METRIC,
@@ -421,7 +540,7 @@ pub(super) unsafe fn layout(width: i32, step: i32) {
             place(
                 id,
                 left + (i % 4) as i32 * step,
-                264 + (i / 4) as i32 * 25,
+                start + (if side { 28 } else { 23 }) + (i / 4) as i32 * if side { 32 } else { 25 },
                 step,
                 24,
             );
@@ -455,37 +574,42 @@ pub(super) unsafe fn layout(width: i32, step: i32) {
     place(NOTE + 2, scale(246), 376, width - scale(222), 36);
 }
 
-unsafe fn preview_size(width: i32) {
-    let mut r = RECT::default();
-    let _ = GetClientRect(WINDOW.get(), &mut r);
-    let _ = MoveWindow(
-        control(PREVIEW),
-        scale(24),
-        scale(193),
-        width,
-        scale(if r.bottom >= scale(574) { 54 } else { 43 }),
-        true,
-    );
-}
-
 pub(super) fn heading(id: usize) -> bool {
     matches!(id, COLUMN | APPEARANCE)
 }
 
-pub(super) unsafe fn opacity() {
-    if page() == DISPLAYS {
-        let value = send(OPACITY, TBM_GETPOS, 0, 0) as u32;
-        if STATE.with_borrow(|s| s.profile.opacity) != value {
-            let value = value.clamp(25, 100);
-            let saved = displays::set_opacity(value);
-            STATE.with_borrow_mut(|state| state.profile.opacity = saved);
-            label(OPACITY_VALUE, &format!("{saved}%"));
-            if value != saved {
-                send(OPACITY, TBM_SETPOS, 1, saved as isize);
-                failed();
-            }
-            refresh_preview();
+pub(super) unsafe fn opacity(dragging: bool) {
+    if page() != DISPLAYS || STATE.with_borrow(|s| s.contrast) {
+        return;
+    }
+    let value = (send(OPACITY, TBM_GETPOS, 0, 0) as u32).clamp(25, 100);
+    if STATE.with_borrow(|s| s.profile.opacity) != value {
+        STATE.with_borrow_mut(|s| {
+            s.profile.opacity = value;
+            s.pending_opacity = Some(value);
+        });
+        label(OPACITY_VALUE, &format!("{value}%"));
+        if dragging {
+            displays::preview_opacity(value);
         }
+        refresh_preview();
+    }
+    if !dragging {
+        finish_opacity();
+    }
+}
+
+pub(super) unsafe fn finish_opacity() {
+    let Some(value) = STATE.with_borrow_mut(|s| s.pending_opacity.take()) else {
+        return;
+    };
+    let saved = displays::set_opacity(value);
+    if saved != value {
+        STATE.with_borrow_mut(|s| s.profile.opacity = saved);
+        send(OPACITY, TBM_SETPOS, 1, saved as isize);
+        label(OPACITY_VALUE, &format!("{saved}%"));
+        refresh_preview();
+        failed();
     }
 }
 
@@ -498,12 +622,16 @@ unsafe fn refresh_preview() {
 
 pub(super) unsafe fn draw(item: &DRAWITEMSTRUCT) {
     let dpi = GetDpiForWindow(WINDOW.get()).max(96);
-    overlay::draw_bar(
-        item.hDC,
-        item.rcItem,
-        dpi as f32 / 96.,
-        STATE.with_borrow(|s| s.profile),
-    );
+    let (profile, tray) = STATE.with_borrow(|s| {
+        (
+            s.profile,
+            s.screens
+                .iter()
+                .find(|d| Some(d.id) == s.screen)
+                .and_then(|d| d.tray),
+        )
+    });
+    overlay::Preview::new(tray, profile, dpi as f32 / 96.).draw(item.hDC, item.rcItem);
 }
 
 fn active(screens: &[Display]) -> Vec<u64> {
@@ -511,6 +639,7 @@ fn active(screens: &[Display]) -> Vec<u64> {
 }
 
 unsafe fn display_page(reload_limits: bool) {
+    finish_opacity();
     let screens = displays::inventory();
     let shown = active(&screens);
     let ready = displays::ready(&screens);
@@ -526,8 +655,10 @@ unsafe fn display_page(reload_limits: bool) {
     let vertical = selected
         .and_then(|d| d.tray)
         .is_some_and(|tray| overlay::vertical_taskbar(tray));
+    let relayout = STATE.with_borrow(|s| s.vertical != vertical);
     let id = selected.map(|d| d.id);
     let profile = Profile::load();
+    let contrast = overlay::skin::Palette::resolve(profile).contrast;
     // Thresholds are shared across all displays. Navigation and background
     // updates must not replace drafts, even while monitors are reconnecting.
     let (units, saved) = STATE.with_borrow(|s| (s.limit_fahrenheit, s.profile.limits));
@@ -547,11 +678,15 @@ unsafe fn display_page(reload_limits: bool) {
         s.setup_note = note;
         s.screen = id;
         s.profile = profile;
+        s.contrast = contrast;
         s.centered = centered;
         s.vertical = vertical;
         s.active = shown.clone();
         s.screens = screens.clone();
     });
+    if relayout {
+        super::layout();
+    }
     if send(SCREEN, CB_GETDROPPEDSTATE, 0, 0) == 0 {
         items(SCREEN, screens.iter().map(Display::label));
         choose(SCREEN, index);
@@ -591,9 +726,12 @@ unsafe fn display_page(reload_limits: bool) {
             id.is_some() && (field != POSITION || centered) && (field != MODE || ready),
         );
     }
-    send(OPACITY, TBM_SETPOS, 1, profile.opacity as isize);
-    label(OPACITY_VALUE, &format!("{}%", profile.opacity));
-    enable(OPACITY, !overlay::skin::Palette::resolve(profile).contrast);
+    let opacity = if contrast { 100 } else { profile.opacity };
+    send(OPACITY, TBM_SETPOS, 1, opacity as isize);
+    label(OPACITY_VALUE, &format!("{opacity}%"));
+    enable(OPACITY, !contrast);
+    enable(ACCENT, id.is_some() && !contrast);
+    enable(COLORS, id.is_some() && !contrast);
     checked(SHOW_BARS, profile.bars);
     let speeds = profile.effective() & overlay::NETWORK_MASK != 0;
     checked(SPEEDS, speeds);
@@ -609,47 +747,51 @@ unsafe fn display_page(reload_limits: bool) {
     );
     enable(RESET, id.is_some());
     enable(SCREEN, ready);
+    for (i, control) in [(6, DOWNLOAD), (7, UPLOAD)] {
+        checked(control, profile.shown(i));
+        enable(
+            control,
+            id.is_some()
+                && enabled(NETWORK)
+                && (!profile.shown(i) || profile.effective().count_ones() > 1),
+        );
+    }
+    enable(SAVE, id.is_some());
+    enable(DEFAULTS, id.is_some());
+    let limits_page = STATE.with_borrow(|s| s.limits);
+    let show_fahrenheit = if limits_page {
+        limit_fahrenheit()
+    } else {
+        fahrenheit
+    };
+    for (i, name) in [
+        "CPU (%)",
+        "GPU (%)",
+        "VRAM (%)",
+        "RAM (%)",
+        tr!("Power (W)", "Công suất (W)"),
+        if show_fahrenheit {
+            tr!("Temperature (°F)", "Nhiệt độ (°F)")
+        } else {
+            tr!("Temperature (°C)", "Nhiệt độ (°C)")
+        },
+    ]
+    .iter()
+    .enumerate()
     {
-        for (i, control) in [(6, DOWNLOAD), (7, UPLOAD)] {
-            checked(control, profile.shown(i));
-            enable(
-                control,
-                id.is_some()
-                    && enabled(NETWORK)
-                    && (!profile.shown(i) || profile.effective().count_ones() > 1),
-            );
-        }
-        enable(SAVE, id.is_some());
-        enable(DEFAULTS, id.is_some());
-        for (i, name) in [
-            "CPU (%)",
-            "GPU (%)",
-            "VRAM (%)",
-            "RAM (%)",
-            tr!("Power (W)", "Công suất (W)"),
-            if limit_fahrenheit() {
-                tr!("Temperature (°F)", "Nhiệt độ (°F)")
-            } else {
-                tr!("Temperature (°C)", "Nhiệt độ (°C)")
-            },
-        ]
-        .iter()
-        .enumerate()
-        {
-            label(METRIC + i, name);
-            let available = id.is_some();
-            checked(METRIC + i, profile.shown(i));
-            enable(
-                METRIC + i,
-                available && (!profile.shown(i) || profile.effective().count_ones() > 1),
-            );
-            enable(WARNING + i, available);
-            enable(CRITICAL + i, available);
-            if reload || (i == 5 && convert) {
-                let l = profile.limits[i];
-                label(WARNING + i, &format_limit(i, l.warning));
-                label(CRITICAL + i, &format_limit(i, l.critical));
-            }
+        label(METRIC + i, name);
+        let available = id.is_some();
+        checked(METRIC + i, profile.shown(i));
+        enable(
+            METRIC + i,
+            available && (!profile.shown(i) || profile.effective().count_ones() > 1),
+        );
+        enable(WARNING + i, available);
+        enable(CRITICAL + i, available);
+        if reload || (i == 5 && convert) {
+            let l = profile.limits[i];
+            label(WARNING + i, &format_limit(i, l.warning));
+            label(CRITICAL + i, &format_limit(i, l.critical));
         }
     }
     refresh_preview();
@@ -658,10 +800,20 @@ unsafe fn display_page(reload_limits: bool) {
             "No taskbar here. Enable taskbars on all displays in Windows Settings.",
             "Không có thanh tác vụ. Bật thanh tác vụ trên mọi màn hình trong Windows."
         )
-    } else if STATE.with_borrow(|s| s.limits) {
+    } else if limits_page && limit_fahrenheit() != fahrenheit {
+        tr!(
+            "Finish the temperature edits in their original unit. Save to convert to the new unit.",
+            "Hoàn tất ngưỡng nhiệt theo đơn vị cũ. Lưu để đổi sang đơn vị mới."
+        )
+    } else if limits_page {
         tr!(
             "Save both limits or clear both fields. Warning must be lower than critical.",
             "Nhập cả hai ngưỡng hoặc xóa cả hai ô. Ngưỡng cảnh báo phải nhỏ hơn ngưỡng nguy cấp."
+        )
+    } else if contrast {
+        tr!(
+            "High contrast uses solid colors. Your accent and opacity are saved for other skins.",
+            "Tương phản cao dùng nền đặc. Màu nhấn và độ đục vẫn được lưu cho giao diện khác."
         )
     } else if vertical {
         tr!(
@@ -820,7 +972,24 @@ pub(super) unsafe fn sync() {
                 );
             }
             sources();
-            label(STATUS,tr!("Windows reports thermal zones for parts of the system. A zone can cover several devices.","Windows báo vùng nhiệt của hệ thống. Một vùng có thể bao gồm nhiều thiết bị."));
+            let note = if !enabled(TEMPERATURE) {
+                tr!(
+                    "Turn on Temperature in General to choose temperature sources.",
+                    "Bật Nhiệt độ trong mục Chung để chọn nguồn nhiệt độ."
+                )
+            } else if !provider(ZONES) {
+                tr!(
+                    "ACPI thermal zones are off. CPU temperature requires a verified thermal zone.",
+                    "Vùng nhiệt ACPI đang tắt. Nhiệt độ CPU cần vùng nhiệt đã được xác minh."
+                )
+            } else if crate::with_monitor(|m| m.sensors.has_cpu_source()) == Some(true) {
+                tr!("CPU · THRM is a verified firmware reading for this PC. It does not measure individual cores.",
+                    "CPU · THRM là chỉ số của phần sụn đã xác minh trên máy này, không đo từng lõi.")
+            } else {
+                tr!("No verified CPU sensor for this PC. Windows thermal zones can cover several devices.",
+                    "Chưa xác minh cảm biến CPU cho máy này. Một vùng nhiệt có thể bao gồm nhiều thiết bị.")
+            };
+            label(STATUS, note);
         }
         _ => {}
     }
@@ -834,6 +1003,7 @@ pub(super) unsafe fn refresh() {
             if send(SCREEN, CB_GETDROPPEDSTATE, 0, 0) == 0
                 && STATE.with_borrow(|s| {
                     s.screens != screens
+                        || s.contrast != overlay::skin::Palette::resolve(s.profile).contrast
                         || s.mode != displays::current_mode()
                         || s.setup_note != displays::setup_status(&screens)
                         || s.active != selected
@@ -914,10 +1084,9 @@ pub(super) unsafe fn save_on_enter(msg: &MSG) -> bool {
 
 unsafe fn limits(p: &mut Profile) -> bool {
     for (i, pair) in p.limits.iter_mut().enumerate() {
-        if let (Some(warning), Some(critical)) = (
-            input(WARNING + i, i, pair.warning),
-            input(CRITICAL + i, i, pair.critical),
-        ) {
+        let low = input(WARNING + i, i, pair.warning);
+        let high = input(CRITICAL + i, i, pair.critical);
+        if let (Some(warning), Some(critical)) = (low, high) {
             let limits = Limits { warning, critical };
             if limits.valid(i) {
                 *pair = limits;
@@ -930,9 +1099,26 @@ unsafe fn limits(p: &mut Profile) -> bool {
             5 => "1–160 °C",
             _ => "1–100%",
         };
-        label(STATUS,&tr!(format!("Enter two values in {range}, warning below critical, or clear both boxes."),
-            format!("Nhập hai giá trị trong khoảng {range}, cảnh báo nhỏ hơn nguy cấp, hoặc xóa cả hai ô.")));
-        let _ = SetFocus(Some(control(WARNING + i)));
+        let id = if low.is_none_or(|v| v == 0 || v >= Limits::maximum(i)) {
+            WARNING + i
+        } else {
+            CRITICAL + i
+        };
+        let mut name = [0u16; 64];
+        let n = GetWindowTextW(control(METRIC + i), &mut name);
+        let metric = String::from_utf16_lossy(&name[..n as usize]);
+        label(
+            STATUS,
+            &tr!(
+                format!("{metric} · Use {range}. Set warning below critical, or clear both boxes."),
+                format!(
+                    "{metric} · Dùng {range}. Cảnh báo phải thấp hơn nguy cấp hoặc xóa cả hai ô."
+                )
+            ),
+        );
+        let _ = SetFocus(Some(control(id)));
+        send(id, EM_SETSEL, 0, -1);
+        viewport::reveal_focus();
         return false;
     }
     true
@@ -949,6 +1135,7 @@ unsafe fn failed() {
 }
 
 unsafe fn edit(id: usize, value: u32) {
+    finish_opacity();
     let Some(key) = STATE.with_borrow(|s| s.screen) else {
         return;
     };
@@ -1035,6 +1222,15 @@ unsafe fn edit(id: usize, value: u32) {
     }
 }
 
+fn combo(id: usize) -> bool {
+    FIELDS.contains(&id) || [LANGUAGE, SCREEN, SOURCE, SOURCE + 1, ADAPTER, LAYOUT].contains(&id)
+}
+
+pub(super) unsafe fn dropdown_open(hwnd: HWND) -> bool {
+    let id = GetDlgCtrlID(hwnd) as usize;
+    combo(id) && send(id, CB_GETDROPPEDSTATE, 0, 0) != 0
+}
+
 pub(super) unsafe fn command(id: usize, code: u32) {
     if code == EN_CHANGE
         && page() == DISPLAYS
@@ -1050,9 +1246,7 @@ pub(super) unsafe fn command(id: usize, code: u32) {
         );
         return;
     }
-    let combo = FIELDS.contains(&id)
-        || [LANGUAGE, SCREEN, SOURCE, SOURCE + 1, ADAPTER, LAYOUT].contains(&id);
-    let value = if combo {
+    let value = if combo(id) {
         if code != CBN_SELCHANGE {
             return;
         }
@@ -1075,9 +1269,15 @@ pub(super) unsafe fn command(id: usize, code: u32) {
                     s.limits = !s.limits;
                 }
             });
-            super::layout();
+            if id == LIMITS {
+                viewport::top();
+            }
             show_page(page());
+            super::layout();
             sync();
+            if id == ADVANCED && STATE.with_borrow(|s| s.advanced) {
+                viewport::scroll_bar(WM_VSCROLL, WPARAM(SB_BOTTOM.0 as usize));
+            }
         }
         ADAPTER if enabled(NETWORK) => {
             if let Some(pin) = STATE.with_borrow(|s| s.adapters.get(value).map(|p| p.0)) {

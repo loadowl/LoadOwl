@@ -211,6 +211,7 @@ struct LayoutKey {
     cores: usize,
     gpus: usize,
     engine_sections: usize,
+    sensor_rows: usize,
     engine_rows: usize,
     battery: bool,
     thermal_rows: usize,
@@ -242,6 +243,11 @@ impl LayoutKey {
             gpus: m.snap.gpus.len(),
             engine_sections: m.snap.gpus.iter().filter(|g| !g.engines.is_empty()).count(),
             engine_rows,
+            sensor_rows: if details {
+                sensors::row_count(&m.sensors)
+            } else {
+                0
+            },
             battery: !details
                 && enabled(POWER)
                 && features::provider(BATTERY)
@@ -303,7 +309,8 @@ unsafe fn place(p: HWND) {
     let w = responsive_width(available_w, s);
     let s = s.min(w as f32 / (COL_W + 2. * PAD));
     let (s, mut h) = with_monitor(|m| {
-        LayoutKey::new(m, w, available_h, s).size(|scale| draw(&Canvas::new(w, 1), scale, m))
+        LayoutKey::new(m, w, available_h, s)
+            .size(|scale| draw_with_limit(&Canvas::new(w, 1), scale, m, available_h))
     })
     .unwrap_or((s, px(200., s)));
     MAX_SCROLL.set((h - available_h).max(0));
@@ -365,6 +372,10 @@ unsafe fn paint(hwnd: HWND) {
 
 /// Draw all content and return the height needed. Call with a 1px-tall canvas to measure.
 fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
+    draw_with_limit(c, s, m, if c.h == 1 { i32::MAX } else { c.h })
+}
+
+fn draw_with_limit(c: &Canvas, s: f32, m: &Monitor, available_height: i32) -> i32 {
     let profile = overlay::profile(ANCHOR.get());
     let colors = Palette::resolve(profile);
     let snap = &m.snap;
@@ -375,7 +386,7 @@ fn draw(c: &Canvas, s: f32, m: &Monitor) -> i32 {
     let mut d = Doc::new(c, s, pad, col_w, colors);
 
     if sensors::expanded() {
-        return sensors::details(&mut d, m, pad);
+        return sensors::details(&mut d, m, pad, available_height);
     }
     let offset = if c.h > 1 { OFFSET.get() } else { 0 };
     let origin = pad - offset;

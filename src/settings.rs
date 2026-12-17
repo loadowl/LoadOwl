@@ -2,6 +2,7 @@
 mod about;
 mod preferences;
 mod table;
+mod viewport;
 use crate::i18n;
 use crate::{
     apps::{Snapshot, Worker},
@@ -78,10 +79,22 @@ pub fn dialog(msg: &MSG) -> bool {
         return false;
     }
     unsafe {
+        if msg.hwnd != h && !IsChild(h, msg.hwnd).as_bool() {
+            return false;
+        }
         if page() == DISPLAYS && preferences::save_on_enter(msg) {
             return true;
         }
-        IsDialogMessageW(h, msg).as_bool()
+        if viewport::navigation(msg) {
+            return true;
+        }
+        use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
+        let before = matches!(msg.message, WM_KEYDOWN | WM_SYSCHAR).then(|| GetFocus());
+        let handled = IsDialogMessageW(h, msg).as_bool();
+        if before.is_some_and(|old| old != GetFocus()) {
+            viewport::reveal_focus();
+        }
+        handled
     }
 }
 unsafe fn control(id: usize) -> HWND {
@@ -303,13 +316,13 @@ fn description_x() -> i32 {
 }
 
 unsafe fn layout() {
-    let mut r = RECT::default();
-    if GetClientRect(WINDOW.get(), &mut r).is_err() {
-        return;
-    }
+    viewport::layout(position_controls);
+}
+
+unsafe fn position_controls(r: RECT) {
     let width = r.right - scale(48);
     let place = |id, x, y, w, h| {
-        let _ = MoveWindow(control(id), x, y, w, h, true);
+        viewport::place(id, x, y, w, h);
     };
     let visible_tabs = PAGES.len() - usize::from(!enabled(APPS));
     let step = (width + scale(8)) / visible_tabs as i32;
@@ -329,9 +342,9 @@ unsafe fn layout() {
     place(
         INFO,
         scale(24),
-        scale(if page() == 0 { 105 } else { 111 }),
+        scale(105),
         width,
-        scale(if page() == 0 { 24 } else { 36 }),
+        scale(if matches!(page(), 0 | DISPLAYS) { 24 } else { 40 }),
     );
     let step = if r.bottom < scale(574) { 30 } else { 33 };
     for (i, row) in [(0, 0), (1, 1), (7, 2), (4, 3), (5, 4), (3, 8), (6, 9)] {
@@ -348,9 +361,11 @@ unsafe fn layout() {
     preferences::layout(width, step);
     about::layout(width, r.bottom);
     place(SEARCH, scale(24), scale(155), width, scale(28));
-    place(LIST, scale(24), scale(195), width, r.bottom - scale(257));
-    let footer = scale(if step == 30 && matches!(page(), 0 | DISPLAYS) {
-        35
+    place(LIST, scale(24), scale(195), width, r.bottom - scale(277));
+    let footer = scale(if page() == APPS {
+        68
+    } else if step == 30 && matches!(page(), 0 | DISPLAYS) {
+        42
     } else {
         48
     });
@@ -403,6 +418,7 @@ unsafe fn headers() {
 }
 
 unsafe fn navigate(next: u32) {
+    preferences::finish_opacity();
     if next == APPS && !enabled(next) {
         return;
     }
@@ -418,6 +434,9 @@ unsafe fn navigate(next: u32) {
         SOURCES=>tr!("Choose shared sensor sources. Pinned readings stay selected even when unavailable.","Chọn chỉ số dùng trên mọi thanh tác vụ. Nguồn đã ghim vẫn được chọn khi mất dữ liệu."),
         _=>tr!("These settings apply to all displays. Choose shared readings under Taskbar.","Các tùy chọn áp dụng cho mọi màn hình. Tùy chỉnh chỉ số trong Thanh tác vụ."),
     };
+    if next != page() {
+        viewport::top();
+    }
     let active = next == APPS;
     send(LIST, LVM_SETITEMCOUNT, 0, 0);
     SESSION.with_borrow_mut(|s| {
@@ -466,9 +485,17 @@ unsafe fn render() {
         let Some(v)=&s.view else{return (0,None,String::new());};
         s.rows=v.rows(&s.data);
         let selection=old.and_then(|id|s.rows.iter().position(|r|r.id==id));
-        let text=if s.data.failed||s.worker.is_none(){tr!("Windows data unavailable","Không có dữ liệu Windows")}
-        else if s.data.sampled.is_none(){tr!("Sampling…","Đang lấy mẫu…")}
-        else{tr!("I/O includes non-disk transfers. — means pending or unavailable. Partial totals omit missing counters.","I/O gồm cả dữ liệu ngoài đĩa. — là chờ hoặc không có dữ liệu. Tổng một phần bỏ số liệu thiếu.")};
+        let text = if s.data.failed || s.worker.is_none() {
+            tr!("Windows data unavailable", "Không có dữ liệu Windows")
+        } else if s.data.sampled.is_none() {
+            tr!("Sampling…", "Đang lấy mẫu…")
+        } else if s.rows.is_empty() && !v.search.is_empty() {
+            tr!("No matching apps. Clear the search to see all apps.",
+                "Không có ứng dụng phù hợp. Xóa tìm kiếm để xem tất cả.")
+        } else {
+            tr!("I/O includes non-disk transfers. — means pending or unavailable. Partial totals omit missing counters.",
+                "I/O gồm cả dữ liệu ngoài đĩa. — là chờ hoặc không có dữ liệu. Tổng một phần bỏ số liệu thiếu.")
+        };
         let mut status=format!("{}   ·   {text}",s.rows.len());
             if let [Some(read),Some(write)]=s.data.disk{
                 status+=&format!("\n{}   ↓ {:.2} MiB/s     ↑ {:.2} MiB/s",tr!("Physical disk · system","Đĩa vật lý · hệ thống"),read/1048576.,write/1048576.);
@@ -582,7 +609,13 @@ unsafe fn command(h: HWND, id: usize, code: u32) {
         return;
     }
     if (NAV..NAV + PAGES.len()).contains(&id) && code == BN_CLICKED {
-        navigate(PAGES[id - NAV]);
+        let tab = PAGES[id - NAV];
+        if page() != tab {
+            navigate(tab);
+        } else {
+            viewport::top();
+            layout();
+        }
     } else if page() == ABOUT && code == BN_CLICKED && about::CONTROLS.contains(&id) {
         about::click(id);
     } else if (CHECK..CHECK + OPTIONS.len()).contains(&id) && code == BN_CLICKED {
@@ -743,9 +776,22 @@ unsafe fn draw_control(item: &NMCUSTOMDRAW) -> LRESULT {
         }
         let font = Font::new(scale(15), if selected { 600 } else { 400 });
         c.font(&font);
-        let label = tabs()[id - NAV].replace('&', "");
+        let raw = tabs()[id - NAV];
+        let label = raw.replace('&', "");
         let (w, h) = c.measure(&label);
-        c.text((c.w - w) / 2, (c.h - h) / 2, &label, rgb(24, 24, 24));
+        let x = (c.w - w) / 2;
+        let y = (c.h - h) / 2;
+        c.text(x, y, &label, rgb(24, 24, 24));
+        if SendMessageW(item.hdr.hwndFrom, WM_QUERYUISTATE, None, None).0
+            & UISF_HIDEACCEL as isize == 0
+        {
+            if let Some((before, key)) = raw.split_once('&') {
+                if let Some(letter) = key.chars().next() {
+                    let width = c.measure(&letter.to_string()).0;
+                    c.fill(x + c.measure(before).0, y + h - 1, width, 1, rgb(24, 24, 24));
+                }
+            }
+        }
         c.release_font();
     }
     c.blit(item.hdc);
@@ -764,13 +810,9 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
             return LRESULT(1);
         }
         WM_NOTIFYFORMAT => return LRESULT(NFR_UNICODE as isize),
-        WM_GETMINMAXINFO => {
+        WM_GETMINMAXINFO if l.0 != 0 => {
             let info = &mut *(l.0 as *mut MINMAXINFO);
-            let dpi = GetDpiForWindow(h).max(96) as i32;
-            info.ptMinTrackSize = POINT {
-                x: 760 * dpi / 96,
-                y: 560 * dpi / 96,
-            };
+            info.ptMinTrackSize = viewport::minimum(h);
         }
         WM_SIZE if h == WINDOW.get() => {
             let minimized = w.0 == SIZE_MINIMIZED as usize;
@@ -779,31 +821,36 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
                 layout();
             }
         }
-        WM_DPICHANGED if h == WINDOW.get() => {
-            let r = &*(l.0 as *const RECT);
-            let _ = SetWindowPos(
-                h,
-                None,
-                r.left,
-                r.top,
-                r.right - r.left,
-                r.bottom - r.top,
-                SWP_NOZORDER | SWP_NOACTIVATE,
-            );
+        WM_DPICHANGED if h == WINDOW.get() && l.0 != 0 => {
+            viewport::fit(h, *(l.0 as *const RECT));
             fonts();
             headers();
             layout();
         }
+        WM_DISPLAYCHANGE | WM_SETTINGCHANGE if h == WINDOW.get() => {
+            viewport::keep_visible(h);
+            crate::overlay::skin::invalidate();
+            preferences::refresh();
+            layout();
+        }
+        WM_VSCROLL | WM_HSCROLL if l.0 == 0 && h == WINDOW.get() => {
+            viewport::scroll_bar(msg, w);
+        }
+        WM_MOUSEWHEEL | WM_MOUSEHWHEEL if h == WINDOW.get() => {
+            viewport::wheel(msg, w);
+        }
         WM_HSCROLL if l.0 != 0 && l.0 == control(preferences::OPACITY).0 as isize => {
-            preferences::opacity()
+            preferences::opacity(w.0 as u16 as u32 == TB_THUMBTRACK)
         }
         WM_COMMAND => command(h, w.0 & 65535, (w.0 >> 16) as u32),
         WM_NOTIFY if l.0 != 0 && (*(l.0 as *const NMHDR)).code == NM_CUSTOMDRAW => {
             return draw_control(&*(l.0 as *const NMCUSTOMDRAW))
         }
         WM_NOTIFY if l.0 != 0 => notify(l),
+        WM_DESTROY => preferences::finish_opacity(),
         WM_NCDESTROY => {
             preferences::clear();
+            viewport::top();
             SESSION.replace(Session::default());
             WINDOW.set(HWND::default());
             FONTS.replace(Vec::new());
@@ -815,12 +862,17 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
 }
 pub unsafe fn open_for(display: u64) {
     preferences::select(display);
-    open();
-    preferences::sync();
-}
-unsafe fn open() {
+    open(display);
     if !WINDOW.get().is_invalid() {
-        let _ = ShowWindow(WINDOW.get(), SW_RESTORE);
+        preferences::sync();
+    }
+}
+unsafe fn open(display: u64) {
+    if !WINDOW.get().is_invalid() {
+        if IsIconic(WINDOW.get()).as_bool() {
+            let _ = ShowWindow(WINDOW.get(), SW_RESTORE);
+        }
+        viewport::keep_visible(WINDOW.get());
         let _ = SetForegroundWindow(WINDOW.get());
         return;
     }
@@ -840,15 +892,16 @@ unsafe fn open() {
         hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
         ..Default::default()
     });
+    let bounds = viewport::initial(display);
     let Ok(h) = CreateWindowExW(
         WS_EX_CONTROLPARENT,
         class,
         &HSTRING::from(tr!("LoadOwl  ·  Settings", "LoadOwl  ·  Cài đặt")),
         WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
-        CW_USEDEFAULT,
-        CW_USEDEFAULT,
-        975,
-        630,
+        bounds.left,
+        bounds.top,
+        bounds.right - bounds.left,
+        bounds.bottom - bounds.top,
         None,
         None,
         Some(instance.into()),
@@ -857,15 +910,6 @@ unsafe fn open() {
         return;
     };
     WINDOW.set(h);
-    let _ = SetWindowPos(
-        h,
-        None,
-        0,
-        0,
-        scale(975),
-        scale(630),
-        SWP_NOMOVE | SWP_NOZORDER,
-    );
     if init().is_err() {
         let _ = DestroyWindow(h);
         return;
@@ -954,6 +998,8 @@ pub unsafe fn exercise(menu_change: impl Fn()) {
     assert!(selected().is_some());
     assert!(control(NAV + 5).is_invalid());
     label(SEARCH, "no_such_image_loadowl_test");
+    click(NAV + 3);
+    assert!(SESSION.with_borrow(|s| s.view.as_ref().is_some_and(|v| !v.search.is_empty())));
     assert_eq!(send(LIST, LVM_GETITEMCOUNT, 0, 0), 0);
     let _ = ShowWindow(WINDOW.get(), SW_MINIMIZE);
     refresh();
@@ -976,7 +1022,7 @@ pub unsafe fn exercise(menu_change: impl Fn()) {
         SESSION.with_borrow(|s| s.worker.is_none() && s.data.apps.is_empty() && s.rows.is_empty())
     );
     DestroyWindow(WINDOW.get()).unwrap();
-    open();
+    open(0);
     assert_eq!(load(), SENSORS | APPS);
     assert_eq!(send(CHECK + 4, BM_GETCHECK, 0, 0), 1);
     click(NAV + 3);

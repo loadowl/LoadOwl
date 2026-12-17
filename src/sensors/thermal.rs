@@ -20,6 +20,7 @@ const THRM: &str = r"\_TZ.THRM";
 
 pub(crate) struct ThermalRow {
     pub label: String,
+    pub unmapped: bool,
     pub current: Option<f64>,
     pub peak: Option<f64>,
     pub rated: Option<f64>,
@@ -78,6 +79,7 @@ impl Slot {
     fn thermal(&self, key: &str, label: &str, rated: Option<f64>) -> ThermalRow {
         ThermalRow {
             label: label.into(),
+            unmapped: false,
             current: self.current(key),
             peak: self.peaks.get(key).copied(),
             rated,
@@ -86,10 +88,14 @@ impl Slot {
 }
 
 impl Hub {
+    pub(crate) fn has_cpu_source(&self) -> bool {
+        features::provider(features::ZONES) && cpu_zone()
+    }
+
     /// Match the dashboard's verified sources. A generic ACPI zone is
     /// never a substitute for a processor or GPU temperature.
     pub(crate) fn device_temperatures(&self) -> [Option<f64>; 2] {
-        let cpu = if features::provider(features::ZONES) && cpu_zone() {
+        let cpu = if self.has_cpu_source() {
             self.zones.current(THRM)
         } else {
             None
@@ -107,27 +113,32 @@ impl Hub {
     }
 
     pub(crate) fn cpu_zone_selected(&self, label: &str) -> bool {
-        label == THRM && features::provider(features::ZONES) && cpu_zone()
+        label == THRM && self.has_cpu_source()
     }
 
     pub(crate) fn dashboard_temperatures(&self, name: &str) -> Vec<ThermalRow> {
-        self.thermal_rows(name, features::provider(features::ZONES) && cpu_zone())
+        self.thermal_rows(name, self.has_cpu_source())
+    }
+
+    fn cpu_row(&self, name: &str, mapped: bool) -> ThermalRow {
+        let rated = cpu_max(name);
+        if mapped {
+            self.zones.thermal(THRM, "CPU · THRM", rated)
+        } else {
+            ThermalRow {
+                label: "CPU".into(),
+                unmapped: true,
+                current: None,
+                peak: None,
+                rated,
+            }
+        }
     }
 
     fn thermal_rows(&self, name: &str, mapped: bool) -> Vec<ThermalRow> {
         let mut rows = Vec::with_capacity(3);
         if features::provider(features::ZONES) {
-            let rated = cpu_max(name);
-            if mapped {
-                rows.push(self.zones.thermal(THRM, "CPU · THRM", rated));
-            } else {
-                rows.push(ThermalRow {
-                    label: "CPU".into(),
-                    current: None,
-                    peak: None,
-                    rated,
-                });
-            }
+            rows.push(self.cpu_row(name, mapped));
         }
         if features::provider(features::GPU_TEMP) {
             rows.push(self.gpu.thermal(GPU, "GPU", self.gpu.data.gpu_max));
@@ -161,6 +172,20 @@ mod tests {
         assert_eq!(gpu_max(0), None);
         assert_eq!(gpu_max(u32::MAX), None);
         assert_eq!(gpu_max(960), Some(96.));
+    }
+
+    #[test]
+    fn an_unmapped_cpu_is_distinct_from_a_verified_sensor_waiting_for_data() {
+        let mut hub = Hub::default();
+        hub.fixture();
+        let model = "AMD Ryzen AI Max+ 395";
+        let row = hub.cpu_row(model, false);
+        assert!(row.unmapped);
+        assert_eq!((row.current, row.peak, row.rated), (None, None, Some(100.)));
+        hub.reset();
+        let row = hub.cpu_row(model, true);
+        assert!(!row.unmapped);
+        assert_eq!(row.current, None);
     }
 
     #[test]

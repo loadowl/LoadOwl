@@ -255,6 +255,12 @@ impl Hub {
         }
     }
 
+    /// Count the source choices without formatting or copying their names.
+    pub(crate) fn row_count(&self, power: bool) -> usize {
+        let missing = self.pick(power).is_some_and(|r| r.slot.is_none());
+        self.channels(power).count() + usize::from(missing)
+    }
+
     pub fn rows(&self, power: bool) -> Vec<Row> {
         let active = self.pick(power);
         let mut found = false;
@@ -376,6 +382,7 @@ fn unavailable_pin_keeps_its_identity_without_selecting_a_fallback() {
         assert_eq!(row.pin, pin);
         assert_eq!(row.value, None);
         let choices = hub.rows(power);
+        assert_eq!(choices.len(), hub.row_count(power));
         let selected: Vec<_> = choices.iter().filter(|r| r.chosen).collect();
         assert_eq!(selected.len(), 1);
         assert_eq!(selected[0].pin, pin);

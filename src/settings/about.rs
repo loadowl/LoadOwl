@@ -102,7 +102,7 @@ pub(super) unsafe fn draw(item: &DRAWITEMSTRUCT) {
 pub(super) unsafe fn layout(width: i32, height: i32) {
     let left = scale(24);
     let place = |id, x, y, w, h| {
-        let _ = MoveWindow(control(id), left + x, scale(y), w, scale(h), true);
+        viewport::place(id, left + x, scale(y), w, scale(h));
     };
     place(HERO, 0, 72, width, 88);
     // Compress the gaps at minimum window height, keeping buttons at full size.
@@ -126,7 +126,7 @@ pub(super) unsafe fn layout(width: i32, height: i32) {
     place(STAR_TITLE, 0, star, width - scale(212), 24);
     place(INVITE, 0, star + 25, width - scale(212), 25);
     place(STAR, right, star + 6, scale(194), 38);
-    let _ = MoveWindow(control(WELCOME), left + right, height - scale(54), scale(194), scale(35), true);
+    viewport::place(WELCOME, left + right, height - scale(54), scale(194), scale(35));
     let author = star + 50 + 2 * gap;
     place(LINE3, 0, author - gap, width, 2);
     place(AUTHOR, 0, author + 7, step - scale(10), 25);

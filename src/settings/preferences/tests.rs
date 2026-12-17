@@ -101,6 +101,7 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     assert_eq!(index(SCREEN), 0);
     assert!(IsWindowEnabled(control(VISIBLE)).as_bool());
     assert_eq!(index(MODE), 1);
+    exercise_viewport();
     assert_eq!(index(SKIN), 0);
     assert_eq!(index(ACCENT), 1);
     assert_eq!(send(OPACITY, TBM_GETPOS, 0, 0), 75);
@@ -122,8 +123,28 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
         assert_ne!(active, inactive, "Opacity track should be visible");
     }
     send(OPACITY, TBM_SETPOS, 1, 60);
-    opacity();
+    SendMessageW(
+        WINDOW.get(),
+        WM_HSCROLL,
+        Some(WPARAM(TB_THUMBTRACK as usize)),
+        Some(LPARAM(control(OPACITY).0 as isize)),
+    );
+    assert_eq!(text(OPACITY_VALUE), "60%");
+    assert_eq!(Profile::load().opacity, 75);
+    SendMessageW(
+        WINDOW.get(),
+        WM_HSCROLL,
+        Some(WPARAM(TB_ENDTRACK as usize)),
+        Some(LPARAM(control(OPACITY).0 as isize)),
+    );
     assert_eq!(Profile::load().opacity, 60);
+    pick(SKIN, 3);
+    assert_eq!(text(OPACITY_VALUE), "100%");
+    assert!(!IsWindowEnabled(control(OPACITY)).as_bool());
+    assert!(!IsWindowEnabled(control(ACCENT)).as_bool());
+    pick(SKIN, 0);
+    assert_eq!(text(OPACITY_VALUE), "60%");
+    assert!(IsWindowEnabled(control(OPACITY)).as_bool());
     click(SHOW_BARS);
     assert!(!Profile::load().bars);
     click(RESET);
@@ -219,6 +240,8 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     pick(SCREEN, 1);
     click(SAVE);
     assert_eq!(Profile::load().limits, Profile::default().limits);
+    assert_eq!(GetFocus(), control(CRITICAL));
+    assert!(text(STATUS).contains("CPU"));
     label(WARNING, "50");
     label(CRITICAL, "79");
     label(WARNING + 4, "36");
@@ -230,6 +253,11 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     click(NAV + 1);
     assert_eq!(text(WARNING + 5), "60");
     assert!(text(METRIC + 5).contains("°C"));
+    click(LIMITS);
+    assert!(text(METRIC + 5).contains("°F"));
+    click(LIMITS);
+    assert!(text(METRIC + 5).contains("°C"));
+    assert_eq!(text(WARNING + 5), "60");
     assert_eq!(Profile::load().limits, Profile::default().limits);
     click(NAV + 2);
     click(CHECK + 2);
@@ -315,6 +343,100 @@ pub(in crate::settings) unsafe fn exercise(menu_change: impl Fn()) {
     click(CHECK);
     pick(LANGUAGE, 0);
     assert_eq!(flags(), SENSORS);
+}
+
+// Exercise real Win32 scrollbar changes, focus navigation and the preview
+// against this test's private taskbars, without changing the user's display.
+unsafe fn exercise_viewport() {
+    let h = WINDOW.get();
+    let rect = |hwnd| {
+        let mut r = RECT::default();
+        GetWindowRect(hwnd, &mut r).unwrap();
+        r
+    };
+    let original = rect(h);
+    let resize = |hwnd, r: RECT| {
+        SetWindowPos(
+            hwnd,
+            None,
+            r.left,
+            r.top,
+            r.right - r.left,
+            r.bottom - r.top,
+            SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+        .unwrap();
+    };
+    let next = |from, to| {
+        let _ = SetFocus(Some(control(from)));
+        assert!(dialog(&MSG {
+            hwnd: control(from),
+            message: WM_KEYDOWN,
+            wParam: WPARAM(VK_TAB.0 as usize),
+            ..Default::default()
+        }));
+        assert_eq!(GetFocus(), control(to));
+    };
+    next(MODE, METRIC);
+    next(METRIC + 1, METRIC + 3);
+    resize(
+        h,
+        RECT {
+            right: original.left + scale(600),
+            bottom: original.top + scale(408),
+            ..original
+        },
+    );
+    let style = WINDOW_STYLE(GetWindowLongW(h, GWL_STYLE) as u32);
+    assert!(style.contains(WS_HSCROLL | WS_VSCROLL));
+    next(LIMITS, RESET);
+    let visible = || {
+        let mut bounds = RECT::default();
+        GetClientRect(h, &mut bounds).unwrap();
+        let button = rect(control(RESET));
+        let mut end = POINT {
+            x: button.right,
+            y: button.bottom,
+        };
+        let _ = windows::Win32::Graphics::Gdi::ScreenToClient(h, &mut end);
+        end.x <= bounds.right && end.y <= bounds.bottom
+    };
+    assert!(visible());
+    viewport::scroll_bar(WM_VSCROLL, WPARAM(SB_TOP.0 as usize));
+    assert!(!visible());
+    let skin = index(SKIN);
+    assert!(dialog(&MSG {
+        hwnd: control(SKIN),
+        message: WM_MOUSEWHEEL,
+        wParam: WPARAM(((-480i16) as u16 as usize) << 16),
+        ..Default::default()
+    }));
+    assert_eq!(index(SKIN), skin);
+    assert!(visible());
+    viewport::top();
+    resize(h, original);
+    let tray = displays::inventory()[0].tray.unwrap();
+    let before = rect(tray);
+    let horizontal = rect(control(PREVIEW));
+    assert!(horizontal.right - horizontal.left > horizontal.bottom - horizontal.top);
+    resize(
+        tray,
+        RECT {
+            right: before.left + scale(48),
+            bottom: before.top + scale(700),
+            ..before
+        },
+    );
+    refresh();
+    let side = rect(control(PREVIEW));
+    assert!(side_preview());
+    assert!(side.bottom - side.top > side.right - side.left);
+    assert!(rect(control(RESET)).right < side.left);
+    assert!(side.bottom <= rect(control(STATUS)).top);
+    resize(tray, before);
+    refresh();
+    assert!(!side_preview());
+    assert_eq!(rect(control(PREVIEW)), horizontal);
 }
 
 #[test]

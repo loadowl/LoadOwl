@@ -142,51 +142,141 @@ fn center(c: &Canvas, x: i32, y: i32, w: i32, s: &str, color: COLORREF) {
     c.text(x + (w - c.measure(s).0) / 2, y, s, color);
 }
 
-pub(crate) fn draw_bar(hdc: HDC, rc: RECT, scale: f32, profile: Profile) {
-    let canvas = Canvas::new(rc.right, rc.bottom);
-    let colors = Palette::resolve(profile);
-    let dark = colors.bg.0 & 255 < 128;
-    canvas.fill(
-        0,
-        0,
-        canvas.w,
-        canvas.h,
-        if dark {
+/// Use the same effective profile and row sizes as the actual overlay. A
+/// hidden display still gets a preview of the requested layout. Never probe
+/// Explorer's buttons or change its placement from the Settings paint path.
+pub(crate) struct Preview {
+    profile: Profile,
+    stack: bool,
+    width: i32,
+    height: i32,
+    scale: f32,
+    adjusted: bool,
+}
+
+impl Preview {
+    pub(crate) unsafe fn new(tray: Option<HWND>, requested: Profile, scale: f32) -> Self {
+        let mut rect = RECT::default();
+        let tray = tray.filter(|&h| GetWindowRect(h, &mut rect).is_ok());
+        let stack = vertical::is_side(rect);
+        let source_scale = tray.map_or(scale, |h| GetDpiForWindow(h).max(96) as f32 / 96.);
+        let actual = tray
+            .and_then(|tray| {
+                bars::current()
+                    .into_iter()
+                    .find(|bar| bar.tray == tray && IsWindowVisible(bar.hwnd).as_bool())
+            })
+            .and_then(|bar| {
+                let mut rc = RECT::default();
+                GetClientRect(bar.hwnd, &mut rc).ok()?;
+                // While Explorer rotates a taskbar its old overlay can survive
+                // for a frame. Do not use the previous orientation's geometry.
+                let fits = if stack {
+                    rc.right <= px(89., source_scale)
+                } else {
+                    rc.bottom <= px(39., source_scale)
+                };
+                (rc.right > 0 && rc.bottom > 0 && fits).then_some((bar.fitted(), rc))
+            });
+        let profile = actual.map_or(requested, |(p, _)| p);
+        let l = layout(scale, profile);
+        let scaled = |n| px(n as f32 / source_scale, scale);
+        let (width, height) = if stack {
+            if let Some((_, rc)) = actual {
+                (scaled(rc.right), scaled(rc.bottom))
+            } else {
+                let (w, row) = vertical::dimensions(
+                    scaled(rect.right - rect.left).max(px(24., scale)),
+                    scale,
+                    profile,
+                );
+                (w, row * l.rows())
+            }
+        } else {
+            (
+                l.width,
+                actual.map_or(px(38., scale), |(_, rc)| scaled(rc.bottom)),
+            )
+        };
+        Self {
+            profile,
+            stack,
+            width,
+            height,
+            scale,
+            adjusted: requested.effective() != profile.effective()
+                || requested.compact_spacing() != profile.compact_spacing(),
+        }
+    }
+
+    pub(crate) fn draw(&self, hdc: HDC, rc: RECT) {
+        let Self {
+            profile,
+            stack,
+            width,
+            height,
+            scale,
+            ..
+        } = *self;
+        let canvas = Canvas::new(rc.right, rc.bottom);
+        let colors = Palette::resolve(profile);
+        let bg = if colors.contrast {
+            colors.bg
+        } else if colors.bg.0 & 255 < 128 {
             rgb(22, 33, 49)
         } else {
             rgb(217, 227, 241)
-        },
-    );
-    let font = Font::new(px(14., scale), 600);
-    canvas.font(&font);
-    canvas.text(
-        px(16., scale),
-        (canvas.h - canvas.measure("A").1) / 2,
-        tr!("Live preview", "Xem trước"),
-        colors.text,
-    );
-    canvas.release_font();
-    let width = layout(scale, profile).width;
-    if let Ok(mut layer) = crate::gdi::Layer::new(width, px(38., scale)) {
-        draw(
-            layer.canvas(),
-            scale,
-            profile,
-            false,
-            colors,
-            &mut Fonts::default(),
-        );
-        if layer
-            .prepare(colors.bg, colors.contrast, scale, profile.opacity)
-            .is_ok()
-        {
-            let x = ((canvas.w - width) / 2)
-                .max(px(116., scale))
-                .min(canvas.w - width);
-            layer.composite(&canvas, x, (canvas.h - px(38., scale)) / 2);
+        };
+        canvas.fill(0, 0, canvas.w, canvas.h, bg);
+        let font = Font::new(px(14., scale), 600);
+        canvas.font(&font);
+        let title = if self.adjusted {
+            tr!("Auto-fit", "Tự thu gọn")
+        } else {
+            tr!("Live preview", "Xem trước")
+        };
+        let (tw, th) = canvas.measure(title);
+        let (label_x, label_y, x, y) = if stack {
+            let header = px(28., scale);
+            (
+                (canvas.w - tw) / 2,
+                (header - th) / 2,
+                (canvas.w - width) / 2,
+                header + (canvas.h - header - height) / 2,
+            )
+        } else {
+            let margin = px(16., scale);
+            (
+                margin,
+                (canvas.h - th) / 2,
+                ((canvas.w - width) / 2)
+                    .max(tw + 2 * margin)
+                    .min(canvas.w - width),
+                (canvas.h - height) / 2,
+            )
+        };
+        if stack || label_x + tw < x {
+            canvas.text(label_x, label_y, title, colors.text);
         }
+        canvas.release_font();
+        if let Ok(mut layer) = crate::gdi::Layer::new(width, height) {
+            draw(
+                layer.canvas(),
+                scale,
+                profile,
+                stack,
+                colors,
+                &mut Fonts::default(),
+            );
+            if layer
+                .prepare(colors.bg, colors.contrast, scale, profile.opacity)
+                .is_ok()
+            {
+                layer.composite(&canvas, x, y);
+            }
+        }
+        canvas.blit(hdc);
     }
-    canvas.blit(hdc);
 }
 
 pub(super) fn present(

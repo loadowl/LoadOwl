@@ -17,6 +17,17 @@ pub(super) struct Bar {
     pub geometry: Geometry,
 }
 
+impl Bar {
+    pub(super) fn fitted(self) -> Profile {
+        Profile {
+            compact: self.paint_compact,
+            metrics: self.paint_metrics & BASE_MASK,
+            directions: self.paint_metrics >> 6,
+            ..self.profile
+        }
+    }
+}
+
 thread_local! {
     static BARS: RefCell<Vec<Bar>> = const { RefCell::new(Vec::new()) };
 }

@@ -238,7 +238,7 @@ fn message(text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
 pub(crate) mod welcome;
 mod vertical;
 mod widget;
-pub(crate) use widget::draw_bar;
+pub(crate) use widget::Preview;
 use widget::layout;
 
 /// Fit the shared profile to the available space on each taskbar.
@@ -524,12 +524,7 @@ unsafe fn paint(hwnd: HWND) {
     let _ = GetClientRect(hwnd, &mut rc);
     let scale = GetDpiForWindow(hwnd) as f32 / 96.0;
     let bar = bars::find(hwnd);
-    let profile = bar.map(|b| Profile {
-        compact: b.paint_compact,
-        metrics: b.paint_metrics & BASE_MASK,
-        directions: b.paint_metrics >> 6,
-        ..b.profile
-    }).unwrap_or_default();
+    let profile = bar.map(bars::Bar::fitted).unwrap_or_default();
     let stack = bar.is_some_and(|b| vertical_taskbar(b.tray));
     let _ = widget::present(hwnd, rc, scale, profile, stack);
     let _ = EndPaint(hwnd, &ps);

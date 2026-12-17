@@ -28,7 +28,7 @@ impl Display {
             ""
         };
         format!(
-            "{title} {}   {} × {}{tag}",
+            "{title} {}{tag}   {} × {}",
             self.number,
             r.right - r.left,
             r.bottom - r.top
@@ -161,24 +161,28 @@ pub(super) fn migrate(screens: &[Display]) {
     }
 }
 
-// The slider sends a notification for each step while dragging. Avoid
-// rewriting the other preferences or probing taskbar geometry each time.
+// During a drag the overlays and preview follow the thumb in memory.
+// Only a completed gesture or keyboard step writes a preference.
 pub unsafe fn set_opacity(value: u32) -> u32 {
     write_setting(WIDGET, w!("Opacity"), value);
     let saved = read_dword(WIDGET, w!("Opacity"))
         .filter(|n| (25..=100).contains(n))
         .unwrap_or(75);
+    preview_opacity(saved);
+    saved
+}
+
+pub unsafe fn preview_opacity(value: u32) {
     for bar in bars::current() {
         bars::set_profile(
             bar.hwnd,
             Profile {
-                opacity: saved,
+                opacity: value,
                 ..bar.profile
             },
         );
     }
     redraw();
-    saved
 }
 
 pub unsafe fn commit(profile: Profile) -> std::result::Result<(), &'static str> {
@@ -202,7 +206,9 @@ pub fn key(id: u64) -> HSTRING {
 }
 
 mod setups;
-pub use setups::{chosen, current_mode, mode, ready, restore_custom, selected, setup_status, toggle};
+pub use setups::{
+    chosen, current_mode, mode, ready, restore_custom, selected, setup_status, toggle,
+};
 pub(crate) use setups::{observe, settling};
 #[cfg(test)]
 pub(crate) use setups::{restart, saved_mode};
@@ -216,11 +222,15 @@ pub struct Limits {
 }
 
 impl Limits {
+    pub fn maximum(metric: usize) -> u16 {
+        [100, 100, 100, 100, 9999, 1440][metric]
+    }
+
     pub fn valid(self, metric: usize) -> bool {
         self == Self::default()
             || (self.warning > 0
                 && self.warning < self.critical
-                && self.critical <= [100, 100, 100, 100, 9999, 1440][metric])
+                && self.critical <= Self::maximum(metric))
     }
 
     pub fn level(self, value: f64) -> u8 {
