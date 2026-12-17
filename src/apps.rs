@@ -68,7 +68,7 @@ impl Usage {
     pub fn numbers(&self) -> [Option<f64>; 5] {
         [self.cpu, self.memory, self.read, self.write, self.gpu()]
     }
-    fn merge(&mut self, b: &Self) {
+    fn merge(&mut self, b: Self) {
         let add = |a: Option<f64>, b: Option<f64>| match (a, b) {
             (Some(x), Some(y)) => Some(x + y),
             _ => a.or(b),
@@ -77,8 +77,12 @@ impl Usage {
         self.memory = add(self.memory, b.memory);
         self.read = add(self.read, b.read);
         self.write = add(self.write, b.write);
-        for (key, value) in &b.engines {
-            *self.engines.entry(key.clone()).or_default() += value;
+        if self.engines.is_empty() {
+            self.engines = b.engines;
+        } else {
+            for (key, value) in b.engines {
+                *self.engines.entry(key).or_default() += value;
+            }
         }
     }
 }
@@ -97,7 +101,7 @@ fn aggregate(apps: &mut HashMap<String, App>, name: String, usage: Usage, partia
     });
     app.count += 1;
     app.partial |= partial || usage.cpu.is_none() || usage.read.is_none() || usage.write.is_none();
-    app.usage.merge(&usage);
+    app.usage.merge(usage);
 }
 #[derive(Default, Debug)]
 pub struct Snapshot {
@@ -173,7 +177,7 @@ impl History {
             .clone()?;
         let list = ProcessDiagnosticInfo::GetForProcesses()?;
         let mut gpu = gpu;
-        let mut current = HashMap::new();
+        let mut current = HashMap::with_capacity(self.previous.len());
         let mut apps = HashMap::new();
         let seconds = self
             .last
@@ -193,9 +197,13 @@ impl History {
             let Some(name) = entry
                 .ExecutableFileName()
                 .ok()
-                .map(|s| s.to_string_lossy())
-                .filter(|s| !s.is_empty())
-                .map(|s| s.rsplit(['\\', '/']).next().unwrap_or("").to_string())
+                .map(|s| {
+                    let mut name = s.to_string_lossy();
+                    if let Some(i) = name.rfind(['\\', '/']) {
+                        name.drain(..=i);
+                    }
+                    name
+                })
                 .filter(|s| !s.is_empty())
             else {
                 continue;

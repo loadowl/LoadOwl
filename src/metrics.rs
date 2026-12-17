@@ -118,7 +118,7 @@ impl Monitor {
         let adapters = found.unwrap_or_default();
         let n = adapters.len();
         Self {
-            pdh: Pdh::new(),
+            pdh: Pdh::new(n > 0),
             sensors: Default::default(),
             network: Default::default(),
             adapters,
@@ -216,7 +216,7 @@ impl Monitor {
             || self.pdh.gpu_shared.is_none()
             || self.pdh.gpu_dedicated.is_none()
         {
-            self.pdh.bind_gpu();
+            self.pdh.bind_gpu(!self.adapters.is_empty());
             self.gpu_ready = false;
         }
     }
@@ -317,33 +317,33 @@ impl Monitor {
 
         // Instance: "pid_1234_luid_0x00000000_0x0000D1E3_phys_0_eng_0_engtype_3D".
         // Sum all processes per engine; the adapter's % is its busiest engine (same as Task Manager).
-        let mut engines: HashMap<(usize, String), (Option<usize>, f64)> = HashMap::new();
+        let mut engines = vec![HashMap::new(); gpus.len()];
         if let Some(c) = self.pdh.gpu_engine.filter(|_| collected && gpu_fresh) {
             self.pdh.each(c, |name, v| {
                 if !v.is_finite() || v < 0.0 {
                     return;
                 }
-                let (Some(luid), Some(eng), Some(ty)) = (
-                    between(name, "luid_", "_phys_"),
-                    between(name, "_phys_", "_engtype_"),
-                    name.split("_engtype_").nth(1),
-                ) else {
+                let Some((_, instance)) = name.split_once("luid_") else {
                     return;
                 };
-                let Some(ai) = find(luid) else { return };
-                let e = engines
-                    .entry((ai, eng.to_string()))
-                    .or_insert((engine_kind(ty), 0.0));
-                e.1 += v;
+                let Some((luid, engine)) = instance.split_once("_phys_") else {
+                    return;
+                };
+                let Some(ai) = find(luid) else {
+                    return;
+                };
+                add_engine(&mut engines[ai], engine, v);
             });
         }
         let mut kinds = vec![[None::<f32>; ENGINE_LABELS.len()]; gpus.len()];
-        for ((ai, _), (kind, v)) in engines {
-            let v = v.clamp(0.0, 100.0) as f32;
-            gpus[ai].util = Some(gpus[ai].util.unwrap_or(0.).max(v));
-            if let Some(k) = kind {
-                kinds[ai][k] = Some(kinds[ai][k].unwrap_or(0.).max(v));
-                self.adapters[ai].seen_engines[k] = true;
+        for (ai, counters) in engines.into_iter().enumerate() {
+            for (kind, value) in counters.into_values() {
+                let v = value.clamp(0.0, 100.0) as f32;
+                gpus[ai].util = Some(gpus[ai].util.unwrap_or(0.).max(v));
+                if let Some(k) = kind {
+                    kinds[ai][k] = Some(kinds[ai][k].unwrap_or(0.).max(v));
+                    self.adapters[ai].seen_engines[k] = true;
+                }
             }
         }
         for (i, g) in gpus.iter_mut().enumerate() {
@@ -396,13 +396,25 @@ fn between<'a>(s: &'a str, start: &str, end: &str) -> Option<&'a str> {
     Some(&s[i..j])
 }
 
+// Many processes report the same engine. Allocate its name and classify
+// its type once per adapter, including real zero samples for idle engines.
+fn add_engine(engines: &mut HashMap<String, (Option<usize>, f64)>, instance: &str, value: f64) {
+    let Some((id, kind)) = instance.split_once("_engtype_") else {
+        return;
+    };
+    if let Some((_, total)) = engines.get_mut(id) {
+        *total += value;
+    } else {
+        engines.insert(id.to_owned(), (engine_kind(kind), value));
+    }
+}
+
 fn engine_kind(ty: &str) -> Option<usize> {
-    let ty = ty.replace(' ', "");
-    match ty.as_str() {
+    match ty {
         "3D" => Some(0),
         "Copy" => Some(1),
-        "VideoDecode" => Some(2),
-        "VideoEncode" => Some(3),
+        "VideoDecode" | "Video Decode" => Some(2),
+        "VideoEncode" | "Video Encode" => Some(3),
         t if t.starts_with("Compute") || t.starts_with("Cuda") => Some(4),
         _ => None,
     }
@@ -476,16 +488,16 @@ impl Pdh {
             });
         }
     }
-    fn new() -> Self {
+    fn new(has_gpu: bool) -> Self {
         let mut pdh = Self::empty();
         pdh.set_cpu_mode(crate::features::enabled(crate::features::UTILITY));
         pdh.freq = pdh.add(w!("\\Processor Information(_Total)\\Processor Frequency"));
         pdh.perf = pdh.add(w!("\\Processor Information(_Total)\\% Processor Performance"));
-        pdh.bind_gpu();
+        pdh.bind_gpu(has_gpu);
         pdh
     }
 
-    fn bind_gpu(&mut self) {
+    fn bind_gpu(&mut self, has_gpu: bool) {
         for handle in [
             self.gpu_engine.take(),
             self.gpu_dedicated.take(),
@@ -495,6 +507,9 @@ impl Pdh {
         .flatten()
         {
             unsafe { PdhRemoveCounter(handle) };
+        }
+        if !has_gpu {
+            return;
         }
         self.gpu_engine = self.add(w!("\\GPU Engine(*)\\Utilization Percentage"));
         self.gpu_dedicated = self.add(w!("\\GPU Adapter Memory(*)\\Dedicated Usage"));
@@ -517,7 +532,9 @@ impl Pdh {
         if unsafe { PdhGetRawCounterArrayW(c, &mut size, &mut count, None) } != PDH_MORE_DATA || size == 0 {
             return pair;
         }
-        self.buf.resize((size as usize).div_ceil(8), 0);
+        if self.buf.len() < (size as usize).div_ceil(8) {
+            self.buf.resize((size as usize).div_ceil(8), 0);
+        }
         let ptr = self.buf.as_mut_ptr().cast::<PDH_RAW_COUNTER_ITEM_W>();
         if unsafe { PdhGetRawCounterArrayW(c, &mut size, &mut count, Some(ptr)) } != 0 {
             return pair;
@@ -527,12 +544,19 @@ impl Pdh {
             if raw.CStatus > 1 || item.szName.is_null() {
                 continue;
             }
-            let name = unsafe { item.szName.to_string() }.unwrap_or_default();
+            let name = unsafe { item.szName.as_wide() };
+            let matches = |s: &str| {
+                name.len() == s.len()
+                    && name
+                        .iter()
+                        .zip(s.bytes())
+                        .all(|(&a, b)| a <= 127 && (a as u8).eq_ignore_ascii_case(&b))
+            };
             let value = Some((raw.FirstValue, raw.SecondValue));
-            if name.eq_ignore_ascii_case("apu power") {
+            if matches("apu power") {
                 pair[0] = value;
             }
-            if name.eq_ignore_ascii_case("socket power") {
+            if matches("socket power") {
                 pair[1] = value;
             }
         }
@@ -542,16 +566,19 @@ impl Pdh {
     /// Call `f(instance name, value)` for each instance of a wildcard counter.
     pub fn each(&mut self, c: PDH_HCOUNTER, mut f: impl FnMut(&str, f64)) {
         // The instance count can grow between the two calls (a new process starts using the GPU), so retry a few times
-        for _ in 0..3 {
+        // The previous buffer usually fits. Ask PDH for a size only on
+        // first use or after growth. On MORE_DATA repeat the sizing call
+        // with a null pointer, as the failed read's byte count is unreliable.
+        for attempt in 0..3 {
             let (mut size, mut count) = (0u32, 0u32);
-            let st = unsafe { PdhGetFormattedCounterArrayW(c, FMT, &mut size, &mut count, None) };
-            if st != PDH_MORE_DATA {
-                return;
+            if attempt > 0 || self.buf.is_empty() {
+                let st = unsafe { PdhGetFormattedCounterArrayW(c, FMT, &mut size, &mut count, None) };
+                if st != PDH_MORE_DATA || size == 0 {
+                    return;
+                }
+                self.buf.resize((size as usize).div_ceil(8), 0);
             }
-            let words = (size as usize).div_ceil(8);
-            if self.buf.len() < words {
-                self.buf.resize(words, 0);
-            }
+            size = size_of_val(self.buf.as_slice()).min(u32::MAX as usize) as u32;
             let ptr = self.buf.as_mut_ptr() as *mut PDH_FMT_COUNTERVALUE_ITEM_W;
             let st = unsafe { PdhGetFormattedCounterArrayW(c, FMT, &mut size, &mut count, Some(ptr)) };
             if st == PDH_MORE_DATA {
@@ -561,9 +588,9 @@ impl Pdh {
                 return;
             }
             let items = unsafe { std::slice::from_raw_parts(ptr, count as usize) };
-            let mut name = String::new();
+            let mut name = String::with_capacity(96);
             for it in items {
-                if it.FmtValue.CStatus > 1 {
+                if it.FmtValue.CStatus > 1 || it.szName.is_null() {
                     continue;
                 }
                 name.clear();
@@ -718,6 +745,21 @@ mod tests {
     }
 
     #[test]
+    fn gpu_engine_instances_merge_by_physical_engine_only() {
+        let mut totals = HashMap::new();
+        for _ in 0..100 {
+            add_engine(&mut totals, "0_eng_1_engtype_3D", 0.5);
+        }
+        add_engine(&mut totals, "1_eng_1_engtype_3D", 0.);
+        add_engine(&mut totals, "0_eng_2_engtype_Video Decode", 4.);
+        add_engine(&mut totals, "malformed", 12.);
+        assert_eq!(totals.len(), 3);
+        assert_eq!(totals["0_eng_1"], (Some(0), 50.));
+        assert_eq!(totals["1_eng_1"], (Some(0), 0.));
+        assert_eq!(totals["0_eng_2"], (Some(2), 4.));
+    }
+
+    #[test]
     fn gpu_history_follows_identity_and_vram_capacity() {
         let mut m = Monitor::new();
         m.refresh_adapters(vec![adapter(1, 200), adapter(2, 300)]);
@@ -738,6 +780,7 @@ mod tests {
         assert!(!m.adapters[1].seen_engines[1]);
         m.refresh_adapters(vec![]);
         assert!(m.gpu_hist.is_empty() && m.vram_hist.is_empty());
+        assert!(m.pdh.gpu_engine.is_none() && m.pdh.gpu_dedicated.is_none() && m.pdh.gpu_shared.is_none());
     }
 
     #[test]

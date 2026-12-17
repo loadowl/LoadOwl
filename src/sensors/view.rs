@@ -104,30 +104,6 @@ pub struct Row {
     pub chosen: bool,
 }
 impl Row {
-    fn new(
-        power: bool,
-        id: String,
-        label: String,
-        source: &'static str,
-        slot: &Slot,
-        value: Option<f64>,
-    ) -> Self {
-        let status = if slot.timed_out() {
-            tr!("Expired", "Đã cũ")
-        } else if slot.provider.is_some() && slot.at.is_none() {
-            tr!("Waiting", "Đang chờ")
-        } else {
-            tr!("Unavailable", "Không có dữ liệu")
-        };
-        Self {
-            pin: Pin { power, id },
-            label,
-            source,
-            value: value.filter(|_| slot.fresh()),
-            status,
-            chosen: false,
-        }
-    }
     pub fn name(&self) -> &str {
         if self.label.eq_ignore_ascii_case("Apu Power") {
             "APU Power"
@@ -144,6 +120,53 @@ impl Row {
         }
     }
 }
+// Borrow sensor names for the taskbar. Only the inventory and selected
+// dashboard row need owned labels, registry IDs or localized status text.
+#[derive(Clone, Copy, PartialEq)]
+enum Channel {
+    Battery,
+    Gpu,
+    Meter,
+    Zone,
+}
+
+#[derive(Clone, Copy)]
+struct Reading<'a> {
+    kind: Channel,
+    label: &'a str,
+    slot: Option<&'a Slot>,
+    value: Option<f64>,
+}
+
+impl Reading<'_> {
+    fn row(self, chosen: bool) -> Row {
+        let status = if self.slot.is_some_and(Slot::timed_out) {
+            tr!("Expired", "Đã cũ")
+        } else if self
+            .slot
+            .is_some_and(|s| s.provider.is_some() && s.at.is_none())
+        {
+            tr!("Waiting", "Đang chờ")
+        } else {
+            tr!("Unavailable", "Không có dữ liệu")
+        };
+        let (power, source, id) = match self.kind {
+            Channel::Battery => (true, "Windows", "battery".to_string()),
+            Channel::Gpu => (false, "WDDM", "gpu".to_string()),
+            Channel::Meter => (true, "Energy Meter", format!("meter/{}", self.label)),
+            Channel::Zone => (false, "ACPI", format!("zone/{}", self.label)),
+        };
+        Row {
+            pin: Pin { power, id },
+            label: self.label.into(),
+            source,
+            value: self.value,
+            status,
+            chosen,
+        }
+    }
+}
+
 impl Hub {
     pub fn pin(&mut self, pin: Pin) -> bool {
         if !pin.save() {
@@ -157,112 +180,122 @@ impl Hub {
         &self.pins.0[usize::from(!power)]
     }
 
-    // Keep energy meter names and ACPI paths intact for source selection. The
-    // summary may hide a duplicate, but this inventory never merges channels.
-    pub fn rows(&self, power: bool) -> Vec<Row> {
-        let mut rows = Vec::new();
-        let mut add = |id: &str, label: String, source, slot: &Slot, v| {
-            rows.push(Row::new(power, id.into(), label, source, slot, v));
+    fn channels(&self, power: bool) -> impl Iterator<Item = Reading<'_>> {
+        let (kind, label, single, available, value) = if power {
+            (
+                Channel::Battery,
+                tr!("Battery draw", "Xả pin"),
+                &self.battery,
+                features::provider(features::BATTERY),
+                self.battery.data.watts.first(),
+            )
+        } else {
+            (
+                Channel::Gpu,
+                "GPU",
+                &self.gpu,
+                features::provider(features::GPU_TEMP),
+                self.gpu.data.temperatures.first(),
+            )
         };
+        let first = available.then(|| Reading {
+            kind,
+            label,
+            slot: Some(single),
+            value: value.map(|v| v.1).filter(|_| single.fresh()),
+        });
+        let (group, slot, entries) = if power {
+            (Channel::Meter, &self.energy, &self.energy.data.watts)
+        } else {
+            (Channel::Zone, &self.zones, &self.zones.data.temperatures)
+        };
+        let fresh = slot.fresh();
+        first
+            .into_iter()
+            .chain(entries.iter().map(move |(name, v)| Reading {
+                kind: group,
+                label: name,
+                slot: Some(slot),
+                value: fresh.then_some(*v),
+            }))
+    }
+
+    fn pick(&self, power: bool) -> Option<Reading<'_>> {
+        let pin = &self.choice(power).id;
+        let mut channels = self.channels(power);
+        if !pin.is_empty() {
+            let (kind, name) = match pin.as_str() {
+                "battery" => (Channel::Battery, None),
+                "gpu" => (Channel::Gpu, None),
+                _ if power => (Channel::Meter, pin.strip_prefix("meter/")),
+                _ => (Channel::Zone, pin.strip_prefix("zone/")),
+            };
+            return Some(
+                channels
+                    .find(|r| r.kind == kind && name.is_none_or(|n| n == r.label))
+                    .unwrap_or(Reading {
+                        kind,
+                        label: name.unwrap_or(pin),
+                        slot: None,
+                        value: None,
+                    }),
+            );
+        }
         if power {
-            if features::provider(features::BATTERY) {
-                add(
-                    "battery",
-                    tr!("Battery draw", "Xả pin").into(),
-                    "Windows",
-                    &self.battery,
-                    self.battery.data.watts.first().map(|v| v.1),
-                );
-            }
-            for (name, v) in &self.energy.data.watts {
-                add(
-                    &format!("meter/{name}"),
-                    name.clone(),
-                    "Energy Meter",
-                    &self.energy,
-                    Some(*v),
-                );
-            }
+            channels.find(|r| r.value.is_some() && !is_core(r.label))
         } else {
-            if features::provider(features::GPU_TEMP) {
-                add(
-                    "gpu",
-                    "GPU".into(),
-                    "WDDM",
-                    &self.gpu,
-                    self.gpu.data.temperatures.first().map(|v| v.1),
-                );
+            let mut available = channels.filter(|r| r.value.is_some());
+            let first = available.next()?;
+            if first.kind == Channel::Gpu {
+                return Some(first);
             }
-            for (name, v) in &self.zones.data.temperatures {
-                add(
-                    &format!("zone/{name}"),
-                    name.clone(),
-                    "ACPI",
-                    &self.zones,
-                    Some(*v),
-                );
-            }
+            std::iter::once(first)
+                .chain(available)
+                .max_by(|a, b| a.value.unwrap().total_cmp(&b.value.unwrap()))
         }
-        let choice = self.choice(power);
-        if !choice.id.is_empty() && !rows.iter().any(|r| &r.pin == choice) {
-            let name = choice
-                .id
-                .split_once('/')
-                .map_or(choice.id.as_str(), |(_, name)| name);
-            rows.push(Row::new(
-                power,
-                choice.id.clone(),
-                name.into(),
-                match choice.id.as_str() {
-                    "gpu" => "WDDM",
-                    "battery" => "Windows",
-                    _ if power => "Energy Meter",
-                    _ => "ACPI",
-                },
-                &Slot::default(),
-                None,
-            ));
-        }
-        let active = if choice.id.is_empty() {
-            if power {
-                rows.iter().position(|r| {
-                    r.value.is_some() && !r.label.to_ascii_lowercase().contains("_core")
-                })
-            } else {
-                rows.iter()
-                    .position(|r| r.pin.id == "gpu" && r.value.is_some())
-                    .or_else(|| {
-                        rows.iter()
-                            .enumerate()
-                            .filter_map(|(i, r)| Some((i, r.value?)))
-                            .max_by(|a, b| a.1.total_cmp(&b.1))
-                            .map(|x| x.0)
-                    })
-            }
-        } else {
-            rows.iter().position(|r| &r.pin == choice)
-        };
-        if let Some(i) = active {
-            rows[i].chosen = true;
+    }
+
+    pub fn rows(&self, power: bool) -> Vec<Row> {
+        let active = self.pick(power);
+        let mut found = false;
+        let mut rows: Vec<_> = self
+            .channels(power)
+            .map(|r| {
+                let selected =
+                    !found && active.is_some_and(|a| (r.kind, r.label) == (a.kind, a.label));
+                found |= selected;
+                r.row(selected)
+            })
+            .collect();
+        if let Some(missing) = active.filter(|_| !found) {
+            rows.push(missing.row(true));
         }
         rows
     }
+
     pub fn automatic(&self, power: bool) -> bool {
         self.choice(power).id.is_empty()
     }
-    pub fn reading(&self, power: bool) -> (&'static str, String, Option<f64>) {
-        let selected = self.selected(power);
-        let value = selected.as_ref().and_then(|r| r.value);
-        let tag = match selected.as_ref() {
-            Some(r) if r.source == "WDDM" => "GPU°",
-            Some(r) if r.source == "ACPI" && self.cpu_zone_selected(&r.label) => "CPU°",
-            Some(r) if r.source == "ACPI" => "ZONE",
-            Some(r) if r.pin.id == "battery" => "BAT",
-            Some(r) if rapl_package(&r.label).is_some() => "PKG",
-            Some(r) if r.label.to_ascii_lowercase().contains("_core") => "CORE",
-            Some(r) => match meter_rank(&r.label) {
+    pub fn temperature_tag(&self) -> &'static str {
+        self.tag(false).0
+    }
+
+    fn tag(&self, power: bool) -> (&'static str, Option<f64>) {
+        let selected = if features::enabled(if power { POWER } else { TEMPERATURE }) {
+            self.pick(power)
+        } else {
+            None
+        };
+        let tag = match selected {
+            Some(r) if r.kind == Channel::Gpu => "GPU°",
+            Some(r) if r.kind == Channel::Zone && self.cpu_zone_selected(r.label) => "CPU°",
+            Some(r) if r.kind == Channel::Zone => "ZONE",
+            Some(r) if r.kind == Channel::Battery => "BAT",
+            Some(r) if is_core(r.label) => "CORE",
+            Some(r) => match meter_rank(r.label) {
                 0 => "APU",
                 1 => "SKT",
+                2 => "PKG",
                 3 => "CPU",
                 4 => "GPU",
                 5 => "SYS",
@@ -271,6 +304,11 @@ impl Hub {
             None if power => "PWR",
             None => "TEMP",
         };
+        (tag, selected.and_then(|r| r.value))
+    }
+
+    pub fn reading(&self, power: bool) -> (&'static str, String, Option<f64>) {
+        let (tag, value) = self.tag(power);
         let text = match value {
             Some(v) if power => watts(v, true),
             Some(v) => temperature(v),
@@ -293,7 +331,7 @@ impl Hub {
         if !features::enabled(if power { POWER } else { TEMPERATURE }) {
             return None;
         }
-        self.rows(power).into_iter().find(|r| r.chosen)
+        self.pick(power).map(|r| r.row(true))
     }
     pub fn dashboard_label(&self, row: &Row) -> String {
         if row.source == "WDDM" {
@@ -324,5 +362,22 @@ fn pins_keep_native_channels_and_retire_other_sources() {
         assert_eq!(Pin::native(power, id.into()).id, id);
         assert!(Pin::native(!power, id.into()).id.is_empty());
         assert!(Pin::native(power, "old-reader/cpu/0".into()).id.is_empty());
+    }
+}
+
+#[test]
+fn unavailable_pin_keeps_its_identity_without_selecting_a_fallback() {
+    let mut hub = Hub::default();
+    hub.fixture();
+    for (power, id) in [(true, "meter/Gone"), (false, "zone/Gone")] {
+        let pin = Pin::native(power, id.into());
+        hub.pins.0[usize::from(!power)] = pin.clone();
+        let row = hub.pick(power).unwrap().row(true);
+        assert_eq!(row.pin, pin);
+        assert_eq!(row.value, None);
+        let choices = hub.rows(power);
+        let selected: Vec<_> = choices.iter().filter(|r| r.chosen).collect();
+        assert_eq!(selected.len(), 1);
+        assert_eq!(selected[0].pin, pin);
     }
 }

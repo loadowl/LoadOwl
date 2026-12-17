@@ -42,6 +42,7 @@ pub(crate) use menu::{keyboard_menu, menu_key, toggle_reading};
 use skin::Palette;
 
 pub(crate) unsafe fn redraw() {
+    widget::invalidate();
     for b in bars::current() {
         let _ = InvalidateRect(Some(b.hwnd), None, false);
     }
@@ -104,14 +105,25 @@ fn load_shown() -> u32 {
     }
 }
 
+thread_local! {
+    static SHELL_ALIGNMENT: Cell<Option<(std::time::Instant, bool)>> = const { Cell::new(None) };
+}
+
 /// With left-aligned taskbar icons the Start button is at the left edge, so the bar can't go there.
 pub(crate) fn taskbar_centered() -> bool {
-    read_dword(EXPLORER_KEY, w!("TaskbarAl")) != Some(0)
+    if let Some((at, value)) = SHELL_ALIGNMENT.get() {
+        if at.elapsed().as_secs() < 5 {
+            return value;
+        }
+    }
+    let value = read_dword(EXPLORER_KEY, w!("TaskbarAl")) != Some(0);
+    SHELL_ALIGNMENT.set(Some((std::time::Instant::now(), value)));
+    value
 }
 
 pub fn sync() -> Result<()> {
     unsafe {
-        fullscreen::refresh();
+        fullscreen::refresh_if_due();
         // Recheck Windows while docking, even if it sends no final broadcast.
         if displays::settling() {
             displays::invalidate();
@@ -126,6 +138,8 @@ pub fn sync() -> Result<()> {
 }
 
 pub fn reload_displays() {
+    fullscreen::invalidate();
+    SHELL_ALIGNMENT.set(None);
     displays::invalidate();
 }
 
@@ -243,46 +257,7 @@ pub fn update_position(hwnd: HWND) {
             return;
         }
         let mut profile = bar.profile;
-        let mut rect = target_rect(tray, profile);
-        // Windows may shrink the available slot on resume or after docking.
-        // Try the edge without an inset, then a compact bar. Never overwrite the preference.
-        if rect.is_none() && IsWindowVisible(tray).as_bool() && !fullscreen::active(tray) {
-            if profile.inset != 0 {
-                profile.inset = 0;
-                rect = target_rect(tray, profile);
-            }
-            if rect.is_none() && !profile.compact {
-                profile.compact = true;
-                rect = target_rect(tray, profile);
-            }
-        }
-        if rect.is_none() && profile.effective() & NETWORK_MASK != 0 {
-            // Preserve the requested speeds on narrow taskbars if possible.
-            let saved = profile;
-            profile.metrics &= 15;
-            rect = target_rect(tray, profile);
-            if rect.is_none() && saved.effective() & BASE_MASK != 0 {
-                profile = saved;
-                profile.directions = 0;
-                rect = target_rect(tray, profile);
-            }
-        }
-        if rect.is_none() && profile.metrics & 48 != 0 && profile.metrics & 15 != 0 {
-            // Retain a way to open settings on a narrow taskbar. Sensor details remain in the panel.
-            profile.metrics &= 15;
-            rect = target_rect(tray, profile);
-        }
-        if rect.is_none() && IsWindowVisible(tray).as_bool() && !fullscreen::active(tray) {
-            // Keep the leading selected metrics when more app buttons consume the gap.
-            // The saved profile is used again on every tick.
-            let mut bits = profile.effective();
-            while rect.is_none() && bits.count_ones() > 1 {
-                bits &= !(1 << (31 - bits.leading_zeros()));
-                profile.metrics = bits & BASE_MASK;
-                profile.directions = bits >> 6;
-                rect = target_rect(tray, profile);
-            }
-        }
+        let rect = locate_widget(tray, &mut profile, true);
         bars::set_layout(hwnd, profile.compact, profile.bits());
         let Some((x, y, w, h)) = rect else {
             if visible {
@@ -317,6 +292,9 @@ pub fn update_position(hwnd: HWND) {
 /// Some top-level window changed z-order (fires often): only do the full update when the taskbar
 /// has just come over the bar.
 pub fn reposition(reorder_only: bool) {
+    if !reorder_only {
+        fullscreen::invalidate();
+    }
     for bar in bars::current() {
         if !reorder_only || unsafe { IsWindowVisible(bar.hwnd).as_bool() && is_above(bar.tray, bar.hwnd) } {
             update_position(bar.hwnd);
@@ -368,7 +346,67 @@ pub(crate) unsafe fn side_anchor(hwnd: HWND) -> Option<RECT> {
     vertical::is_side(rect).then_some(rect)
 }
 
-unsafe fn target_rect(tray: HWND, profile: Profile) -> Option<(i32, i32, i32, i32)> {
+type WidgetRect = (i32, i32, i32, i32);
+
+// Try layout fallbacks against a single snapshot of the shell, even on a
+// crowded taskbar. Only the local paint profile can be changed here.
+fn fit(requested: &mut Profile, fallbacks: bool, locate: impl Fn(Profile) -> Option<WidgetRect>) -> Option<WidgetRect> {
+    let mut profile = *requested;
+    let mut rect = locate(profile);
+    if !fallbacks {
+        return rect;
+    }
+    // Windows may shrink the available slot on resume or after docking.
+    // Try the edge without an inset, then a compact bar. Never overwrite the preference.
+    if rect.is_none() {
+        if profile.inset != 0 {
+            profile.inset = 0;
+            rect = locate(profile);
+        }
+        if rect.is_none() && !profile.compact {
+            profile.compact = true;
+            rect = locate(profile);
+        }
+    }
+    if rect.is_none() && profile.effective() & NETWORK_MASK != 0 {
+        // Preserve the requested speeds on narrow taskbars if possible.
+        let saved = profile;
+        profile.metrics &= 15;
+        rect = locate(profile);
+        if rect.is_none() && saved.effective() & BASE_MASK != 0 {
+            profile = saved;
+            profile.directions = 0;
+            rect = locate(profile);
+        }
+    }
+    if rect.is_none() && profile.metrics & 48 != 0 && profile.metrics & 15 != 0 {
+        // Retain a way to open settings on a narrow taskbar. Sensor details remain in the panel.
+        profile.metrics &= 15;
+        rect = locate(profile);
+    }
+    if rect.is_none() {
+        // Keep the leading selected metrics when more app buttons consume the gap.
+        // The saved profile is used again on every tick.
+        let mut bits = profile.effective();
+        while rect.is_none() && bits.count_ones() > 1 {
+            bits &= !(1 << (31 - bits.leading_zeros()));
+            profile.metrics = bits & BASE_MASK;
+            profile.directions = bits >> 6;
+            rect = locate(profile);
+        }
+    }
+    if rect.is_some() {
+        *requested = profile;
+    }
+    rect
+}
+
+#[cfg(test)]
+unsafe fn target_rect(tray: HWND, mut profile: Profile) -> Option<WidgetRect> {
+    locate_widget(tray, &mut profile, false)
+}
+
+unsafe fn locate_widget(tray: HWND, profile: &mut Profile, fallbacks: bool) -> Option<WidgetRect> {
     if !IsWindowVisible(tray).as_bool() || fullscreen::active(tray) {
         return None;
     }
@@ -381,10 +419,9 @@ unsafe fn target_rect(tray: HWND, profile: Profile) -> Option<(i32, i32, i32, i3
     }
     let scale = GetDpiForWindow(tray).max(96) as f32 / 96.0;
     if vertical::is_side(tr) {
-        return vertical::target(tray, tr, mi.rcMonitor, scale, profile);
+        return vertical::target(tray, tr, mi.rcMonitor, scale, profile, fallbacks);
     }
     vertical::forget(tray);
-    let width = layout(scale, profile).width;
     // Secondary taskbars often expose only a clock, with no TrayNotifyWnd.
     let centered = taskbar_centered();
     let left = profile.left && centered;
@@ -403,10 +440,13 @@ unsafe fn target_rect(tray: HWND, profile: Profile) -> Option<(i32, i32, i32, i3
             let primary = mi.dwFlags & MONITORINFOF_PRIMARY != 0;
             tr.right - px(if primary { 384.0 } else { 120.0 }, scale)
         });
-    let rect = placement(tr, mi.rcMonitor, scale, width, left, widgets, right)?;
     let buttons = button_strip(tray, tr);
     let position = Slot { tray: tr, centered, right, buttons, scale };
-    position.inset(rect, left, profile.inset)
+    fit(profile, fallbacks, |p| {
+        let width = layout(scale, p).width;
+        let rect = placement(tr, mi.rcMonitor, scale, width, left, widgets, right)?;
+        position.inset(rect, left, p.inset)
+    })
 }
 
 struct Slot {
@@ -503,8 +543,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE),
         WM_LBUTTONUP => {menu::detach(hwnd); popup::toggle(hwnd);}
         WM_RBUTTONUP => context_menu(hwnd, false),
-        WM_DPICHANGED | WM_DISPLAYCHANGE | WM_SETTINGCHANGE => update_position(hwnd),
-        WM_APP_TRAY_MOVED => update_position(hwnd),
+        WM_DPICHANGED | WM_DISPLAYCHANGE | WM_SETTINGCHANGE => {
+            SHELL_ALIGNMENT.set(None);
+            skin::invalidate();
+            update_position(hwnd);
+        }
+        WM_APP_TRAY_MOVED => {
+            bars::set_pending(hwnd, false);
+            update_position(hwnd);
+        }
         WM_TIMER if wp.0 == TRAY_SETTLE_TIMER => {
             let _ = KillTimer(Some(hwnd), TRAY_SETTLE_TIMER);
             update_position(hwnd);
@@ -515,7 +562,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 let _ = InvalidateRect(Some(hwnd), None, false);
             }
         }
-        WM_APP_APPBAR if matches!(wp.0 as u32, ABN_FULLSCREENAPP | ABN_POSCHANGED) => update_position(hwnd),
+        WM_APP_APPBAR if matches!(wp.0 as u32, ABN_FULLSCREENAPP | ABN_POSCHANGED) => {
+            fullscreen::invalidate();
+            update_position(hwnd);
+        }
         WM_SHOWWINDOW if wp.0 == 0 => welcome::detach(hwnd),
         WM_MOVE | WM_SIZE => welcome::detach(hwnd),
         WM_DESTROY => {

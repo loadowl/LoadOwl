@@ -30,8 +30,11 @@ const PAD: f32 = 16.0;
 
 // This window lives for the whole session, even when hidden or between displays.
 pub(crate) const TIMER_TICK: usize = 1;
+pub(crate) const WM_REPOSITION: u32 = WM_APP + 7;
 
 thread_local! {
+    static SIZE_CACHE: Cell<Option<(LayoutKey, f32, i32)>> = const { Cell::new(None) };
+    static BACK_BUFFER: Cell<Option<Canvas>> = const { Cell::new(None) };
     static OFFSET: Cell<i32> = const { Cell::new(0) };
     static MAX_SCROLL: Cell<i32> = const { Cell::new(0) };
     static SCROLL_DRAG: Cell<bool> = const { Cell::new(false) };
@@ -126,6 +129,7 @@ pub fn refresh() {
 }
 
 unsafe fn hide(p: HWND) {
+    BACK_BUFFER.set(None);
     disk::clear();
     SCROLL_DRAG.set(false);
     sensors::reset();
@@ -195,6 +199,78 @@ unsafe fn drag(hwnd: HWND, lp: LPARAM, start: bool) -> bool {
 }
 
 /// Keep the dashboard inside the work area, beside a vertical taskbar or above/below a horizontal one.
+// A one-pixel measurement pass is only needed when a section changes height.
+// The cache holds counts and dimensions, never names, samples or click targets.
+#[derive(Clone, Copy, PartialEq)]
+struct LayoutKey {
+    width: i32,
+    available_height: i32,
+    scale: f32,
+    flags: u32,
+    details: bool,
+    cores: usize,
+    gpus: usize,
+    engine_sections: usize,
+    engine_rows: usize,
+    battery: bool,
+    thermal_rows: usize,
+}
+
+impl LayoutKey {
+    fn new(m: &Monitor, width: i32, available_height: i32, scale: f32) -> Self {
+        use crate::features::{self, enabled, BATTERY, POWER, TEMPERATURE};
+        let details = sensors::expanded();
+        let engine_rows = m
+            .snap
+            .gpus
+            .iter()
+            .map(|gpu| {
+                if details {
+                    gpu.engines.len().div_ceil(3)
+                } else {
+                    0
+                }
+            })
+            .sum();
+        Self {
+            width,
+            available_height,
+            scale,
+            flags: features::flags(),
+            details,
+            cores: m.snap.cores.len(),
+            gpus: m.snap.gpus.len(),
+            engine_sections: m.snap.gpus.iter().filter(|g| !g.engines.is_empty()).count(),
+            engine_rows,
+            battery: !details
+                && enabled(POWER)
+                && features::provider(BATTERY)
+                && m.sensors.battery_text() != "—",
+            thermal_rows: if !details && enabled(TEMPERATURE) {
+                m.sensors.dashboard_temperatures(&m.cpu_name).len()
+            } else {
+                0
+            },
+        }
+    }
+
+    fn size(self, measure: impl Fn(f32) -> i32) -> (f32, i32) {
+        if let Some((key, scale, h)) = SIZE_CACHE.get() {
+            if key == self {
+                return (scale, h);
+            }
+        }
+        let mut scale = self.scale;
+        let mut h = measure(scale);
+        if self.details && h > self.available_height {
+            scale *= self.available_height as f32 / h as f32 * 0.97;
+            h = measure(scale);
+        }
+        SIZE_CACHE.set(Some((self, scale, h)));
+        (scale, h)
+    }
+}
+
 unsafe fn place(p: HWND) {
     if crate::features::enabled(crate::features::DISK_SPACE) && !sensors::expanded() {
         disk::refresh(GetTickCount64());
@@ -207,7 +283,7 @@ unsafe fn place(p: HWND) {
     };
     let _ = GetMonitorInfoW(MonitorFromRect(&a, MONITOR_DEFAULTTONEAREST), &mut mi);
     let work = mi.rcWork;
-    let mut s = scale();
+    let s = scale();
     let gap = px(8.0, s);
     let available_w = (work.right - work.left - 2 * gap).max(1);
     let side = overlay::side_anchor(ANCHOR.get());
@@ -225,16 +301,11 @@ unsafe fn place(p: HWND) {
     let available_h = (bottom - top - 2 * gap).max(1);
     // Keep text at system size. Flow into a single column before scaling down.
     let w = responsive_width(available_w, s);
-    s = s.min(w as f32 / (COL_W + 2. * PAD));
-    let measure = |w, s| {
-        let c = Canvas::new(w, 1);
-        with_monitor(|m| draw(&c, s, m)).unwrap_or(px(200., s))
-    };
-    let mut h = measure(w, s);
-    if sensors::expanded() && h > available_h {
-        s *= available_h as f32 / h as f32 * 0.97;
-        h = measure(w, s);
-    }
+    let s = s.min(w as f32 / (COL_W + 2. * PAD));
+    let (s, mut h) = with_monitor(|m| {
+        LayoutKey::new(m, w, available_h, s).size(|scale| draw(&Canvas::new(w, 1), scale, m))
+    })
+    .unwrap_or((s, px(200., s)));
     MAX_SCROLL.set((h - available_h).max(0));
     OFFSET.set(OFFSET.get().min(MAX_SCROLL.get()));
     h = h.min(available_h);
@@ -260,7 +331,19 @@ unsafe fn place(p: HWND) {
         bottom - h - gap
     };
     let y = y.max(work.top + gap);
-    let _ = SetWindowPos(p, Some(HWND_TOPMOST), x, y, w, h, SWP_NOACTIVATE);
+    let mut current = RECT::default();
+    let desired = RECT {
+        left: x,
+        top: y,
+        right: x + w,
+        bottom: y + h,
+    };
+    if !IsWindowVisible(p).as_bool()
+        || GetWindowRect(p, &mut current).is_err()
+        || current != desired
+    {
+        let _ = SetWindowPos(p, Some(HWND_TOPMOST), x, y, w, h, SWP_NOACTIVATE);
+    }
 }
 
 unsafe fn paint(hwnd: HWND) {
@@ -268,9 +351,15 @@ unsafe fn paint(hwnd: HWND) {
     let hdc = BeginPaint(hwnd, &mut ps);
     let mut rc = RECT::default();
     let _ = GetClientRect(hwnd, &mut rc);
-    let c = Canvas::new(rc.right, rc.bottom);
+    let c = BACK_BUFFER
+        .take()
+        .filter(|c| c.w == rc.right && c.h == rc.bottom)
+        .unwrap_or_else(|| Canvas::new(rc.right, rc.bottom));
     with_monitor(|m| draw(&c, DRAW_SCALE.get(), m));
     c.blit(hdc);
+    if IsWindowVisible(hwnd).as_bool() {
+        BACK_BUFFER.set(Some(c));
+    }
     let _ = EndPaint(hwnd, &ps);
 }
 
@@ -684,11 +773,20 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     crate::icon::handle(hwnd, msg, wp);
     match msg {
         WM_TIMER if wp.0 == TIMER_TICK => crate::tick(),
+        WM_REPOSITION => {
+            if let Some(reorder_only) = crate::REPOSITION.take() {
+                overlay::reposition(reorder_only);
+            }
+        }
         // Alt+F4 closes the panel, but its window must keep the session timer.
         WM_CLOSE => hide(hwnd),
         WM_DISPLAYCHANGE | WM_DEVICECHANGE | WM_POWERBROADCAST => {
             let resume = msg == WM_POWERBROADCAST
                 && matches!(wp.0 as u32, PBT_APMRESUMEAUTOMATIC | PBT_APMRESUMESUSPEND);
+            if resume || msg == WM_DISPLAYCHANGE {
+                BACK_BUFFER.set(None);
+                SIZE_CACHE.set(None);
+            }
             if resume {
                 disk::clear();
             }
@@ -708,6 +806,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         }
         WM_HOTKEY => overlay::keyboard_menu(),
         WM_SYSCOLORCHANGE | WM_THEMECHANGED | WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => {
+            overlay::skin::invalidate();
             overlay::redraw();
             refresh();
         }
@@ -751,6 +850,30 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
 mod reliability_tests {
     use super::*;
     use crate::overlay::displays::Limits;
+
+    #[test]
+    fn popup_height_is_reused_until_the_content_or_work_area_changes() {
+        let mut m = Monitor::new();
+        let key = LayoutKey::new(&m, 660, 600, 1.0);
+        assert_eq!(key.size(|_| 420), (1., 420));
+        m.snap.cpu = Some(32.);
+        let repeat = LayoutKey::new(&m, 660, 600, 1.0);
+        assert_eq!(repeat.size(|_| panic!("unexpected measurement")), (1., 420));
+        m.snap.cores.push(80.);
+        assert_eq!(LayoutKey::new(&m, 660, 600, 1.0).size(|_| 450), (1., 450));
+        let narrow = LayoutKey::new(&m, 360, 500, 1.25);
+        assert_eq!(narrow.size(|_| 725), (1.25, 725));
+        let details = LayoutKey {
+            details: true,
+            ..narrow
+        };
+        let (scale, h) = details.size(|s| (600. * s).round() as i32);
+        assert!(scale < 1.25 && h <= 500);
+        assert_eq!(
+            details.size(|_| panic!("repeated sensor measure")),
+            (scale, h)
+        );
+    }
 
     #[test]
     fn unavailable_pending_and_idle_are_distinct() {

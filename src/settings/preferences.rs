@@ -490,11 +490,10 @@ pub(super) unsafe fn opacity() {
 }
 
 unsafe fn refresh_preview() {
-    let mut r = RECT::default();
-    if GetClientRect(WINDOW.get(), &mut r).is_ok() {
-        preview_size(r.right - scale(48));
+    // Layout handles size and DPI changes. A new reading only changes pixels.
+    if !STATE.with_borrow(|s| s.limits) {
+        let _ = InvalidateRect(Some(control(PREVIEW)), None, false);
     }
-    let _ = InvalidateRect(Some(control(PREVIEW)), None, false);
 }
 
 pub(super) unsafe fn draw(item: &DRAWITEMSTRUCT) {

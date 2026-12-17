@@ -23,8 +23,19 @@ pub fn px(v: f32, scale: f32) -> i32 {
     (v * scale).round() as i32
 }
 
-pub fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().collect()
+// Taskbar labels and rates are short. Keep them on the stack, with no
+// truncation for long device names or translated dashboard text.
+fn with_wide<T>(s: &str, f: impl FnOnce(&mut [u16]) -> T) -> T {
+    let mut buf = [0u16; 96];
+    if s.len() > buf.len() {
+        return f(&mut s.encode_utf16().collect::<Vec<_>>());
+    }
+    let mut len = 0;
+    for unit in s.encode_utf16() {
+        buf[len] = unit;
+        len += 1;
+    }
+    f(&mut buf[..len])
 }
 
 pub fn round_corners(hwnd: HWND, pref: DWM_WINDOW_CORNER_PREFERENCE) {
@@ -350,7 +361,7 @@ impl Canvas {
     pub fn measure(&self, s: &str) -> (i32, i32) {
         let mut size = SIZE::default();
         unsafe {
-            let _ = GetTextExtentPoint32W(self.dc, &wide(s), &mut size);
+            let _ = with_wide(s, |text| GetTextExtentPoint32W(self.dc, text, &mut size));
         }
         (size.cx, size.cy)
     }
@@ -358,7 +369,7 @@ impl Canvas {
     pub fn text(&self, x: i32, y: i32, s: &str, color: COLORREF) {
         unsafe {
             SetTextColor(self.dc, color);
-            let _ = TextOutW(self.dc, x, y, &wide(s));
+            let _ = with_wide(s, |text| TextOutW(self.dc, x, y, text));
         }
     }
 
@@ -377,12 +388,14 @@ impl Canvas {
         };
         unsafe {
             SetTextColor(self.dc, color);
-            DrawTextW(
-                self.dc,
-                &mut wide(s),
-                &mut r,
-                DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
-            );
+            with_wide(s, |text| {
+                DrawTextW(
+                    self.dc,
+                    text,
+                    &mut r,
+                    DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
+                )
+            });
         }
     }
 
@@ -411,7 +424,10 @@ impl Canvas {
             return;
         }
         unsafe {
-            let b = CreateSolidBrush(color);
+            // DC_BRUSH belongs to this drawing context. No handle churn for
+            // each bar, graph column or separator.
+            SetDCBrushColor(self.dc, color);
+            let b = HBRUSH(GetStockObject(DC_BRUSH).0);
             FillRect(
                 self.dc,
                 &RECT {
@@ -422,7 +438,6 @@ impl Canvas {
                 },
                 b,
             );
-            let _ = DeleteObject(b.into());
         }
     }
 

@@ -61,6 +61,7 @@ struct Session {
     section: u32,
     language: Option<i18n::Lang>,
     worker: Option<Worker>,
+    paused: bool,
     data: Snapshot,
     rows: Vec<Row>,
     view: Option<View>,
@@ -423,7 +424,7 @@ unsafe fn navigate(next: u32) {
         s.section = next;
         s.rows.clear();
         s.view = active.then(View::new);
-        if !active {
+        if !active || s.paused {
             s.data = Snapshot::default();
             s.worker = None;
         } else if s.worker.is_none() {
@@ -509,8 +510,37 @@ pub fn preferences_changed() {
         }
     }
 }
+// Keep the user's query and sort order, but discard the previous sampling
+// interval. Restoring the window must never average over the minimized time.
+unsafe fn pause_sampling(paused: bool) {
+    let changed = SESSION.with_borrow_mut(|s| {
+        if s.paused == paused {
+            return false;
+        }
+        s.paused = paused;
+        if s.section == APPS {
+            s.worker = if paused { None } else { Worker::start() };
+            s.data = Snapshot::default();
+            s.rows.clear();
+        }
+        true
+    });
+    if !changed {
+        return;
+    }
+    if page() == APPS {
+        if paused {
+            send(LIST, LVM_SETITEMCOUNT, 0, 0);
+        } else {
+            render();
+        }
+    } else if !paused {
+        refresh();
+    }
+}
+
 pub fn refresh() {
-    if WINDOW.get().is_invalid() {
+    if WINDOW.get().is_invalid() || SESSION.with_borrow(|s| s.paused) {
         return;
     }
     if page() == ABOUT {
@@ -742,7 +772,13 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
                 y: 560 * dpi / 96,
             };
         }
-        WM_SIZE if h == WINDOW.get() && w.0 != SIZE_MINIMIZED as usize => layout(),
+        WM_SIZE if h == WINDOW.get() => {
+            let minimized = w.0 == SIZE_MINIMIZED as usize;
+            pause_sampling(minimized);
+            if !minimized {
+                layout();
+            }
+        }
         WM_DPICHANGED if h == WINDOW.get() => {
             let r = &*(l.0 as *const RECT);
             let _ = SetWindowPos(
@@ -919,6 +955,20 @@ pub unsafe fn exercise(menu_change: impl Fn()) {
     assert!(control(NAV + 5).is_invalid());
     label(SEARCH, "no_such_image_loadowl_test");
     assert_eq!(send(LIST, LVM_GETITEMCOUNT, 0, 0), 0);
+    let _ = ShowWindow(WINDOW.get(), SW_MINIMIZE);
+    refresh();
+    assert!(SESSION.with_borrow(|s| s.paused && s.worker.is_none()
+        && s.data.apps.is_empty() && s.rows.is_empty()));
+    assert_eq!(send(LIST, LVM_GETITEMCOUNT, 0, 0), 0);
+    let _ = ShowWindow(WINDOW.get(), SW_RESTORE);
+    assert!(SESSION.with_borrow(|s| !s.paused && s.worker.is_some() && s.data.sampled.is_none()));
+    let restored = std::time::Instant::now();
+    while SESSION.with_borrow(|s| s.data.sampled.is_none()) && restored.elapsed().as_secs() < 12 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        refresh();
+    }
+    assert!(SESSION.with_borrow(|s| !s.data.apps.is_empty() && s.data.apps.iter().all(|p| p.usage.cpu.is_none())));
+    assert_eq!(send(LIST, LVM_GETITEMCOUNT, 0, 0), 0); // search survived
     label(SEARCH, "");
     assert!(send(LIST, LVM_GETITEMCOUNT, 0, 0) > 0);
     click(NAV);

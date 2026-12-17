@@ -66,9 +66,9 @@ impl View {
         let mut rows: Vec<_> = data.apps.iter().map(usage_row).collect();
         if !self.search.is_empty() {
             rows.retain(|r| {
-                r.cells
-                    .iter()
-                    .any(|s| s.to_lowercase().contains(&self.search))
+                r.id.contains(&self.search)
+                    || r.cells[1..7].iter().any(|s| s.contains(&self.search))
+                    || r.cells[7].to_lowercase().contains(&self.search)
             });
         }
         let i = self.sort;
@@ -81,8 +81,11 @@ impl View {
                     (Some(_), None) => return std::cmp::Ordering::Less,
                     _ => std::cmp::Ordering::Equal,
                 }
+            } else if i == 0 {
+                a.id.cmp(&b.id)
             } else {
-                a.cells[i].to_lowercase().cmp(&b.cells[i].to_lowercase())
+                // Access contains only the empty string or the localized partial label.
+                a.cells[i].cmp(&b.cells[i])
             };
             let order = if self.descending {
                 order.reverse()

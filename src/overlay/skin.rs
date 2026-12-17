@@ -10,7 +10,7 @@ const AMBER: COLORREF = rgb(255, 170, 0);
 const IVORY: COLORREF = rgb(255, 246, 226);
 const SLATE: COLORREF = rgb(100, 116, 139);
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) struct Palette {
     pub bg: COLORREF,
     pub panel: COLORREF,
@@ -82,6 +82,15 @@ fn readable(color: COLORREF, bg: COLORREF, text: COLORREF) -> COLORREF {
     text
 }
 
+// All displays share a skin. Shell broadcasts invalidate this immediately,
+// with a periodic refresh for shells that miss the broadcast.
+type CachedPalette = ((u32, u32, u32), std::time::Instant, Palette);
+thread_local! { static CACHE: Cell<Option<CachedPalette>> = const { Cell::new(None) }; }
+
+pub(crate) fn invalidate() {
+    CACHE.set(None);
+}
+
 impl Palette {
     pub(crate) fn brand() -> Self {
         Self::resolve(Profile {
@@ -92,11 +101,19 @@ impl Palette {
     }
 
     pub fn resolve(profile: Profile) -> Self {
+        let key = (profile.skin, profile.accent, profile.thresholds);
+        if let Some((saved, at, palette)) = CACHE.get() {
+            if key == saved && at.elapsed().as_secs() < 15 {
+                return palette;
+            }
+        }
         let light = read_dword(
             w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
             w!("SystemUsesLightTheme"),
         ) == Some(1);
-        Self::make(profile, light, system_contrast(), system_accent())
+        let palette = Self::make(profile, light, system_contrast(), system_accent());
+        CACHE.set(Some((key, std::time::Instant::now(), palette)));
+        palette
     }
 
     fn make(p: Profile, system_light: bool, hc: bool, accent: COLORREF) -> Self {

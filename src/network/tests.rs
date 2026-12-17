@@ -167,7 +167,7 @@ fn live_counters() {
     for i in 0..5 {
         std::thread::sleep(Duration::from_secs(i).saturating_sub(start.elapsed()));
         let now = Instant::now();
-        let data = inventory().expect("Windows interface counters");
+        let data = inventory(true).expect("Windows interface counters");
         let id = data.routed.expect("requires a connected default route");
         let selected = data.adapters.iter().find(|a| a.id == id).unwrap();
         let mut row = MIB_IF_ROW2 {
@@ -218,4 +218,70 @@ fn live_worker() {
         assert!(start.elapsed() < Duration::from_secs(3));
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+#[test]
+fn stable_routes_only_read_the_selected_adapter_and_changes_refresh_immediately() {
+    let mut reader = Reader::default();
+    let t = Instant::now();
+    let snapshots = std::cell::Cell::new(0);
+    let mut read = |sec, pin, generation, watch, ok: bool| {
+        reader.read(
+            t + Duration::from_secs(sec),
+            pin,
+            generation,
+            watch,
+            |automatic| {
+                assert_eq!(automatic, pin.is_none());
+                snapshots.set(snapshots.get() + 1);
+                Some(sample(adapter(5, "Wifi", [100, 200])))
+            },
+            |a| {
+                assert_eq!(a.id, 5);
+                ok.then_some([110, 220])
+            },
+        )
+    };
+    let mut state = State::default();
+    for second in 0..15 {
+        let v = read(second, None, 1, true, true);
+        state.record(v.at, v.inventory, v.pin, v.counters);
+        if second == 1 {
+            assert_eq!(state.rates, Some([10., 20.]));
+        }
+    }
+    assert_eq!(snapshots.get(), 1);
+    for (s, pin, g, watch, ok) in [
+        (15, None, 1, true, true),     // safety refresh
+        (16, None, 2, true, true),     // route change
+        (17, Some(5), 2, true, true),  // manual selection
+        (18, Some(5), 2, true, false), // index reused or interface down
+        (19, Some(5), 2, false, true), // notification registration unavailable
+    ] {
+        assert!(read(s, pin, g, watch, ok).counters.is_none());
+    }
+    assert_eq!(snapshots.get(), 6);
+}
+
+#[test]
+fn offline_readers_back_off_without_replaying_old_traffic() {
+    let t = Instant::now();
+    let mut reader = Reader::default();
+    let mut polls = 0;
+    for second in 0..=4 {
+        let sample = reader.read(
+            t + Duration::from_secs(second),
+            None,
+            0,
+            true,
+            |_| {
+                polls += 1;
+                None
+            },
+            |_| panic!("an offline adapter was polled"),
+        );
+        assert!(sample.counters.is_none());
+        assert!(sample.inventory.adapters.is_empty());
+    }
+    assert_eq!(polls, 2);
 }

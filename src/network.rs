@@ -1,13 +1,18 @@
 //! Local IP Helper snapshots. Never open a socket or sum a tunnel with its transport.
 use crate::features::{enabled, NETWORK};
 use std::{
-    sync::mpsc::{self, Receiver, SyncSender},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        mpsc::{self, Receiver, Sender},
+        Arc,
+    },
     thread::JoinHandle,
     time::{Duration, Instant},
 };
 use windows::{
     core::w,
     Win32::{
+        Foundation::HANDLE,
         NetworkManagement::{IpHelper::*, Ndis::IfOperStatusUp},
         Networking::WinSock::{AF_INET, AF_INET6, AF_UNSPEC},
         System::Registry::*,
@@ -149,7 +154,7 @@ fn routes() -> Option<Vec<Route>> {
         )
     }
 }
-fn inventory() -> Option<Inventory> {
+fn inventory(automatic: bool) -> Option<Inventory> {
     let adapters = unsafe {
         let mut table = std::ptr::null_mut();
         GetIfTable2(&mut table).ok().ok()?;
@@ -189,25 +194,40 @@ fn inventory() -> Option<Inventory> {
         });
         adapters
     };
-    let routed = routes().and_then(|r| routed(&adapters, &r));
+    let routed = if automatic {
+        routes().and_then(|r| routed(&adapters, &r))
+    } else {
+        None
+    };
     Some(Inventory { adapters, routed })
 }
 
 #[derive(Default)]
 struct State {
-    inventory: Inventory,
+    inventory: Arc<Inventory>,
     previous: Option<(Instant, u128, u32, [u64; 2])>,
     rates: Option<[f64; 2]>,
 }
 impl State {
+    #[cfg(test)]
     fn observe(&mut self, at: Instant, inventory: Inventory, pin: Option<u128>) {
+        self.record(at, Arc::new(inventory), pin, None);
+    }
+
+    fn record(
+        &mut self,
+        at: Instant,
+        inventory: Arc<Inventory>,
+        pin: Option<u128>,
+        counters: Option<[u64; 2]>,
+    ) {
         self.inventory = inventory;
         let old = self.previous.take();
         self.rates = None;
         let Some(adapter) = self.selected(pin).filter(|a| a.up) else {
             return;
         };
-        let (id, index, bytes) = (adapter.id, adapter.index, adapter.bytes);
+        let (id, index, bytes) = (adapter.id, adapter.index, counters.unwrap_or(adapter.bytes));
         self.previous = Some((at, id, index, bytes));
         self.rates = old.and_then(|(then, previous, idx, last)| {
             let elapsed = at.checked_duration_since(then)?;
@@ -221,16 +241,136 @@ impl State {
         });
     }
     fn selected(&self, pin: Option<u128>) -> Option<&Adapter> {
-        let id = pin.or(self.inventory.routed)?;
-        self.inventory.adapters.iter().find(|a| a.id == id)
+        self.inventory.selected(pin)
     }
 }
 
-// A single worker for all displays. Bounded replies provide backpressure
-// and dropping the sender wakes the sleeping worker on disable or resume.
+impl Inventory {
+    fn selected(&self, pin: Option<u128>) -> Option<&Adapter> {
+        let id = pin.or(self.routed)?;
+        self.adapters.iter().find(|a| a.id == id)
+    }
+}
+
+// IP Helper may deliver a whole burst of updates during a VPN switch.
+// Callbacks only mark the inventory dirty. They never borrow worker data.
+static CHANGES: AtomicUsize = AtomicUsize::new(0);
+
+unsafe extern "system" fn interface_change(
+    _: *const std::ffi::c_void,
+    _: *const MIB_IPINTERFACE_ROW,
+    _: MIB_NOTIFICATION_TYPE,
+) {
+    CHANGES.fetch_add(1, Ordering::Relaxed);
+}
+unsafe extern "system" fn route_change(
+    _: *const std::ffi::c_void,
+    _: *const MIB_IPFORWARD_ROW2,
+    _: MIB_NOTIFICATION_TYPE,
+) {
+    CHANGES.fetch_add(1, Ordering::Relaxed);
+}
+
+struct Watch(Vec<HANDLE>);
+impl Watch {
+    fn new() -> Self {
+        let mut handles = Vec::new();
+        unsafe {
+            let mut handle = HANDLE::default();
+            if NotifyIpInterfaceChange(AF_UNSPEC, Some(interface_change), None, false, &mut handle)
+                .is_ok()
+            {
+                handles.push(handle);
+            }
+            if NotifyRouteChange2(
+                AF_UNSPEC,
+                Some(route_change),
+                std::ptr::null(),
+                false,
+                &mut handle,
+            )
+            .is_ok()
+            {
+                handles.push(handle);
+            }
+        }
+        Self(handles)
+    }
+}
+impl Drop for Watch {
+    fn drop(&mut self) {
+        for &handle in &self.0 {
+            unsafe {
+                let _ = CancelMibChangeNotify2(handle);
+            }
+        }
+    }
+}
+
+fn counters(adapter: &Adapter) -> Option<[u64; 2]> {
+    let mut row = MIB_IF_ROW2 {
+        InterfaceIndex: adapter.index,
+        ..Default::default()
+    };
+    unsafe {
+        GetIfEntry2(&mut row).ok().ok()?;
+    }
+    // The same interface index can be assigned to a different adapter.
+    (row.InterfaceGuid.to_u128() == adapter.id && row.OperStatus == IfOperStatusUp)
+        .then_some([row.InOctets, row.OutOctets])
+}
+
+struct Sample {
+    at: Instant,
+    pin: Option<u128>,
+    inventory: Arc<Inventory>,
+    counters: Option<[u64; 2]>,
+}
+
+#[derive(Default)]
+struct Reader {
+    inventory: Arc<Inventory>,
+    last: Option<(Instant, usize, Option<u128>)>,
+}
+impl Reader {
+    fn read(
+        &mut self,
+        at: Instant,
+        pin: Option<u128>,
+        generation: usize,
+        watching: bool,
+        discover: impl FnOnce(bool) -> Option<Inventory>,
+        read: impl FnOnce(&Adapter) -> Option<[u64; 2]>,
+    ) -> Sample {
+        // Keep the one-second byte counters. Revisit interface names and routes
+        // periodically even if Windows misses a notification.
+        let active = self.inventory.selected(pin).filter(|a| a.up);
+        let ttl = if active.is_some() {
+            Duration::from_secs(15)
+        } else {
+            MAX_GAP
+        };
+        let stable = watching
+            && self.last.is_some_and(|(last, changes, selection)| {
+                at.duration_since(last) < ttl && generation == changes && selection == pin
+            });
+        let counts = if stable { active.and_then(read) } else { None };
+        if !stable || (active.is_some() && counts.is_none()) {
+            self.inventory = Arc::new(discover(pin.is_none()).unwrap_or_default());
+            self.last = Some((at, generation, pin));
+        }
+        Sample {
+            at,
+            pin,
+            inventory: self.inventory.clone(),
+            counters: counts,
+        }
+    }
+}
+
 struct Worker {
-    _stop: SyncSender<()>,
-    samples: Receiver<(Instant, Inventory)>,
+    select: Sender<Option<u128>>,
+    samples: Receiver<Sample>,
 }
 #[derive(Default)]
 pub struct Network {
@@ -256,34 +396,47 @@ impl Network {
         }
         if self.thread.as_ref().is_none_or(JoinHandle::is_finished) {
             self.state = State::default();
-            let (stop, cancel) = mpsc::sync_channel(1);
+            let (select, changes) = mpsc::channel();
             let (tx, samples) = mpsc::sync_channel(1);
+            let mut pin = self.pin;
             self.thread = std::thread::Builder::new()
                 .name("LoadOwl network".into())
-                .spawn(move || loop {
-                    let start = Instant::now();
-                    let data = inventory().unwrap_or_default();
-                    if tx.send((start, data)).is_err()
-                        || !matches!(
-                            cancel.recv_timeout(
-                                Duration::from_secs(1).saturating_sub(start.elapsed())
-                            ),
-                            Err(mpsc::RecvTimeoutError::Timeout)
-                        )
-                    {
-                        break;
+                .spawn(move || {
+                    let watch = Watch::new();
+                    let mut reader = Reader::default();
+                    loop {
+                        let start = Instant::now();
+                        let sample = reader.read(
+                            start,
+                            pin,
+                            CHANGES.load(Ordering::Relaxed),
+                            watch.0.len() == 2,
+                            inventory,
+                            counters,
+                        );
+                        if tx.send(sample).is_err() {
+                            break;
+                        }
+                        match changes
+                            .recv_timeout(Duration::from_secs(1).saturating_sub(start.elapsed()))
+                        {
+                            Ok(selection) => pin = changes.try_iter().last().unwrap_or(selection),
+                            Err(mpsc::RecvTimeoutError::Timeout) => (),
+                            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                        }
                     }
                 })
                 .ok();
-            self.worker = Some(Worker {
-                _stop: stop,
-                samples,
-            });
+            self.worker = Some(Worker { select, samples });
         }
         if let Some(worker) = &self.worker {
-            while let Ok((at, sample)) = worker.samples.try_recv() {
-                if at.elapsed() < MAX_GAP {
-                    self.state.observe(at, sample, self.pin);
+            while let Ok(sample) = worker.samples.try_recv() {
+                if sample.pin != self.pin {
+                    continue;
+                }
+                if sample.at.elapsed() < MAX_GAP {
+                    self.state
+                        .record(sample.at, sample.inventory, self.pin, sample.counters);
                 } else {
                     self.state = State::default();
                 }
@@ -322,6 +475,9 @@ impl Network {
         }
         if self.pin != pin {
             self.pin = pin;
+            if let Some(worker) = &self.worker {
+                let _ = worker.select.send(pin);
+            }
             self.state.rates = None;
             self.state.previous = None;
         }
@@ -387,7 +543,7 @@ fn format_rate(mut bytes: f64) -> String {
 #[cfg(test)]
 impl Network {
     pub(crate) fn fixture(&mut self) {
-        self.state.inventory = Inventory {
+        self.state.inventory = Arc::new(Inventory {
             routed: Some(11),
             adapters: vec![
                 Adapter {
@@ -412,7 +568,7 @@ impl Network {
                     bytes: [0, 0],
                 },
             ],
-        };
+        });
         self.state.rates = Some([2_400_000., 386_000.]);
     }
     pub(crate) fn inactive(&self) -> bool {

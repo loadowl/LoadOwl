@@ -98,9 +98,12 @@ pub(super) unsafe fn reconcile(displays: &[displays::Display]) -> Result<()> {
             return Err(err);
         }
     }
+    widget::invalidate();
     for bar in bars {
         update_position(bar.hwnd);
-        let _ = InvalidateRect(Some(bar.hwnd), None, false);
+        if IsWindowVisible(bar.hwnd).as_bool() {
+            let _ = InvalidateRect(Some(bar.hwnd), None, false);
+        }
     }
     Ok(())
 }
@@ -110,6 +113,7 @@ pub(super) unsafe fn reconcile(displays: &[displays::Display]) -> Result<()> {
 #[derive(Clone, Copy, Default)]
 pub(super) struct Geometry {
     hook: HWINEVENTHOOK,
+    pending: bool,
     rect: Option<RECT>,
     until: Option<Instant>,
 }
@@ -185,14 +189,28 @@ unsafe extern "system" fn location_changed(
     if object != 0 || hwnd.is_invalid() {
         return;
     }
-    for b in current() {
-        if hook != b.geometry.hook {
-            continue;
-        }
-        if hwnd == b.tray || GetParent(hwnd).ok() == Some(b.tray) {
-            let _ = PostMessageW(Some(b.hwnd), WM_APP_TRAY_MOVED, WPARAM(0), LPARAM(0));
-        }
+    // Explorer sends many child-location events during one layout pass.
+    let bar = BARS.with_borrow(|bars| {
+        bars.iter()
+            .find(|b| b.geometry.hook == hook && !b.geometry.pending)
+            .copied()
+    });
+    let Some(b) = bar else {
+        return;
+    };
+    if (hwnd == b.tray || GetParent(hwnd).ok() == Some(b.tray))
+        && PostMessageW(Some(b.hwnd), WM_APP_TRAY_MOVED, WPARAM(0), LPARAM(0)).is_ok()
+    {
+        set_pending(b.hwnd, true);
     }
+}
+
+pub(super) fn set_pending(hwnd: HWND, pending: bool) {
+    BARS.with_borrow_mut(|bars| {
+        if let Some(bar) = bars.iter_mut().find(|b| b.hwnd == hwnd) {
+            bar.geometry.pending = pending;
+        }
+    });
 }
 
 #[test]

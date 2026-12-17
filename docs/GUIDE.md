@@ -48,7 +48,7 @@ Open **Settings → General**. The default readings use Windows counters and dri
 
 ![General with power and temperature on and optional collection off](settings-general.png)
 
-Turn on **App ranking** to show the Apps tab. LoadOwl samples apps only while that tab is open. Leaving Apps discards the results. **Start with Windows** appears below Network speeds and starts enabled for the portable app. On the first run of this version, including an upgrade from an older preview, LoadOwl adds a sign-in entry for the current account if one is missing. Clear the checkbox to remove it. Your choice survives restarts. If another copy is registered, General shows **Startup points to another copy**. Choose **Use this version** to start the running copy at sign-in. Leave the setting alone when testing a temporary preview.
+Turn on **App ranking** to show the Apps tab. LoadOwl samples apps only while the Apps tab is open and Settings is visible. Minimizing Settings stops the worker and clears the results. Restoring Settings keeps the search and sort order and starts a fresh sample. Leaving Apps also stops the worker. **Start with Windows** appears below Network speeds and starts enabled for the portable app. On the first run of this version, including an upgrade from an older preview, LoadOwl adds a sign-in entry for the current account if one is missing. Clear the checkbox to remove it. Your choice survives restarts. If another copy is registered, General shows **Startup points to another copy**. Choose **Use this version** to start the running copy at sign-in. Leave the setting alone when testing a temporary preview.
 
 Expand [General → Advanced](settings-advanced.png) for two CPU options. **Processor utility** accounts for CPU speed. Leave it off for busy time, the fraction of the interval the processors spent working. **CPU core bars** adds one dashboard bar per logical processor. Both options start off.
 
@@ -128,7 +128,7 @@ Most changes take effect immediately. Expand **Taskbar → Position and threshol
 
 ## Show network speeds
 
-Network speeds start enabled on a new profile. The top row shows upload ↑ and the bottom row shows download ↓. Open **Settings → General** to choose **Automatic** or a specific **Network adapter**. To show only one direction, open **Taskbar → Position and thresholds** and clear the other direction.
+Network speeds start enabled on a new profile. LoadOwl reads the selected adapter once per second. It refreshes the adapter list on network changes and periodically while the connection is stable. The top row shows upload ↑ and the bottom row shows download ↓. Open **Settings → General** to choose **Automatic** or a specific **Network adapter**. To show only one direction, open **Taskbar → Position and thresholds** and clear the other direction.
 
 - **Automatic** follows one routed adapter. A VPN and its underlying Wi-Fi or Ethernet connection can carry the same bytes, so LoadOwl never adds them together. Pin an adapter to track a particular connection, including a split-tunnel VPN or a local network without a default route.
 - The rightmost column stacks download (↓) above upload (↑). **2.4M** means 2.4 MB/s and **386K** means 386 KB/s. Rates measure all traffic on that adapter in decimal bytes per second. **0 B/s** means idle. A dash means the adapter is unavailable or the sampler needs a fresh pair of readings. A disconnected manual choice stays selected.

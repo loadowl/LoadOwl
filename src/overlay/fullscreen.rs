@@ -4,6 +4,7 @@ use std::cell::RefCell;
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 
 thread_local! {
+    static LAST_SCAN: Cell<Option<std::time::Instant>> = const {Cell::new(None)};
     static COVERED: RefCell<Vec<(HMONITOR, HWND)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -76,8 +77,20 @@ unsafe extern "system" fn collect(window: HWND, data: LPARAM) -> BOOL {
     BOOL(1)
 }
 
-// Scan once per tick, never once per bar or for every shell reorder event.
+// Foreground checks remain immediate. Only background coverage needs a
+// desktop-wide scan, after relevant events or as a safety net for a missed one.
+pub fn invalidate() {
+    LAST_SCAN.set(None);
+}
+
+pub unsafe fn refresh_if_due() {
+    if LAST_SCAN.get().is_none_or(|t| t.elapsed().as_secs() >= 5) {
+        refresh();
+    }
+}
+
 pub unsafe fn refresh() {
+    LAST_SCAN.set(Some(std::time::Instant::now()));
     let mut monitors = Vec::<(HMONITOR, HWND)>::new();
     let _ = EnumWindows(Some(collect), LPARAM(&mut monitors as *mut _ as isize));
     COVERED.with(|list| *list.borrow_mut() = monitors);
@@ -87,6 +100,11 @@ pub unsafe fn active(tray: HWND) -> bool {
     let monitor = MonitorFromWindow(tray, MONITOR_DEFAULTTONEAREST);
     let candidate = COVERED.with(|list| list.borrow().iter().find(|(m, _)| *m == monitor).copied());
     // A background window behind the shell must not suppress the bar.
-    candidate.is_some_and(|(_, window)| is_above(window, tray))
-        || fullscreen_monitor(GetForegroundWindow()) == Some(monitor)
+    let foreground = GetForegroundWindow();
+    fullscreen_monitor(foreground) == Some(monitor)
+        || candidate.is_some_and(|(_, window)| {
+            window != foreground
+                && fullscreen_monitor(window) == Some(monitor)
+                && is_above(window, tray)
+        })
 }

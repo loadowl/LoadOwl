@@ -8,6 +8,17 @@
 
 # Preview verification
 
+## Phase B performance checks
+
+The development build keeps the one-second widget refresh. These checks exercise the work done at each refresh.
+
+- Render identical taskbars from one surface, change scale and opacity, then resize repeatedly. The cache keeps at most four surfaces and releases unused ones. Dashboard tests change the number of core bars, work area and sensor view to check when the height needs measuring again.
+- Read one adapter on a stable connection. Simulate a route change, manual selection, failed counter read, offline period and missing notifications. Check that the first valid interval after a change has the correct baseline.
+- Group GPU counters by adapter and physical engine, including valid zero values. Verify that a missing sensor stays pinned and unavailable.
+- Minimize Settings with Apps open, confirm the worker and results are gone, then restore. The first restored sample has no CPU rate. The search filter remains active.
+
+Use the [development checks](DEVELOPMENT.md) for live counter comparisons. For comparable idle measurements, run the optimized isolated Windows session with both `LOADOWL_MEASURE_IDLE` and `LOADOWL_MEASURE_UI` set to `1`. It samples private memory and CPU for 60 seconds and times 30 dashboard openings through paint. Keep these results separate from longer measurements and observations on an active desktop.
+
 ## Phase A reliability checks
 
 The development build includes the following regression checks. The published beta is unchanged.

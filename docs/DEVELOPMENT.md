@@ -90,7 +90,25 @@ cargo test --locked --release -- --exact sensors::tests::local_readings --ignore
 
 The app tests check that the sample workload rises and falls in the ranking. Hardware counters vary by driver. See [Phase 2](PHASE-2.md) for measurement boundaries.
 
-`Features` under the existing LoadOwl user key is a DWORD. Bits 0 and 1 enable power and temperature, 2 enables app ranking, 5 selects Fahrenheit, 6 selects processor utility, 7 enables network speeds, 10 enables CPU core bars and 11 enables the C: disk space widget. A clear bit 6 uses CPU busy time. A missing value defaults to 3. Keep bits 3, 4, 8 and 9 reserved for compatibility with earlier profiles. Add future features as opt-in bits, expose them in Settings and test that fresh profiles and upgrades leave their collectors idle.
+`Features` under the existing LoadOwl user key is a DWORD. Bits 0 and 1 enable power and temperature, 2 enables app ranking, 5 selects Fahrenheit, 6 selects processor utility, 7 enables network speeds, 10 enables CPU core bars and 11 enables the C: disk space widget. A clear bit 6 uses CPU busy time. A missing value defaults to 131 for power, temperature and network speeds. Existing values retain their saved flags. Keep bits 3, 4, 8 and 9 reserved for compatibility with earlier profiles. Add future features as opt-in bits, expose them in Settings and test that fresh profiles and upgrades leave their collectors idle.
+
+## Performance verification
+
+In the development build, Windows interface and route notifications invalidate the network inventory. The worker checks the chosen interface by index and verifies its GUID on every fast read. It refreshes discovery every 15 seconds while connected and every three seconds offline. It discovers adapters every second if the notifications are unavailable. A manual selection skips route enumeration. Disabling network speeds drops the worker and its notification handles.
+
+The taskbar checks foreground fullscreen coverage immediately. A background window scan follows relevant shell events and runs at least every five seconds while the sampler is active. Check a fullscreen application on one display while switching focus to another. Confirm that leaving fullscreen restores the widget.
+
+Run the isolated benchmark from PowerShell.
+
+```powershell
+$env:LOADOWL_MEASURE_IDLE = '1'
+$env:LOADOWL_MEASURE_UI = '1'
+try {
+    cargo test --release --locked -- --exact overlay::tests::isolated_windows_session --nocapture
+} finally {
+    Remove-Item Env:LOADOWL_MEASURE_IDLE, Env:LOADOWL_MEASURE_UI
+}
+```
 
 ## Phase B checks
 

@@ -32,6 +32,7 @@ use metrics::Monitor;
 thread_local! {
     static MONITOR: RefCell<Option<Monitor>> = const { RefCell::new(None) };
     pub static POPUP: Cell<HWND> = Cell::new(HWND::default());
+    static REPOSITION: Cell<Option<bool>> = const { Cell::new(None) };
 }
 
 /// Read the metrics state. Returns None if already borrowed (never happens on the UI thread, but avoids a panic).
@@ -59,10 +60,16 @@ pub fn tick() {
 /// Quick Settings closes). Top-level z-order changes raise EVENT_OBJECT_REORDER on the desktop
 /// window, so react to those as well as to foreground changes.
 unsafe extern "system" fn on_win_event(_: HWINEVENTHOOK, event: u32, hwnd: HWND, _: i32, _: i32, _: u32, _: u32) {
-    if event == EVENT_SYSTEM_FOREGROUND {
-        overlay::reposition(false);
-    } else if hwnd == GetDesktopWindow() {
-        overlay::reposition(true);
+    let reorder_only = event != EVENT_SYSTEM_FOREGROUND;
+    if reorder_only && hwnd != GetDesktopWindow() {
+        return;
+    }
+    // Coalesce a burst of shell events, keeping the stronger foreground
+    // request. Avoid walking every taskbar's z-order inside the event hook.
+    if let Some(pending) = REPOSITION.get() {
+        REPOSITION.set(Some(pending && reorder_only));
+    } else if PostMessageW(Some(POPUP.get()), popup::WM_REPOSITION, WPARAM(0), LPARAM(0)).is_ok() {
+        REPOSITION.set(Some(reorder_only));
     }
 }
 

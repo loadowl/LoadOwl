@@ -1,6 +1,46 @@
 //! Two-line widget shared by the Explorer overlay and the live settings preview.
 use super::*;
 use displays::WidgetLayout;
+use std::cell::{OnceCell, RefCell};
+
+#[derive(Default)]
+struct Fonts {
+    small: Option<(i32, Font)>,
+    large: Option<(i32, Font)>,
+    narrow: OnceCell<Font>,
+    tiny: OnceCell<Font>,
+}
+
+fn sized_font(entry: &mut Option<(i32, Font)>, pixels: i32, make: fn(i32) -> Font) -> &Font {
+    if entry.as_ref().is_none_or(|(size, _)| *size != pixels) {
+        *entry = Some((pixels, make(pixels)));
+    }
+    &entry.as_ref().unwrap().1
+}
+
+// Keep at most one overlay surface per recent size and DPI, bounded even
+// during continuous resizing. Identical displays share one rendering per tick.
+struct Surface {
+    scale: f32,
+    layer: crate::gdi::Layer,
+    fonts: Fonts,
+    painted: Option<(Profile, bool, Palette)>,
+}
+
+thread_local! {
+    #[cfg(test)]
+    static PAINTS: Cell<usize> = const { Cell::new(0) };
+    static SURFACES: RefCell<Vec<Surface>> = const {RefCell::new(Vec::new())};
+}
+
+pub(super) fn invalidate() {
+    SURFACES.with_borrow_mut(|cache| {
+        cache.retain(|s| s.painted.is_some());
+        for surface in cache {
+            surface.painted = None;
+        }
+    });
+}
 
 fn widget_font(size: i32) -> Font {
     Font::with_face(size.max(8), 400, "Segoe UI Variable Text")
@@ -32,7 +72,7 @@ fn separate_temperature(profile: Profile, source: &str) -> bool {
 
 pub(super) fn layout(scale: f32, profile: Profile) -> Layout {
     let source = if profile.shown(5) {
-        with_monitor(|m| m.sensors.reading(false).0).unwrap_or("TEMP")
+        with_monitor(|m| m.sensors.temperature_tag()).unwrap_or("TEMP")
     } else {
         ""
     };
@@ -128,7 +168,14 @@ pub(crate) fn draw_bar(hdc: HDC, rc: RECT, scale: f32, profile: Profile) {
     canvas.release_font();
     let width = layout(scale, profile).width;
     if let Ok(mut layer) = crate::gdi::Layer::new(width, px(38., scale)) {
-        draw(layer.canvas(), scale, profile, false, colors);
+        draw(
+            layer.canvas(),
+            scale,
+            profile,
+            false,
+            colors,
+            &mut Fonts::default(),
+        );
         if layer
             .prepare(colors.bg, colors.contrast, scale, profile.opacity)
             .is_ok()
@@ -149,17 +196,65 @@ pub(super) fn present(
     profile: Profile,
     stack: bool,
 ) -> Result<()> {
+    render(rc, scale, profile, stack, |layer| layer.show(hwnd, 255))
+}
+
+fn render(
+    rc: RECT,
+    scale: f32,
+    profile: Profile,
+    stack: bool,
+    present: impl FnOnce(&crate::gdi::Layer) -> Result<()>,
+) -> Result<()> {
     if rc.right <= 0 || rc.bottom <= 0 {
         return Ok(());
     }
-    let mut layer = crate::gdi::Layer::new(rc.right, rc.bottom)?;
+    // Never hold a RefCell borrow across GDI calls that can dispatch messages.
+    let existing = SURFACES.with_borrow_mut(|cache| {
+        let i = cache.iter().position(|s| {
+            let c = s.layer.canvas();
+            (c.w, c.h, s.scale) == (rc.right, rc.bottom, scale)
+        })?;
+        Some(cache.swap_remove(i))
+    });
+    let mut surface = match existing {
+        Some(s) => s,
+        None => Surface {
+            scale,
+            layer: crate::gdi::Layer::new(rc.right, rc.bottom)?,
+            fonts: Fonts::default(),
+            painted: None,
+        },
+    };
     let colors = Palette::resolve(profile);
-    draw(layer.canvas(), scale, profile, stack, colors);
-    layer.prepare(colors.bg, colors.contrast, scale, profile.opacity)?;
-    layer.show(hwnd, 255)
+    let key = (profile, stack, colors);
+    if surface.painted != Some(key) {
+        #[cfg(test)]
+        PAINTS.set(PAINTS.get() + 1);
+        draw(
+            surface.layer.canvas(),
+            scale,
+            profile,
+            stack,
+            colors,
+            &mut surface.fonts,
+        );
+        surface
+            .layer
+            .prepare(colors.bg, colors.contrast, scale, profile.opacity)?;
+        surface.painted = Some(key);
+    }
+    let result = present(&surface.layer);
+    SURFACES.with_borrow_mut(|cache| {
+        if cache.len() == 4 {
+            cache.remove(0);
+        }
+        cache.push(surface);
+    });
+    result
 }
 
-fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) {
+fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette, fonts: &mut Fonts) {
     let mut l = layout(scale, profile);
     if !stack && !profile.compact_spacing() && l.width > c.w {
         l = layout(
@@ -181,8 +276,8 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
         WidgetLayout::Compact => (11., 14., 15., 4.),
         WidgetLayout::Inline => (12., 13., 16., 4.),
     };
-    let small = widget_font(p(label_px));
-    let large = value_font(p(value_px));
+    let small = sized_font(&mut fonts.small, p(label_px), widget_font);
+    let large = sized_font(&mut fonts.large, p(value_px), value_font);
     c.fill(0, 0, c.w, c.h, colors.bg);
     let (vals, pending, temps, rated) = with_monitor(|m| {
         let g = m.snap.main_gpu();
@@ -215,8 +310,8 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
     let mut x = (c.w - l.width) / 2 + l.pad;
     let mut offset = -trim;
     let pad = px(if c.w < px(40., scale) { 1. } else { 2. }, scale);
-    let narrow = widget_font(px(9., scale));
-    let tiny = widget_font(px(8., scale));
+    let narrow = || fonts.narrow.get_or_init(|| widget_font(px(9., scale)));
+    let tiny = || fonts.tiny.get_or_init(|| widget_font(px(8., scale)));
     let bar_y = p(34.).min(row_height + trim - p(thickness).max(1));
     let h = if profile.bars { p(thickness).max(1) } else { 0 };
     for (i, w) in l.widths.into_iter().enumerate() {
@@ -239,7 +334,7 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
                         .unwrap_or_else(|| "–".into()),
                 )
             });
-            c.font(&large);
+            c.font(large);
             // Align the two arrows as a pair, even when one value is shorter.
             let span = rates
                 .iter()
@@ -252,12 +347,12 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
                 if !profile.shown(j) {
                     continue;
                 }
-                c.font(&large);
+                c.font(large);
                 if stack && c.measure(LABELS[j]).0 + c.measure(&rate).0 > w {
-                    c.font(&narrow);
+                    c.font(narrow());
                 }
                 if stack && c.measure(LABELS[j]).0 + c.measure(&rate).0 > w {
-                    c.font(&tiny);
+                    c.font(tiny());
                 }
                 let height = c.measure("0").1;
                 let cy = if !both {
@@ -300,7 +395,7 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
         } else {
             colors.dim
         };
-        c.font(&small);
+        c.font(small);
         let y = offset + p(2.);
         if let Some(t) = temps.get(i).copied().flatten() {
             let digits = degrees(t);
@@ -312,7 +407,7 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
             };
             let gap = if stack { p(2.) } else { p(4.) };
             if stack && c.measure(label).0 + gap + c.measure(&digits).0 > w {
-                c.font(&narrow);
+                c.font(narrow());
             }
             let span = c.measure(label).0 + gap + c.measure(&digits).0;
             // Very narrow strips cannot fit the label and temperature on one line.
@@ -321,15 +416,15 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
                 // Reserve the bar and its clear space before laying out text.
                 let bar_top = offset + row_height - h - px(1., scale);
                 let bottom = bar_top - px(1., scale);
-                c.font(&small);
+                c.font(small);
                 if c.measure(&text).0 > w || row_height < px(39., scale) {
-                    c.font(&narrow);
+                    c.font(narrow());
                 }
                 let value_top = bottom - c.measure(&text).1;
                 center(c, x, value_top, w, &text, ink);
-                c.font(&narrow);
+                c.font(narrow());
                 if c.measure(&digits).0 > w || 2 * c.measure(label).1 > value_top - offset {
-                    c.font(&tiny);
+                    c.font(tiny());
                 }
                 center(c, x, offset, w, label, colors.dim);
                 center(c, x, offset + (value_top - offset) / 2, w, &digits, color);
@@ -345,7 +440,7 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
                 continue;
             }
             if stack && span > w {
-                c.font(&tiny);
+                c.font(tiny());
             }
             let span = c.measure(label).0 + gap + c.measure(&digits).0;
             let start = x + (w - span) / 2;
@@ -362,16 +457,16 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
             }
         } else {
             if stack && c.measure(label).0 > w {
-                c.font(&narrow);
+                c.font(narrow());
             }
             center(c, x, y, w, label, colors.dim);
         }
-        c.font(&large);
+        c.font(large);
         if stack && c.measure(&text).0 > w {
-            c.font(&narrow);
+            c.font(narrow());
         }
         if stack && c.measure(&text).0 > w {
-            c.font(&tiny);
+            c.font(tiny());
         }
         let bar_color = if level > 0 { ink } else { colors.accent };
         if profile.bars
@@ -418,6 +513,51 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shared_frames_expire_on_tick_and_cache_is_bounded_across_resizes() {
+        let paint = |width, scale, profile| {
+            let mut presented = false;
+            render(
+                RECT {
+                    right: width,
+                    bottom: 48,
+                    ..Default::default()
+                },
+                scale,
+                profile,
+                false,
+                |layer| {
+                    assert_eq!(layer.canvas().w, width);
+                    presented = true;
+                    Ok(())
+                },
+            )
+            .unwrap();
+            assert!(presented);
+        };
+        let p = Profile::default();
+        paint(300, 1., p);
+        paint(300, 1., p);
+        assert_eq!(PAINTS.get(), 1);
+        assert_eq!(SURFACES.with_borrow(|cache| cache.len()), 1);
+        paint(300, 1.25, p);
+        paint(300, 1., Profile { opacity: 25, ..p });
+        assert_eq!(PAINTS.get(), 3);
+        SURFACES.with_borrow(|cache| {
+            assert_eq!(cache.len(), 2);
+            assert_eq!(cache.last().unwrap().painted.unwrap().0.opacity, 25);
+        });
+        invalidate();
+        assert!(SURFACES.with_borrow(|cache| cache.iter().all(|s| s.painted.is_none())));
+        for width in 300..312 {
+            paint(width, 1., p);
+        }
+        assert_eq!(SURFACES.with_borrow(|cache| cache.len()), 4);
+        invalidate();
+        invalidate();
+        assert!(SURFACES.with_borrow(|cache| cache.is_empty()));
+    }
+
     #[test]
     fn fixed_columns_fit_labels_and_values_at_common_dpis() {
         for scale in [1., 1.25, 1.5, 1.75, 2., 2.25, 2.5, 3.] {

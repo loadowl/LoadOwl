@@ -133,24 +133,36 @@ fn zone(raw: f64) -> Option<f64> {
     let c = raw / 10. - 273.15;
     (-50.0..=160.).contains(&c).then_some(c)
 }
-fn rapl_package(name: &str) -> Option<u32> {
-    name.to_ascii_lowercase()
-        .strip_prefix("rapl_package")?
-        .strip_suffix("_pkg")?
-        .parse()
-        .ok()
+fn is_core(name: &str) -> bool {
+    name.as_bytes().windows(5).any(|s| s.eq_ignore_ascii_case(b"_core"))
 }
-fn meter_rank(name: &str) -> usize {
-    let n = name.to_ascii_lowercase();
-    match n.as_str() {
-        "apu power" => 0,
-        "socket power" => 1,
-        _ if rapl_package(&n).is_some() => 2,
-        "cpu power" => 3,
-        "gpu power" => 4,
-        "system power" => 5,
-        _ => 6,
+
+fn rapl_package(name: &str) -> Option<u32> {
+    let (prefix, suffix) = name.rsplit_once('_')?;
+    if !suffix.eq_ignore_ascii_case("pkg") {
+        return None;
     }
+    let (prefix, id) = prefix.split_at_checked("rapl_package".len())?;
+    if !prefix.eq_ignore_ascii_case("rapl_package") {
+        return None;
+    }
+    id.parse().ok()
+}
+
+fn meter_rank(name: &str) -> usize {
+    if rapl_package(name).is_some() {
+        return 2;
+    }
+    [
+        ("apu power", 0),
+        ("socket power", 1),
+        ("cpu power", 3),
+        ("gpu power", 4),
+        ("system power", 5),
+    ]
+    .into_iter()
+    .find_map(|(label, rank)| name.eq_ignore_ascii_case(label).then_some(rank))
+    .unwrap_or(6)
 }
 pub(crate) fn temperature(c: f64) -> String {
     if features::enabled(FAHRENHEIT) {
@@ -244,17 +256,16 @@ impl Provider {
                             if self == Self::Energy {
                                 r.raw = p.raw_power_pair(c);
                                 p.each(c, |name, mw| {
-                                    let n = name.to_ascii_lowercase();
                                     if mw.is_finite()
                                         && mw > 0.
                                         && mw < 10_000_000.
-                                        && !n.starts_with("_total")
+                                        && !name.get(..6).is_some_and(|n| n.eq_ignore_ascii_case("_total"))
                                     {
                                         r.watts.push((name.into(), mw / 1000.));
                                     }
                                 });
                                 r.watts
-                                    .sort_by_key(|(n, _)| (meter_rank(n), n.to_ascii_lowercase()));
+                                    .sort_by_cached_key(|(n, _)| (meter_rank(n), n.to_ascii_lowercase()));
                             } else {
                                 p.each(c, |name, v| {
                                     if let Some(c) = zone(v) {

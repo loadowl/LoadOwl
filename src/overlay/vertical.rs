@@ -147,8 +147,9 @@ pub(super) unsafe fn target(
     tr: RECT,
     screen: RECT,
     scale: f32,
-    profile: Profile,
-) -> Option<(i32, i32, i32, i32)> {
+    profile: &mut Profile,
+    fallbacks: bool,
+) -> Option<WidgetRect> {
     if tr.left < screen.left - 1
         || tr.right > screen.right + 1
         || tr.right - tr.left < px(32., scale)
@@ -164,7 +165,6 @@ pub(super) unsafe fn target(
                 && notify.top > tr.top
         })
         .map_or(tr.bottom, |_| notify.top.min(tr.bottom));
-    let rows = layout(scale, profile).rows();
     let top = profile.left && taskbar_centered();
     let key = tray.0 as isize;
     let owner = bars::current()
@@ -187,7 +187,9 @@ pub(super) unsafe fn target(
             bottom: bottom.min(screen.bottom),
             ..tr
         };
-        place(area, scale, rows, top, profile, ranges)
+        fit(profile, fallbacks, |p| {
+            place(area, scale, layout(scale, p).rows(), top, p, ranges)
+        })
     })
 }
 
