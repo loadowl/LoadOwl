@@ -74,7 +74,7 @@ Click the numbers beside the notification area to open the dashboard on that dis
 | :---: | :---: |
 | <img src="docs/menu.png" width="244" alt="Right-click menu with checked readings, load bars and Start with Windows"> | <img src="docs/dashboard-narrow.png" width="244" alt="Single-column dashboard with Settings and Exit LoadOwl at the bottom"> |
 
-The dashboard switches to one column on a narrow display. Scroll with the wheel or arrow keys. **Settings** and **Exit LoadOwl** stay in reach. Use **Tab** or **Shift+Tab** to move between actions and **Enter** or **Space** to activate one. **Esc** closes the dashboard. **Exit LoadOwl** closes the app across all monitors.
+The dashboard switches to one column on a narrow display. Scroll with the wheel or arrow keys. **Settings** and **Exit LoadOwl** stay in reach. Use **Tab** or **Shift+Tab** to move between actions and **Enter** or **Space** to activate one. **Esc** closes the dashboard. Selecting **Exit LoadOwl** from the dashboard or right-click menu asks for confirmation. **Cancel** is selected by default.
 
 ## Widget layouts
 
@@ -247,7 +247,7 @@ The beta 2 test ran for 60 seconds on an isolated Windows desktop with default c
 | Average machine CPU | 0.0091% | 0.0163% | <1% |
 | Peak private memory | 7.99 MiB | 8.28 MiB | <40 MiB |
 | Dashboard opening p95 | 8.37 ms | 5.80 ms | <200 ms |
-| Local executable size | 235.5 KiB | 803.5 KiB | — |
+| Local executable size | 235.5 KiB | 804.5 KiB | — |
 
 [Phase 0 measurements](docs/PHASE-0.md#first-performance-baseline) · [Preview checks and limits](docs/VERIFICATION.md) · [Windows CI](https://github.com/loadowl/LoadOwl/actions/workflows/ci.yml)
 

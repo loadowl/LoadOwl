@@ -3,6 +3,32 @@ use crate::{autostart,i18n::{self,Choice},Monitor, MONITOR, POPUP};
 use std::process::Command;
 use std::time::{Duration, Instant};
 use windows::Win32::System::StationsAndDesktops::*;
+use windows::Win32::UI::Controls::{
+    TASKDIALOG_NOTIFICATIONS, TDM_CLICK_BUTTON, TDN_BUTTON_CLICKED, TDN_CREATED,
+};
+
+thread_local! {
+    static EXIT_REPLY: Cell<(u32, usize)> = const { Cell::new((WM_CLOSE, 0)) };
+    static EXIT_ANSWER: Cell<Option<usize>> = const { Cell::new(None) };
+}
+
+// Exercise the actual modal dialog on the private desktop without sending
+// input to the user's desktop. Only the explicit Exit button should quit.
+pub(super) unsafe extern "system" fn answer_exit_prompt(
+    hwnd: HWND,
+    event: TASKDIALOG_NOTIFICATIONS,
+    wp: WPARAM,
+    _: LPARAM,
+    _: isize,
+) -> windows::core::HRESULT {
+    if event == TDN_CREATED {
+        let (msg, key) = EXIT_REPLY.get();
+        let _ = PostMessageW(Some(hwnd), msg, WPARAM(key), LPARAM(0));
+    } else if event == TDN_BUTTON_CLICKED {
+        EXIT_ANSWER.set(Some(wp.0));
+    }
+    S_OK
+}
 
 // RegOverridePredefKey is process-wide. Run the shell test in its own process
 // so parallel tests cannot see this disposable HKCU or the test UI thread.
@@ -625,7 +651,34 @@ unsafe fn exercise_session() {
     displays::mode(displays::ALL);
     sync().unwrap();
     assert_eq!(bars::current().len(), 2);
-    popup::exercise_actions(restored[0].hwnd, true);
+    let bar = restored[0].hwnd;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_ESCAPE, VK_RETURN};
+    for reply in [
+        (WM_CLOSE, 0),
+        (WM_KEYDOWN, VK_ESCAPE.0 as usize),
+        (TDM_CLICK_BUTTON.0 as u32, IDCANCEL.0 as usize),
+    ] {
+        EXIT_REPLY.set(reply);
+        context_menu(bar, true);
+        let exit = GetDlgItem(Some(MENU.get()), ID_EXIT as i32).unwrap();
+        SendMessageW(exit, BM_CLICK, None, None);
+        assert_eq!(EXIT_ANSWER.take(), Some(IDCANCEL.0 as usize));
+        assert!(MENU.get().is_invalid());
+        assert_eq!(bars::current().len(), 2);
+    }
+    // Enter must activate the safe default even with an explicit language override.
+    i18n::set_choice(Choice::Vi);
+    EXIT_REPLY.set((WM_KEYDOWN, VK_RETURN.0 as usize));
+    popup::exercise_actions(bar, true);
+    assert_eq!(EXIT_ANSWER.take(), Some(IDCANCEL.0 as usize));
+    assert_eq!(bars::current().len(), 2);
+    let before = samples();
+    SendMessageW(panel, WM_TIMER, Some(WPARAM(popup::TIMER_TICK)), None);
+    assert_eq!(samples(), before + 1);
+    EXIT_REPLY.set((TDM_CLICK_BUTTON.0 as u32, ID_EXIT));
+    context_menu(bar, true);
+    SendMessageW(MENU.get(), WM_COMMAND, Some(WPARAM(ID_EXIT)), None);
+    assert_eq!(EXIT_ANSWER.take(), Some(ID_EXIT));
     assert!(bars::current().is_empty());
     DestroyWindow(primary).unwrap();
     DestroyWindow(secondary).unwrap();

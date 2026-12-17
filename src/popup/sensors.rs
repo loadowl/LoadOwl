@@ -537,7 +537,7 @@ fn act(action: Action) {
         }
         Action::Exit => {
             close();
-            unsafe { overlay::quit() };
+            unsafe { overlay::request_exit() };
             return;
         }
         Action::Toggle => {

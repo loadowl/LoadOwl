@@ -15,7 +15,9 @@ This guide covers the [beta 2 preview](releases/v0.1.0-beta.2.md). For the publi
 
 <img src="taskbar.png" width="420" alt="Balanced widget with CPU, GPU, temperatures, RAM, upload and download">
 
-**Click** to see the recent CPU, RAM and GPU graphs. Choose **Settings** to customize the widget or **Exit LoadOwl** to close every overlay. Use **Tab** or **Shift+Tab** to focus an action, then **Enter** or **Space** to activate it. Press **Esc** or click elsewhere to close just the panel. **Right-click** to open the dashboard or Settings, change readings, toggle load bars or startup, or exit. Change multiple readings without reopening the menu. On narrow screens the dashboard uses one column. Scroll the readings with the mouse wheel or arrow keys. Settings and Exit stay at the bottom right.
+**Click** to see the recent CPU, RAM and GPU graphs. Choose **Settings** to customize the widget. Use **Tab** or **Shift+Tab** to focus an action, then **Enter** or **Space** to activate it. Press **Esc** or click elsewhere to close just the panel. **Right-click** to open the dashboard or Settings, change readings, toggle load bars or startup, or exit. Change multiple readings without reopening the menu. On narrow screens the dashboard uses one column. Scroll the readings with the mouse wheel or arrow keys. Settings and Exit stay at the bottom right.
+
+**Exit LoadOwl** in the dashboard or right-click menu opens a confirmation dialog. **Cancel** has focus, so pressing **Enter** immediately keeps LoadOwl running. **Esc** and the close button also cancel. Confirm **Exit LoadOwl** to stop monitoring on all displays. This leaves your sign-in preference unchanged.
 
 <img src="menu.png" width="244" alt="Quick toggles for each reading, load bars and startup, with Dashboard, Settings and Exit LoadOwl">
 

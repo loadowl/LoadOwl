@@ -18,10 +18,11 @@
 | Additional Windows checks | Eight opt-in tests passed in sequence, including live adapter counters, hardware readings, grouped apps, CPU workload, counter sampling and connected display layout. The visible Explorer overlay test runs separately on the disposable [Windows CI runner](../.github/workflows/ci.yml). |
 | Default idle sample | The optimized test host on a private desktop averaged 0.0163% of machine CPU and reached 8.28 MiB peak private memory over 60 seconds. |
 | Dashboard through synchronous paint | 30 opens, 4.13 ms median and 5.80 ms p95. Physical display latency is outside this measurement. |
-| Portable staging | Local unsigned x64 executable, 822,784 bytes (803.5 KiB). The detached checksum, MIT license and notices for 16 dependencies passed the [packaging checks](../scripts/Stage-Portable.ps1). Use the matching checksum from the hosted build for downloaded files. |
+| Portable staging | Local unsigned x64 executable, 823,808 bytes (804.5 KiB). The detached checksum, MIT license and notices for 16 dependencies passed the [packaging checks](../scripts/Stage-Portable.ps1). Use the matching checksum from the hosted build for downloaded files. |
+| Exit confirmation | The private desktop exercises the native dialog from the menu and dashboard. Cancel, Esc, closing the dialog and pressing Enter at the default focus keep both widgets running. Sampling continues. Explicit confirmation closes both widgets. |
 | Documentation | Captured the native controls and rendering paths with synthetic data on a private Windows desktop. [Layout comparison](widget-layouts.png) · [Narrow dashboard](dashboard-narrow.png) · [About version](settings-about.png) |
 
-This short run supplements the [15-minute baseline](PHASE-0.md#first-performance-baseline). The counter sampling test does not establish visual agreement with Task Manager. The [open hardware checks](#remaining-hardware-checks) still apply. The A–C entries immediately below describe the review after beta 1. The older entries beginning with [public beta verification](#public-beta-verification) record their original builds and feature defaults.
+The idle and dashboard timings were recorded before adding the exit confirmation. This short run supplements the [15-minute baseline](PHASE-0.md#first-performance-baseline). The counter sampling test does not establish visual agreement with Task Manager. The [open hardware checks](#remaining-hardware-checks) still apply. The A–C entries immediately below describe the review after beta 1. The older entries beginning with [public beta verification](#public-beta-verification) record their original builds and feature defaults.
 
 ## Phase C interface checks
 

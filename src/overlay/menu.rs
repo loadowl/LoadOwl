@@ -97,7 +97,7 @@ pub(super) unsafe fn handle_command(hwnd: HWND, command: usize) {
     let result = match command {
         ID_DETAILS => return popup::toggle(hwnd),
         ID_SETTINGS => return crate::settings::open_for(bar.id),
-        ID_EXIT => return quit(),
+        ID_EXIT => return request_exit(),
         BARS => {
             p.bars = !p.bars;
             displays::commit(p)
@@ -175,6 +175,9 @@ unsafe fn close() {
 }
 
 pub(super) unsafe fn context_menu(hwnd: HWND, keyboard: bool) {
+    if focus_modal() {
+        return;
+    }
     welcome::dismiss();
     popup::close();
     close();

@@ -216,7 +216,46 @@ pub(crate) unsafe fn dashboard_settings(hwnd: HWND) {
     menu::handle_command(hwnd, menu::ID_SETTINGS);
 }
 
-pub(crate) unsafe fn quit() {
+/// Both exit actions go through this dialog. The hidden dashboard owns it
+/// because Explorer's taskbar windows cannot own ordinary dialogs.
+pub(crate) unsafe fn request_exit() {
+    use windows::Win32::UI::Controls::{
+        TaskDialogIndirect, TASKDIALOGCONFIG, TASKDIALOG_BUTTON, TDF_ALLOW_DIALOG_CANCELLATION,
+    };
+    let buttons = [
+        TASKDIALOG_BUTTON {
+            nButtonID: ID_EXIT as i32,
+            pszButtonText: tr!(w!("Exit LoadOwl"), w!("Thoát LoadOwl")),
+        },
+        TASKDIALOG_BUTTON {
+            nButtonID: IDCANCEL.0,
+            pszButtonText: tr!(w!("Cancel"), w!("Hủy")),
+        },
+    ];
+    let config = TASKDIALOGCONFIG {
+        cbSize: size_of::<TASKDIALOGCONFIG>() as u32,
+        hwndParent: host(),
+        dwFlags: TDF_ALLOW_DIALOG_CANCELLATION,
+        pszWindowTitle: w!("LoadOwl"),
+        pszMainInstruction: tr!(w!("Exit LoadOwl?"), w!("Thoát LoadOwl?")),
+        pszContent: tr!(
+            w!("Monitoring will stop and the widget will disappear from all taskbars."),
+            w!("LoadOwl sẽ dừng theo dõi và ẩn tiện ích trên tất cả thanh tác vụ."),
+        ),
+        cButtons: buttons.len() as u32,
+        pButtons: buttons.as_ptr(),
+        nDefaultButton: IDCANCEL.0,
+        #[cfg(test)]
+        pfCallback: Some(tests::answer_exit_prompt),
+        ..Default::default()
+    };
+    let mut answer = IDCANCEL.0;
+    if TaskDialogIndirect(&config, Some(&mut answer), None, None).is_ok() && answer == ID_EXIT as i32 {
+        quit();
+    }
+}
+
+unsafe fn quit() {
     welcome::dismiss();
     let _ = KillTimer(Some(host()), popup::TIMER_TICK);
     for bar in bars::current() {
@@ -229,6 +268,16 @@ pub(crate) unsafe fn quit() {
 /// band 6, so they hang off the detail panel, which stays in the ordinary band.
 fn host() -> HWND {
     crate::POPUP.get()
+}
+
+// The taskbar windows are still enabled during a modal dialog. Route a
+// second click or hotkey back to the dialog instead of opening another UI.
+unsafe fn focus_modal() -> bool {
+    if windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(host()).as_bool() {
+        return false;
+    }
+    let _ = SetForegroundWindow(GetLastActivePopup(host()));
+    true
 }
 
 fn message(text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
@@ -536,7 +585,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         WM_PAINT => paint(hwnd),
         WM_ERASEBKGND => return LRESULT(1),
         WM_MOUSEACTIVATE => return LRESULT(MA_NOACTIVATE),
-        WM_LBUTTONUP => {menu::detach(hwnd); popup::toggle(hwnd);}
+        WM_LBUTTONUP if !focus_modal() => {menu::detach(hwnd); popup::toggle(hwnd);}
         WM_RBUTTONUP => context_menu(hwnd, false),
         WM_DPICHANGED | WM_DISPLAYCHANGE | WM_SETTINGCHANGE => {
             SHELL_ALIGNMENT.set(None);
