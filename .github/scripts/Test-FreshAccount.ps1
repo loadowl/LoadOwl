@@ -83,9 +83,20 @@ try {
 # loaded account by SID so this test uses only the standard user's profile.
 $sid = $principal.Identity.User.Value
 $homePath = Get-ItemPropertyValue -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid" -Name ProfileImagePath
+$env:USERPROFILE = $homePath
+$env:HOMEDRIVE = [IO.Path]::GetPathRoot($homePath).TrimEnd('\')
+$env:HOMEPATH = $homePath.Substring($env:HOMEDRIVE.Length)
+$env:APPDATA = Join-Path $homePath 'AppData\Roaming'
 $env:LOCALAPPDATA = Join-Path $homePath 'AppData\Local'
 $env:TEMP = $env:TMP = Join-Path $env:LOCALAPPDATA 'Temp'
 $null = New-Item -ItemType Directory -Path $env:TEMP -Force
+# A service-created account has no Explorer session to initialize its shell folders.
+foreach ($name in 'LocalApplicationData','ApplicationData','Programs','DesktopDirectory','MyDocuments') {
+    $folder = [Environment]::GetFolderPath($name, [Environment+SpecialFolderOption]::Create)
+    if (!$folder.StartsWith("$homePath\",[StringComparison]::OrdinalIgnoreCase)) {
+        throw "Unexpected shell folder for $name in the disposable profile."
+    }
+}
 $install = Join-Path $homePath ("LoadOwl-" + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $install
 $copy = Join-Path $install 'loadowl.exe'
@@ -154,17 +165,31 @@ try {
 }
 
 function Invoke-LoadOwlSetup([string]$File) {
-    $info = [Diagnostics.ProcessStartInfo]::new($File, '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES /SP- /CURRENTUSER')
+    $name = Split-Path $File -Leaf
+    $log = Join-Path $env:TEMP "$name.log"
+    $info = [Diagnostics.ProcessStartInfo]::new($File)
+    $info.WorkingDirectory = $homePath
+    foreach ($flag in '/VERYSILENT','/NORESTART','/SUPPRESSMSGBOXES','/SP-',"/LOG=$log") {
+        $info.ArgumentList.Add($flag)
+    }
     $info.UseShellExecute = $false
     $info.WindowStyle = 'Hidden'
     $proc = [Diagnostics.Process]::Start($info)
-    if (!$proc.WaitForExit(60000) -or $proc.ExitCode) { throw 'Setup or removal failed.' }
+    if (!$proc.WaitForExit(60000)) { throw "$name timed out." }
+    if ($proc.ExitCode -ne 0) {
+        if (Test-Path -LiteralPath $log) {
+            Get-Content -LiteralPath $log -Tail 24 | ForEach-Object { [Console]::Error.WriteLine($_) }
+        }
+        throw "$name failed with exit code $($proc.ExitCode)."
+    }
 }
 
 $widget = 'HKCU:\Software\LoadOwl\Widget'
 $null = New-Item -Path $widget -Force
 $null = New-ItemProperty -LiteralPath $widget -Name Opacity -PropertyType DWord -Value 75 -Force
-Invoke-LoadOwlSetup (Join-Path $PSScriptRoot 'LoadOwl-Setup.exe')
+$setup = Join-Path $homePath 'LoadOwl-Setup.exe'
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LoadOwl-Setup.exe') -Destination $setup
+Invoke-LoadOwlSetup $setup
 $dir = Join-Path $env:LOCALAPPDATA 'Programs\LoadOwl'
 $exe = Join-Path $dir 'loadowl.exe'
 $expected = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'loadowl.exe')).Hash
@@ -209,7 +234,7 @@ try {
     $child = Start-Process -FilePath "$PSHOME\pwsh.exe" -Credential $credential -LoadUserProfile -WindowStyle Hidden -WorkingDirectory $folder -ArgumentList '-NoProfile','-NonInteractive','-File',('"' + $test + '"') -RedirectStandardError $errors -PassThru
     if (!$child.WaitForExit(240000)) { throw 'Standard-user smoke test timed out.' }
     if ($child.ExitCode -ne 0) {
-        Get-Content -LiteralPath $errors -Tail 10
+        Get-Content -LiteralPath $errors -Tail 28
         Get-WinEvent -FilterHashtable @{LogName='Application'; Id=1000; StartTime=$child.StartTime} -ErrorAction SilentlyContinue |
             Where-Object { $_.Message -match 'loadowl\.exe' } | Select-Object -First 1 -ExpandProperty Message
         throw ("Standard-user smoke test failed at code {0} (0x{0:X8})." -f $child.ExitCode)
