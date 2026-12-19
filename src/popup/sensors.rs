@@ -842,11 +842,7 @@ pub(crate) unsafe fn exercise_actions(bar: HWND, exit: bool) {
     let (settings, quit) = PANEL.with_borrow(|p| {
         assert_eq!(
             p.targets.len(),
-            if with_monitor(has_details).unwrap() {
-                6
-            } else {
-                5
-            }
+            footer_targets() + 2 + with_monitor(|m| m.snap.gpus.len()).unwrap()
         );
         assert_eq!(p.targets[0].1, Action::Settings);
         assert_eq!(p.targets[1].1, Action::Exit);
@@ -866,6 +862,11 @@ pub(crate) unsafe fn exercise_actions(bar: HWND, exit: bool) {
     SendMessageW(panel, WM_LBUTTONUP, None, Some(pt));
     assert!(!IsWindowVisible(panel).as_bool());
     assert!(!disk::sampled());
+}
+
+#[cfg(test)]
+pub(super) fn footer_targets() -> usize {
+    2 + usize::from(with_monitor(has_details).unwrap())
 }
 
 #[cfg(test)]
@@ -891,7 +892,10 @@ pub(crate) unsafe fn exercise_sensors(bar: HWND) {
     detach(bar);
     toggle(bar);
     paint();
-    assert_eq!(PANEL.with_borrow(|p| p.targets.len()), 6);
+    assert_eq!(
+        PANEL.with_borrow(|p| p.targets.len()),
+        footer_targets() + 2 + with_monitor(|m| m.snap.gpus.len()).unwrap()
+    );
     let verify_size = || {
         with_monitor(|m| {
             for scale in [1., 1.25, 1.5, 2., 2.25] {
