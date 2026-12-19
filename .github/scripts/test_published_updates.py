@@ -26,14 +26,14 @@ class Release:
 
 # Move CURRENT to PREVIOUS after publishing, then pin both new hashes from the release job.
 PREVIOUS = Release(
-    "v0.1.0-beta.2",
-    "f9608cd293b82d63fbddd0b81af76414e5c080884dffa8de79a40f992dd9dd72",
-    None,
-)
-CURRENT = Release(
     "v0.1.0-beta.3",
     "ceffe9dde8e02771dd5e53563c737bb82d84db7af17256c2520d223d7216da0e",
     "18f3a2ccb9d8e6a1f2dc3473abfba872dbcf4e9ebdc6a4785069d316db915ffc",
+)
+CURRENT = Release(
+    "v0.1.0-beta.4",
+    "5bee6ac9a013db7e9fec7ab714d9193b68669d0af557904864b1c1bb71bce6c7",
+    "15341495b6ed1c85990b438376f85d1ce921204a3c9122081de8cbd0cd563f36",
 )
 
 # Native Settings control IDs shared by the published builds.
@@ -261,6 +261,13 @@ def installed_upgrade(folder, beta_only):
         if app.poll() is None:
             app.terminate()
             app.wait(timeout=10)
+        # Recovery and update launch replacement processes from the installed copy.
+        # Stop only on this disposable runner after exercising their windows.
+        subprocess.run(
+            ["taskkill.exe", "/IM", "loadowl.exe", "/F"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
 
 
 with tempfile.TemporaryDirectory() as folder:
