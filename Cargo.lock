@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "loadowl"
-version = "0.1.0-beta.3"
+version = "0.1.0-beta.4"
 dependencies = [
  "semver",
  "windows",

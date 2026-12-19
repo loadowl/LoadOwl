@@ -8,6 +8,15 @@
 
 # Release verification
 
+## Beta 4 candidate
+
+[Release notes](releases/v0.1.0-beta.4.md) · [Packaging and signing](RELEASING.md) · [Update and recovery protocol](UPDATES.md)
+
+- Offline `cargo test --locked`, Clippy with warnings denied and the isolated Windows session passed. Regression tests cover stale app snapshots and fresh baselines after an interruption, standalone ACPI heat levels, the four app status states, per-tag skips and reminders, and beta-only update offers.
+- Live Windows app sampling distinguished **Sampling** apps from **Partial**, **Unavailable** and **Access denied** rows. The local release x64 executable is 978,944 bytes; staged files verify against their detached checksums and the production update key is embedded.
+- [Update fixtures](../scripts/Test-Update.ps1) cover signature rejection, approval, cancellation, successful restart, rollback on startup failure and recovery after a locked checksum file. The [published update workflow](../.github/workflows/published-updates.yml) now checks beta opt-in for both channels and includes the installed Beta 3 → Beta 4 upgrade, recovery and preference check.
+- Windows CI, the tagged release job and the first live Beta 3 → Beta 4 upgrade remain to be recorded after publication.
+
 ## Beta 3
 
 **17 December 2026 · Windows 11 x64 · [v0.1.0-beta.3](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.3)** · [Latest installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) · [Verification instructions](PREVIEW.md#files-and-verification)

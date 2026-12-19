@@ -14,12 +14,12 @@ permissions:
 jobs:
   updates:
     runs-on: windows-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Check for updates in both published executables
+      - name: Verify published update offers and supported installed upgrades
         env:
           LOADOWL_RUNNER: ${{ runner.environment }}
         run: python -X utf8 -u .github/scripts/test_published_updates.py

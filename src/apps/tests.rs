@@ -23,16 +23,65 @@ fn app_totals_keep_partial_and_busiest_engine() {
         engines: HashMap::from([("a".into(), 20.), ("b".into(), 30.)]),
         ..Default::default()
     };
-    aggregate(&mut apps, "TEST.exe".into(), usage.clone(), false);
-    aggregate(&mut apps, "test.exe".into(), usage, true);
+    aggregate(&mut apps, "TEST.exe".into(), usage.clone(), Access::Partial);
+    aggregate(&mut apps, "test.exe".into(), usage, Access::Partial);
     assert_eq!(apps.len(), 1);
     let app = &apps["test.exe"];
-    assert!(app.partial);
+    assert_eq!(app.access, Access::Partial);
     assert_eq!(app.count, 2);
     assert_eq!(
         app.usage.numbers(),
         [Some(20.), None, None, None, Some(60.)]
     );
+}
+
+#[test]
+fn readable_counters_warm_up_without_reporting_partial_access() {
+    let counts = Counts {
+        cpu: Some(10),
+        read: Some(0),
+        write: Some(4),
+    };
+    let (first, access) = counts.usage(None, 0., 1., Some(40.));
+    assert_eq!(access, Access::Sampling);
+    assert_eq!(first.numbers(), [None, Some(40.), None, None, None]);
+    let (next, access) = counts.usage(Some(&counts), 1., 1., Some(40.));
+    assert_eq!(access, Access::Complete);
+    assert_eq!(
+        next.numbers(),
+        [Some(0.), Some(40.), Some(0.), Some(0.), None]
+    );
+    assert_eq!(
+        counts.usage(Some(&counts), 30., 1., Some(40.)).1,
+        Access::Sampling
+    );
+    assert_eq!(counts.usage(None, 0., 1., None).1, Access::Partial);
+    assert_eq!(
+        Counts::default().usage(None, 0., 1., None).1,
+        Access::Unavailable
+    );
+}
+
+#[test]
+fn grouped_status_distinguishes_denial_from_missing_and_pending_data() {
+    use Access::*;
+    assert_eq!(Access::from_error(E_ACCESSDENIED.into()), Denied);
+    assert_eq!(Access::from_error(ERROR_NOT_FOUND.into()), Unavailable);
+    for (first, second, expected) in [
+        (Denied, Denied, Denied),
+        (Unavailable, Unavailable, Unavailable),
+        (Denied, Unavailable, Unavailable),
+        (Sampling, Complete, Sampling),
+        (Complete, Denied, Partial),
+        (Sampling, Unavailable, Partial),
+        (Partial, Sampling, Partial),
+    ] {
+        let mut apps = HashMap::new();
+        for access in [first, second] {
+            aggregate(&mut apps, "test.exe".into(), Usage::default(), access);
+        }
+        assert_eq!(apps["test.exe"].access, expected);
+    }
 }
 
 #[test]
@@ -52,7 +101,7 @@ fn workload() {
         println!(
             "{} apps, {} partial, this app rank {} {:?}",
             rows.len(),
-            rows.iter().filter(|p| p.partial).count(),
+            rows.iter().filter(|p| p.access == Access::Partial).count(),
             rank + 1,
             p.usage.numbers()
         );
@@ -114,7 +163,19 @@ fn worker_inventory() {
     let next = || worker.output.recv_timeout(Duration::from_secs(10)).unwrap();
     let first = next();
     let current = next();
-    assert!(!first.failed && !current.failed);
+    assert!(first.error.is_none() && current.error.is_none());
+    for sample in [&first, &current] {
+        let statuses = [
+            Access::Complete,
+            Access::Sampling,
+            Access::Partial,
+            Access::Unavailable,
+            Access::Denied,
+        ]
+        .map(|access| sample.apps.iter().filter(|a| a.access == access).count());
+        println!("Complete, Sampling, Partial, Unavailable, Access denied: {statuses:?}");
+    }
+    assert!(first.apps.iter().any(|app| app.access == Access::Sampling));
     let names: std::collections::HashSet<_> =
         current.apps.iter().map(|a| a.name.to_lowercase()).collect();
     assert_eq!(names.len(), current.apps.len());

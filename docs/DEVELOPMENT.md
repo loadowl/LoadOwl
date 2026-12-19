@@ -94,9 +94,11 @@ Run `cargo test --locked settings::about` for offline version comparisons. The i
 
 ### Verify the published update path
 
-After publishing, check the [public assets](https://github.com/loadowl/LoadOwl/releases/latest) against the release job, detached checksums and [signed manifest](UPDATES.md). Update `PREVIOUS` and `CURRENT` in [the Windows test](../.github/scripts/test_published_updates.py) with the two public version tags and verified executable hashes. The [published update workflow](../.github/workflows/published-updates.yml) runs when its files change on `main` and can also run manually.
+After publishing, check the [public assets](https://github.com/loadowl/LoadOwl/releases/latest) against the release job, detached checksums and [signed manifest](UPDATES.md). Move `CURRENT` to `PREVIOUS` in [the Windows test](../.github/scripts/test_published_updates.py) and pin the new tag, `loadowl.exe` hash and `LoadOwl-Setup.exe` hash. The [published update workflow](../.github/workflows/published-updates.yml) runs when its files change on `main` and can also run manually.
 
-The disposable Windows runner downloads both versions without credentials, checks the executable digests and opens **Settings → About → Check for updates** in each. The previous beta must offer the current tag. The current beta must report it is up to date. The test uses the live GitHub feed, so update the version pair after each release. [Beta 2 to Beta 3 results](https://github.com/loadowl/LoadOwl/actions/runs/50060983464)
+The disposable Windows runner checks both public executables through **Settings → About**. [Beta 2 discovers Beta 3](https://github.com/loadowl/LoadOwl/actions/runs/50060983464) without a channel preference. Starting with Beta 3, the previous version must offer a newer beta only with **Include beta releases** enabled; a newer stable release must be offered either way. The current version must report it is up to date with both settings.
+
+For the first published Beta 3 → Beta 4 pair, the same job also installs the pinned Beta 3 setup, enables a non-default app setting and updates from About. It holds the installed checksum file open on the first attempt to exercise recovery, checks the restarted Beta 3, releases the lock and retries. A pass requires the expected running version, installed executable hash, Windows installed version, preserved app and beta preferences, and no remaining rollback folder. Record the workflow result after Beta 4 is public.
 
 ## Multiple taskbars
 

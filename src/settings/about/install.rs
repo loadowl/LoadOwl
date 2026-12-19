@@ -510,6 +510,7 @@ mod tests {
             "hang",
             "wrong-hash",
             "missing-setup",
+            "locked-checksum",
             "locked-restore",
         ] {
             let root = fixtures.join(case);
@@ -554,6 +555,9 @@ mod tests {
             } else {
                 None
             };
+            // Same sharing violation used by the published installed-upgrade check.
+            let _checksum_lock = (case == "locked-checksum")
+                .then(|| locked(&root.join("loadowl.exe.sha256"), 512).unwrap().0);
             let lock = if case == "missing-setup" || blocked.is_some() {
                 drop(guard);
                 fs::remove_file(work.join(SETUP)).unwrap();

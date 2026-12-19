@@ -7,7 +7,7 @@
 
 # LoadOwl privacy
 
-## Beta 3
+## Beta 4
 
 The [Windows installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) and portable ZIP share the same monitoring and privacy defaults. See the [Beta 2 privacy notes](https://github.com/loadowl/LoadOwl/blob/v0.1.0-beta.2/PRIVACY.md) for the earlier portable version.
 
@@ -41,7 +41,7 @@ To uninstall, choose **Exit LoadOwl** and remove LoadOwl in **Windows Settings �
 
 **Settings → About → Check for updates** makes a single HTTPS request for public LoadOwl releases at `api.github.com`. GitHub receives the request IP address and a generic LoadOwl user agent. LoadOwl compares versions on your PC. It sends no installed version, account token, settings, hardware details or readings.
 
-Update checks default to manual. You can allow one automatic GitHub check every 24 hours while LoadOwl runs. A manual check restarts that interval. Beta releases require separate opt-in. LoadOwl saves the two preferences, the last attempt time, an available release tag and any reminder or skip choice under `HKEY_CURRENT_USER\Software\LoadOwl\Updates`. Disabling daily checks prevents future automatic requests. Updates download and install only on request.
+Update checks default to manual. You can allow one automatic GitHub check every 24 hours while LoadOwl runs. A manual check restarts that interval. Beta releases require separate opt-in. LoadOwl saves the two preferences, the last attempt time and an available release tag under `HKEY_CURRENT_USER\Software\LoadOwl\Updates`. The `MutedVersions` subkey keeps skips and reminders by release tag so changing channels preserves them. Disabling daily checks prevents future automatic requests. Updates download and install only on request.
 
 On an eligible installed build, selecting **Update & restart** requests the selected release's signed manifest and installer from `github.com` and GitHub's release asset servers. GitHub receives the requested tag and filenames, IP address and generic user agent. These requests include no readings or preferences. [Update files and rollback copies](docs/UPDATES.md) stay under the installation folder in `.update`. The previous files are kept if recovery fails.
 

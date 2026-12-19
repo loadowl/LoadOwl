@@ -209,7 +209,9 @@ Suppose the taskbar shows **18% CPU** while you export a document. The one-minut
 
 3. Search for **CanvasLab** and watch the CPU column as the export finishes. A drop helps connect the workload to the spike. Clear the search to compare apps again.
 
-**Partial** means some counters were inaccessible. Reads and writes include non-disk I/O. The physical disk figures at the bottom cover the entire system. A high rank is a lead for investigation. It cannot establish which app consumed the most battery. [How the counters work](PHASE-2.md#what-the-readings-mean)
+**Sampling** means Windows supplied counters but LoadOwl needs another reading to calculate rates. **Partial** means some counters or instances are missing from the totals. **Access denied** means Windows refused access to every instance; **Unavailable** means there were no usable readings. After an interruption of ten seconds or more, the table starts sampling again.
+
+Reads and writes include non-disk I/O. The physical disk figures at the bottom cover the entire system. A high rank is a lead for investigation. It cannot establish which app consumed the most battery. [How the counters work](PHASE-2.md#what-the-readings-mean)
 
 ## Updates and feedback
 
@@ -229,7 +231,7 @@ If the check cannot access the public feed, open **GitHub Releases** in your bro
 ## Upgrade, roll back or remove
 
 - **From Beta 2 or earlier.** Choose **Exit LoadOwl** and confirm. Run the [latest installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) once and review **Start with Windows**. Verify the new version under **About** and check your display selection before removing the old portable files.
-- **Installed copy.** For future releases, choose **Update & restart**. LoadOwl checks the signed manifest and installer before closing. If the new build fails to start, the helper tries to restore the previous files. See [recovery instructions](UPDATES.md#restart-and-recovery) if a backup remains.
+- **Installed copy.** To move from Beta 3 to Beta 4, enable **Include beta releases** in **Settings → About**, then **Check for updates → Update & restart**. LoadOwl checks the signed manifest and installer before closing. If the new build fails to start, the helper tries to restore the previous files. See [recovery instructions](UPDATES.md#restart-and-recovery) if a backup remains.
 - **Stay portable.** Exit LoadOwl, keep a backup and replace the four files with the contents of the [verified ZIP](PREVIEW.md#files-and-verification).
 - **Roll back manually.** Exit and uninstall the installed version first. Restore a trusted backup or use the [Beta 2 portable release](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2). Confirm your startup preference after switching.
 - **Remove.** Exit LoadOwl and uninstall through **Windows Settings → Apps → Installed apps**. For a portable-only setup, disable startup before exiting and delete the extracted files. [Preferences remain in your account](../PRIVACY.md) until you reset them.

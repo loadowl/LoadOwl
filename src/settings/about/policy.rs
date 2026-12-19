@@ -8,6 +8,7 @@ use windows::{
 };
 
 const KEY: PCWSTR = w!("Software\\LoadOwl\\Updates");
+const MUTES: PCWSTR = w!("Software\\LoadOwl\\Updates\\MutedVersions");
 const DAY: u32 = 24 * 60 * 60;
 const NEVER: u32 = u32::MAX;
 
@@ -43,6 +44,23 @@ fn read_tag() -> Option<String> {
         .then_some(tag)
 }
 
+fn mute_name(tag: &str) -> HSTRING {
+    // Registry names ignore case; SemVer prerelease identifiers do not.
+    // '~' is not a valid version character.
+    let mut name = String::with_capacity(tag.len());
+    for ch in tag.chars() {
+        if ch.is_ascii_uppercase() {
+            name.push('~');
+        }
+        name.push(ch);
+    }
+    HSTRING::from(name)
+}
+
+fn saved_mute(tag: &str) -> Option<u32> {
+    read_dword(MUTES, PCWSTR(mute_name(tag).as_ptr()))
+}
+
 #[derive(Default)]
 pub(super) struct Policy {
     pub daily: bool,
@@ -56,17 +74,25 @@ impl Policy {
     pub fn load() -> Self {
         let get = |key| read_dword(KEY, key).unwrap_or_default();
         let beta = get(w!("Beta")) == 1;
-        let available = read_tag()
-            .filter(|tag| beta || updates::version(tag).is_some_and(|v| v.pre.is_empty()));
+        let cached = read_tag();
+        // Beta 3 stored one mute alongside Available. Import it before the
+        // channel filter can hide the tag. A tag-specific choice takes priority.
+        let until = cached.as_deref().map_or(0, |tag| {
+            saved_mute(tag).unwrap_or_else(|| {
+                let legacy = get(w!("MutedUntil"));
+                if legacy != 0 {
+                    write_setting(MUTES, PCWSTR(mute_name(tag).as_ptr()), legacy);
+                }
+                legacy
+            })
+        });
+        let available =
+            cached.filter(|tag| beta || updates::version(tag).is_some_and(|v| v.pre.is_empty()));
         Self {
             daily: get(w!("Daily")) == 1,
             beta,
             last: get(w!("LastCheck")),
-            until: if available.is_some() {
-                get(w!("MutedUntil"))
-            } else {
-                0
-            },
+            until: if available.is_some() { until } else { 0 },
             available,
         }
     }
@@ -104,8 +130,10 @@ impl Policy {
         if self.available == next {
             return;
         }
+        self.until = next.as_deref().and_then(saved_mute).unwrap_or_default();
         self.available = next;
-        self.mute(0);
+        // Never associate a legacy mute with a different cached release.
+        write_setting(KEY, w!("MutedUntil"), 0);
         unsafe {
             if let Some(ref tag) = self.available {
                 let text = HSTRING::from(tag);
@@ -124,12 +152,16 @@ impl Policy {
     }
 
     fn mute(&mut self, until: u32) {
-        self.until = until;
-        write_setting(KEY, w!("MutedUntil"), until);
+        if let Some(tag) = &self.available {
+            self.until = until;
+            write_setting(MUTES, PCWSTR(mute_name(tag).as_ptr()), until);
+            // Keep the cached tag readable by Beta 3 until it is replaced.
+            write_setting(KEY, w!("MutedUntil"), until);
+        }
     }
 
     pub fn notify(&self, time: u32) -> bool {
-        self.available.is_some() && self.until <= time
+        self.available.is_some() && !self.skipped() && self.until <= time
     }
 
     pub fn skipped(&self) -> bool {

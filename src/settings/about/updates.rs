@@ -353,6 +353,25 @@ mod tests {
     }
 
     #[test]
+    fn a_published_beta_update_requires_opt_in_even_if_marked_latest() {
+        let feed = r#"[
+            {"draft":false,"prerelease":false,"tag_name":"v0.1.0-beta.4"},
+            {"draft":false,"prerelease":false,"tag_name":"v0.1.0-beta.3"}
+        ]"#;
+        assert_eq!(compare(feed, "0.1.0-beta.3", false), Some(Report::Current));
+        assert_eq!(
+            compare(feed, "0.1.0-beta.3", true),
+            Some(Report::Available("v0.1.0-beta.4".into()))
+        );
+        for include_beta in [false, true] {
+            assert_eq!(
+                compare(feed, "0.1.0-beta.4", include_beta),
+                Some(Report::Current)
+            );
+        }
+    }
+
+    #[test]
     fn empty_or_invalid_feed_is_never_current() {
         assert_eq!(compare("[]", "0.1.0", false), Some(Report::Empty));
         for body in [

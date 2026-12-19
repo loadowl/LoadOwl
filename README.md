@@ -39,6 +39,8 @@ LoadOwl remembers your monitor setups, puts quick controls on the right-click me
 
 Prefer a portable copy? Extract the [portable ZIP](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Portable-x64.zip) into a permanent folder and run `loadowl.exe`. [Portable updates and removal](docs/GUIDE.md#upgrade-roll-back-or-remove) are manual.
 
+**Already installed Beta 3?** To get Beta 4 in the app, open **Settings → About**, enable **Include beta releases**, then choose **Check for updates → Update & restart**.
+
 A ten-second welcome tip points to one widget on each launch. Two gentle pulses help you find it when Windows animations are enabled and high contrast is off. Click the tip to dismiss it or open the dashboard immediately.
 
 <p align="center">
@@ -233,7 +235,7 @@ The meter reads Windows byte counters. It shows current traffic on the selected 
 
 Here, three instances of **CanvasLab.exe** together use 7.4% CPU. LoadOwl groups matching executable names, even across different folders. **Count** shows how many processes share that name. Watch the row as an export finishes to see whether CPU usage falls.
 
-**Partial** means some counters were inaccessible. Read and write rates include non-disk transfers. The physical disk totals at the bottom cover the whole PC. Leaving the Apps tab or minimizing Settings stops collection and discards the rankings. Restoring Settings on Apps starts a fresh sample with the same search and sorting. [Follow a CPU spike](docs/GUIDE.md#investigate-a-cpu-spike)
+**Sampling** means a rate needs another reading. **Partial** means some counters or instances are missing from the totals. **Unavailable** and **Access denied** distinguish missing readings from an explicit Windows permission refusal. Read and write rates include non-disk transfers. The physical disk totals cover the whole PC. Leaving the Apps tab or minimizing Settings discards the rankings. Restoring Settings on Apps starts fresh with the same search and sorting. [Follow a CPU spike](docs/GUIDE.md#investigate-a-cpu-spike)
 
 ## Privacy and local storage
 

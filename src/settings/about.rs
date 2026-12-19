@@ -506,6 +506,12 @@ pub(super) unsafe fn click(id: usize) {
 #[cfg(test)]
 pub(super) unsafe fn exercise() {
     assert!(IsWindowVisible(control(HERO)).as_bool());
+    let mut version = [0u16; 128];
+    let len = send(HERO, WM_GETTEXT, version.len(), version.as_mut_ptr() as isize) as usize;
+    assert_eq!(
+        String::from_utf16_lossy(&version[..len]),
+        concat!("LoadOwl v", env!("CARGO_PKG_VERSION"), " · MIT")
+    );
     assert!(!IsWindowVisible(control(TITLE)).as_bool());
     assert!(STATE.with_borrow(|s| s.pending.is_none() && s.result.is_none()));
     assert!(url(QUERY).is_none());
@@ -623,18 +629,50 @@ pub(super) unsafe fn exercise() {
     );
     click(LATER);
     assert!(!notify() && !IsWindowVisible(control(LATER)).as_bool());
+    click(BETA);
+    click(BETA);
+    STATE.with_borrow_mut(|s| s.policy.received(&Report::Available("v2.1.0".into())));
     let saved = Policy::load();
     assert!(!saved.notify(now()) && saved.notify(now() + 86_401));
     click(SKIP); // restore
     assert!(notify());
     click(SKIP);
     assert!(!notify() && Policy::load().skipped());
+    click(BETA);
     STATE.with_borrow_mut(|s| {
+        s.policy.received(&Report::Available("v2.2.0-beta.1".into()));
+        assert!(s.policy.notify(now()), "a different tag has its own notification");
+    });
+    click(SKIP);
+    click(BETA);
+    STATE.with_borrow_mut(|s| {
+        s.policy = Policy::load();
         s.policy.received(&Report::Available("v2.1.0".into()));
+        assert!(s.policy.skipped() && Policy::load().skipped());
+    });
+    click(SKIP); // restoring stable does not restore the skipped beta
+    assert!(notify());
+    click(BETA);
+    STATE.with_borrow_mut(|s| {
+        s.policy.received(&Report::Available("v2.2.0-beta.1".into()));
         assert!(s.policy.skipped());
+        s.policy.received(&Report::Available("v2.2.0-BETA.1".into()));
+        assert!(s.policy.notify(now()), "release tags are case-sensitive");
+    });
+    click(BETA);
+    STATE.with_borrow_mut(|s| {
         s.policy.received(&Report::Available("v2.2.0".into()));
     });
     assert!(notify() && Policy::load().notify(now()));
+    // Simulate the cached tag + MutedUntil pair written by a Beta 3 profile.
+    crate::overlay::write_setting(w!("Software\\LoadOwl\\Updates"), w!("MutedUntil"), u32::MAX);
+    STATE.with_borrow_mut(|s| {
+        s.policy = Policy::load();
+        assert!(s.policy.skipped());
+        s.policy.received(&Report::Current);
+        s.policy.received(&Report::Available("v2.2.0".into()));
+        assert!(s.policy.skipped());
+    });
     click(BETA);
     assert!(!notify() && !has_release());
     click(BETA);

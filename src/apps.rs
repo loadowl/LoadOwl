@@ -21,6 +21,8 @@ use windows::{
     },
 };
 
+const MAX_SAMPLE_AGE: Duration = Duration::from_secs(10);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct Key {
     pub pid: u32,
@@ -87,28 +89,67 @@ impl Usage {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Access {
+    #[default]
+    Complete,
+    Sampling,
+    Partial,
+    Unavailable,
+    Denied,
+}
+
+impl Access {
+    fn from_error(error: windows::core::Error) -> Self {
+        if error.code() == E_ACCESSDENIED {
+            Self::Denied
+        } else {
+            Self::Unavailable
+        }
+    }
+
+    fn combined(self, other: Self) -> Self {
+        use Access::*;
+        match (self, other) {
+            (a, b) if a == b => a,
+            (Complete, Sampling) | (Sampling, Complete) => Sampling,
+            (Unavailable, Denied) | (Denied, Unavailable) => Unavailable,
+            _ => Partial,
+        }
+    }
+}
+
 #[derive(Default, Debug)]
 pub struct App {
     pub name: String,
     pub count: usize,
     pub usage: Usage,
-    pub partial: bool,
+    pub access: Access,
 }
-fn aggregate(apps: &mut HashMap<String, App>, name: String, usage: Usage, partial: bool) {
+fn aggregate(apps: &mut HashMap<String, App>, name: String, usage: Usage, access: Access) {
     let app = apps.entry(name.to_lowercase()).or_insert_with(|| App {
         name,
+        access,
         ..Default::default()
     });
     app.count += 1;
-    app.partial |= partial || usage.cpu.is_none() || usage.read.is_none() || usage.write.is_none();
+    app.access = app.access.combined(access);
     app.usage.merge(usage);
 }
 #[derive(Default, Debug)]
 pub struct Snapshot {
     pub apps: Vec<App>,
-    pub failed: bool,
+    pub error: Option<Access>,
     pub sampled: Option<Instant>,
     pub disk: [Option<f64>; 2],
+}
+
+impl Snapshot {
+    pub fn fresh_at(&self, now: Instant) -> bool {
+        self.sampled
+            .and_then(|at| now.checked_duration_since(at))
+            .is_some_and(|age| age < MAX_SAMPLE_AGE)
+    }
 }
 
 #[derive(Default)]
@@ -119,7 +160,47 @@ struct History {
 
 fn delta(old: Option<i64>, new: Option<i64>, elapsed: f64) -> Option<f64> {
     let diff = new?.checked_sub(old?)?;
-    (diff >= 0 && elapsed > 0.0 && elapsed <= 10.).then_some(diff as f64 / elapsed)
+    (diff >= 0 && elapsed > 0.0 && elapsed < MAX_SAMPLE_AGE.as_secs_f64())
+        .then_some(diff as f64 / elapsed)
+}
+
+impl Counts {
+    fn usage(
+        &self,
+        old: Option<&Self>,
+        seconds: f64,
+        processors: f64,
+        memory: Option<f64>,
+    ) -> (Usage, Access) {
+        let mut usage = Usage {
+            memory,
+            ..Default::default()
+        };
+        if let Some(old) = old {
+            usage.cpu =
+                delta(old.cpu, self.cpu, seconds).map(|n| (n / 100_000. / processors).min(100.));
+            usage.read = delta(old.read, self.read, seconds);
+            usage.write = delta(old.write, self.write, seconds);
+        }
+        // Access depends on which counters Windows supplied. Rates can still
+        // be pending for a readable process that needs a new baseline.
+        let readable = [
+            self.cpu.is_some(),
+            memory.is_some(),
+            self.read.is_some(),
+            self.write.is_some(),
+        ];
+        let access = if !readable.contains(&true) {
+            Access::Unavailable
+        } else if readable.contains(&false) {
+            Access::Partial
+        } else if usage.cpu.is_none() || usage.read.is_none() || usage.write.is_none() {
+            Access::Sampling
+        } else {
+            Access::Complete
+        };
+        (usage, access)
+    }
 }
 
 struct Owned(HANDLE);
@@ -133,20 +214,18 @@ impl Drop for Owned {
 fn ticks(t: FILETIME) -> i64 {
     ((t.dwHighDateTime as i64) << 32) | t.dwLowDateTime as i64
 }
-fn counters(key: Key) -> (Counts, Option<f64>) {
+fn counters(key: Key) -> Result<(Counts, Option<f64>)> {
     let mut counts = Counts::default();
     unsafe {
-        let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, key.pid) else {
-            return (counts, None);
-        };
-        let h = Owned(handle);
+        let h = Owned(OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION,
+            false,
+            key.pid,
+        )?);
         let [mut start, mut end, mut kernel, mut user] = [FILETIME::default(); 4];
-        if GetProcessTimes(h.0, &mut start, &mut end, &mut kernel, &mut user).is_err()
-            || ticks(start) <= 0
-            || ticks(start) != key.start
-            || ticks(end) != 0
-        {
-            return (counts, None);
+        GetProcessTimes(h.0, &mut start, &mut end, &mut kernel, &mut user)?;
+        if ticks(start) != key.start || ticks(end) != 0 {
+            return Err(ERROR_NOT_FOUND.into());
         }
         counts.cpu = ticks(kernel).checked_add(ticks(user));
         let mut io = IO_COUNTERS::default();
@@ -159,7 +238,7 @@ fn counters(key: Key) -> (Counts, Option<f64>) {
             K32GetProcessMemoryInfo(h.0, &mut mem, size_of::<PROCESS_MEMORY_COUNTERS>() as u32)
                 .as_bool()
                 .then_some(mem.WorkingSetSize as f64);
-        (counts, memory)
+        Ok((counts, memory))
     }
 }
 impl History {
@@ -208,33 +287,40 @@ impl History {
             else {
                 continue;
             };
-            let key = entry
-                .ProcessStartTime()
-                .ok()
-                .filter(|t| t.UniversalTime > 0)
-                .map(|t| Key::new(pid, t.UniversalTime));
-            let (counts, memory) = key.map(counters).unwrap_or_default();
-            let cpu = counts.cpu;
-            let mut usage = Usage {
-                memory,
-                ..Default::default()
-            };
-            let partial = key.is_none()
-                || cpu.is_none()
-                || memory.is_none()
-                || counts.read.is_none()
-                || counts.write.is_none();
-            if let Some(k) = key {
-                if let Some(old) = self.previous.get(&k) {
-                    usage.cpu =
-                        delta(old.cpu, cpu, seconds).map(|n| (n / 100_000. / processors).min(100.));
-                    usage.read = delta(old.read, counts.read, seconds);
-                    usage.write = delta(old.write, counts.write, seconds);
-                    usage.engines = gpu.remove(&pid).unwrap_or_default();
+            let key = match entry.ProcessStartTime() {
+                Ok(start) if start.UniversalTime > 0 => Key::new(pid, start.UniversalTime),
+                result => {
+                    let access = result.err().map_or(Access::Unavailable, Access::from_error);
+                    aggregate(&mut apps, name, Usage::default(), access);
+                    continue;
                 }
-                current.insert(k, counts);
+            };
+            let old = self.previous.get(&key);
+            let (mut usage, mut access) = match counters(key) {
+                Ok((counts, memory)) => {
+                    let sample = counts.usage(old, seconds, processors, memory);
+                    current.insert(key, counts);
+                    sample
+                }
+                Err(error) => {
+                    let access = Access::from_error(error);
+                    if access == Access::Denied {
+                        // WinRT still identifies this process. Keep the key so independent
+                        // PDH GPU readings can be attributed on the next interval.
+                        current.insert(key, Counts::default());
+                    }
+                    (Usage::default(), access)
+                }
+            };
+            if old.is_some() && current.contains_key(&key) {
+                usage.engines = gpu.remove(&pid).unwrap_or_default();
+                if matches!(access, Access::Denied | Access::Unavailable)
+                    && !usage.engines.is_empty()
+                {
+                    access = Access::Partial;
+                }
             }
-            aggregate(&mut apps, name, usage, partial);
+            aggregate(&mut apps, name, usage, access);
         }
         self.previous = current;
         self.last = Some(now);
@@ -286,7 +372,7 @@ impl Worker {
                     }
                     match history.sample(now, samples) {
                         Ok(apps) => result.apps = apps,
-                        Err(_) => result.failed = true,
+                        Err(error) => result.error = Some(Access::from_error(error)),
                     }
                     result.sampled = Some(now);
                     if tx.send(result).is_err()

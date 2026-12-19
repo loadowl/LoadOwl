@@ -5,12 +5,16 @@ mod table;
 mod viewport;
 use crate::i18n;
 use crate::{
-    apps::{Snapshot, Worker},
+    apps::{Access, Snapshot, Worker},
     features::*,
     gdi::{rgb, Canvas, Font},
 };
 use preferences::{DISPLAYS, SOURCES};
-use std::cell::{Cell, RefCell};
+use std::{
+    cell::{Cell, RefCell},
+    sync::mpsc::TryRecvError,
+    time::Instant,
+};
 use table::{columns, Row, View};
 use windows::{
     core::{w, Result, HSTRING, PCWSTR, PWSTR},
@@ -485,7 +489,9 @@ unsafe fn render() {
         let Some(v)=&s.view else{return (0,None,String::new());};
         s.rows=v.rows(&s.data);
         let selection=old.and_then(|id|s.rows.iter().position(|r|r.id==id));
-        let text = if s.data.failed || s.worker.is_none() {
+        let text = if s.data.error == Some(Access::Denied) {
+            tr!("Windows denied access to app data.", "Windows đã từ chối truy cập dữ liệu ứng dụng.")
+        } else if s.data.error.is_some() || s.worker.is_none() {
             tr!("Windows data unavailable", "Không có dữ liệu Windows")
         } else if s.data.sampled.is_none() {
             tr!("Sampling…", "Đang lấy mẫu…")
@@ -597,18 +603,20 @@ pub fn refresh() {
         let Some(worker) = &s.worker else {
             return false;
         };
-        if let Ok(data) = worker.output.try_recv() {
-            s.data = data;
-            return true;
+        let incoming = worker.output.try_recv();
+        let now = Instant::now();
+        let interrupted = s.data.sampled.is_some() && !s.data.fresh_at(now);
+        match incoming {
+            Ok(data) if !interrupted && data.fresh_at(now) => s.data = data,
+            Err(TryRecvError::Empty) if !interrupted => return false,
+            _ => {
+                // A blocked sender can still hold another pre-pause snapshot.
+                // Drop the whole queue and start with new CPU, I/O and PDH baselines.
+                s.worker = Worker::start();
+                s.data = Snapshot::default();
+            }
         }
-        if s.data.sampled.is_some_and(|t| t.elapsed().as_secs() > 10) {
-            s.data = Snapshot {
-                failed: true,
-                ..Default::default()
-            };
-            return true;
-        }
-        false
+        true
     });
     if changed {
         unsafe { render() };
@@ -1029,6 +1037,32 @@ pub unsafe fn exercise(menu_change: impl Fn()) {
     assert_eq!(send(LIST, LVM_GETITEMCOUNT, 0, 0), 0); // search survived
     label(SEARCH, "");
     assert!(send(LIST, LVM_GETITEMCOUNT, 0, 0) > 0);
+    // Simulate the UI waking up to a full queue with an expired sample.
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    SESSION.with_borrow_mut(|s| {
+        s.worker.as_mut().unwrap().output = rx;
+        let mut old = std::mem::take(&mut s.data);
+        old.sampled = Some(Instant::now() - std::time::Duration::from_secs(30));
+        old.apps[0].usage.cpu = Some(98.);
+        tx.send(old).unwrap();
+    });
+    refresh();
+    assert_eq!(send(LIST, LVM_GETITEMCOUNT, 0, 0), 0);
+    assert!(SESSION.with_borrow(|s| s.data.sampled.is_none() && s.worker.is_some()));
+    assert!(matches!(
+        tx.try_send(Snapshot::default()),
+        Err(std::sync::mpsc::TrySendError::Disconnected(_))
+    ));
+    let restarted = Instant::now();
+    while SESSION.with_borrow(|s| s.data.sampled.is_none()) && restarted.elapsed().as_secs() < 12 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        refresh();
+    }
+    assert!(SESSION.with_borrow(|s| {
+        !s.data.apps.is_empty() && s.data.apps.iter().all(|app| {
+            app.usage.cpu.is_none() && app.usage.read.is_none() && app.usage.write.is_none()
+        })
+    }));
     click(NAV);
     assert!(
         SESSION.with_borrow(|s| s.worker.is_none() && s.data.apps.is_empty() && s.rows.is_empty())

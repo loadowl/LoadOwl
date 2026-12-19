@@ -1,7 +1,7 @@
 [package]
 name = "loadowl"
 authors = ["Azad Shaikh"]
-version = "0.1.0-beta.3"
+version = "0.1.0-beta.4"
 description = "Your PC's vitals, right on the taskbar."
 license = "MIT"
 repository = "https://github.com/loadowl/LoadOwl"

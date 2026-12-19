@@ -7,7 +7,7 @@
 
 # LoadOwl roadmap
 
-**17 December 2026 · Windows 11 x64 · Beta 3 · Installer and portable ZIP**
+**19 December 2026 · Windows 11 x64 · Beta 4 · Installer and portable ZIP**
 
 [Requirements](PRD.md) · [Verification](VERIFICATION.md) · [Hardware coverage](HARDWARE.md) · [Installation guide](PREVIEW.md) · [User guide](GUIDE.md)
 
@@ -15,17 +15,17 @@
 
 [Download the latest Windows installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) · [Release notes and files](https://github.com/loadowl/LoadOwl/releases/latest) · [Verify the download](PREVIEW.md#files-and-verification)
 
-Beta 3 adds per-user setup, migration from a portable copy and optional daily update checks. Installed copies can verify and apply future updates on request. [Upgrade instructions](GUIDE.md#upgrade-roll-back-or-remove)
+Beta 4 fixes stale app rankings after an interruption, makes ACPI temperature warnings consistent and keeps skipped versions or reminders attached to their release tags. Installed copies can verify and apply supported updates on request. [Upgrade instructions](GUIDE.md#upgrade-roll-back-or-remove)
 
-<img src="taskbar.png" width="420" alt="Beta 2 widget with CPU, GPU, RAM and network readings">
+<img src="taskbar.png" width="420" alt="LoadOwl widget with CPU, GPU, RAM and network readings">
 
-| Area | Beta 3 behavior |
+| Area | Beta 4 behavior |
 | --- | --- |
 | Taskbar | [Four layouts](GUIDE.md#widget-layouts), shared readings, adjustable background opacity and a quick menu. A welcome tip points to the widget on each launch. |
 | Displays | [Remembered monitor selections](GUIDE.md#show-loadowl-on-multiple-monitors), temporary fallback, vertical and horizontal previews and automatic fitting. |
 | Dashboard | [Responsive graphs](GUIDE.md#read-the-dashboard), current, peak and rated temperatures, battery and power, network rates and optional C: capacity. |
 | Settings | English and Vietnamese, keyboard access, scrolling, startup path repair, shared thresholds, pinned sensors and manual or optional daily update checks. |
-| Reliability | Missing counters leave gaps. History resets after long interruptions. Returning monitors and graphics adapter changes keep the correct identity. |
+| Reliability | Missing counters leave gaps. History resets after long interruptions. Expired app readings are discarded before display. |
 | Performance | Matching widgets share rendering work. Adapter information is cached. App ranking stops when Settings is minimized. [Measurements](VERIFICATION.md#beta-2) |
 
 New profiles use Balanced, Follow Windows, Blue, Comfortable spacing, 75% background opacity and all available taskbars. CPU, GPU, RAM, available temperatures and both network directions appear by default. Power is available in the dashboard. App ranking, C: space, processor utility and CPU core bars remain opt-in. [Privacy and storage](../PRIVACY.md)
@@ -41,7 +41,8 @@ The original estimates predated the compact widget and first beta review. The ta
 | 2 · App ranking | Implemented | [Grouped app totals and limitations](PHASE-2.md). Keep collection limited to the open Apps tab. |
 | First portable beta | [Published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1) | Track feedback on the unsigned x64 build and verify the remaining hardware configurations. |
 | Second portable beta | [Published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) | [Updates from beta 1 verified](https://github.com/loadowl/LoadOwl/actions/runs/50029400202). Track feedback on monitor selection, automatic fitting and upgrade behavior. |
-| Installer and updates | [Beta 3 published](https://github.com/loadowl/LoadOwl/releases/latest) | [Verified migration and release files](VERIFICATION.md#beta-3). Verify a live in-app upgrade when the next compatible version ships. |
+| Installer and updates | [Beta 3 published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.3) | [Verified migration and release files](VERIFICATION.md#beta-3). |
+| Beta 4 fixes | Prepared | [Candidate checks](VERIFICATION.md#beta-4-candidate). Verify the live Beta 3 → Beta 4 upgrade and recovery after publication. |
 | 3 · Power and battery | Native readings available | Validate discharge across unplugged sessions before calculating watt-hours or estimating app impact. |
 | 4 · Local history | Planned, opt-in | Reconstruct a known spike after restart and verify retention, pause, deletion and recovery. |
 | 5 · Read-only local MCP | Planned, opt-in | Compare bounded results with the UI and test access denial and revocation. |
@@ -49,9 +50,16 @@ The original estimates predated the compact widget and first beta review. The ta
 | 7 · Stable launch | Planned | Review 1.0 acceptance tests and verify the published assets on a clean machine. |
 | 8 · Follow-up | Proposed | Use reported problems to prioritize fixes and evaluate reversible controls. |
 
-The [A–G engineering checkpoints](BESZEL-REVIEW.md#delivery-checkpoints) record how the monitor evolved. Saved history, app energy attribution and agent access remain outside Beta 3.
+The [A–G engineering checkpoints](BESZEL-REVIEW.md#delivery-checkpoints) record how the monitor evolved. Saved history, app energy attribution and agent access remain outside Beta 4.
 
 ## Release checklist
+
+### Beta 4 release
+
+- [x] Make app samples discard stale timestamps, restart collection after interruptions and distinguish pending, partial, unavailable and denied counters.
+- [x] Use one temperature classifier on the taskbar and dashboard and preserve skips and reminders by release tag.
+- [ ] Verify Windows CI on the release commit and the tagged release packages. Publish the approved release and verify anonymous downloads.
+- [ ] Run the [published update check](DEVELOPMENT.md#verify-the-published-update-path) for beta opt-in and the installed Beta 3 → Beta 4 upgrade and recovery.
 
 ### Beta 3 release
 
@@ -87,6 +95,7 @@ Beta 3 ships as a per-user Windows installer and a portable ZIP. The installed a
 | D · [In-app updates](UPDATES.md) | Recovery tested with a temporary signing key. A user action starts verification, installation, restart and recovery on failure. The tagged app embeds the production update key. |
 | E · [Release packaging](RELEASING.md) | Tagged packaging and signing passed. CI tests disposable keys. Tagged releases require the production update key. Windows binaries remain unsigned. |
 | F · [Beta 3](releases/v0.1.0-beta.3.md) | Published and verified. The main download now uses the latest installer. |
+| F2 · [Beta 4](releases/v0.1.0-beta.4.md) | Correctness fixes for ranking, thermal warnings and update preferences. |
 | G · Distribution | Evaluate WinGet and Microsoft Store packaging. |
 
 ## Deferred decisions

@@ -1,4 +1,4 @@
-use crate::apps::{App, Snapshot};
+use crate::apps::{Access, App, Snapshot};
 
 pub(super) struct Row {
     pub id: String,
@@ -25,7 +25,7 @@ pub(super) fn columns() -> [(&'static str, i32, bool); 8] {
         (tr!("Read KiB/s", "Đọc KiB/s"), 99, true),
         (tr!("Write KiB/s", "Ghi KiB/s"), 100, true),
         ("GPU", 65, true),
-        (tr!("Access", "Truy cập"), 95, false),
+        (tr!("Status", "Trạng thái"), 118, false),
     ]
 }
 
@@ -38,10 +38,12 @@ fn usage_row(app: &App) -> Row {
         numbers.push(n);
     }
     cells.push(
-        if app.partial {
-            tr!("Partial", "Một phần")
-        } else {
-            ""
+        match app.access {
+            Access::Complete => "",
+            Access::Sampling => tr!("Sampling", "Đang lấy mẫu"),
+            Access::Partial => tr!("Partial", "Một phần"),
+            Access::Unavailable => tr!("Unavailable", "Không có dữ liệu"),
+            Access::Denied => tr!("Access denied", "Truy cập bị từ chối"),
         }
         .into(),
     );
@@ -84,7 +86,6 @@ impl View {
             } else if i == 0 {
                 a.id.cmp(&b.id)
             } else {
-                // Access contains only the empty string or the localized partial label.
                 a.cells[i].cmp(&b.cells[i])
             };
             let order = if self.descending {
@@ -108,7 +109,11 @@ mod tests {
         let sample = |i, cpu: Option<f64>| App {
             name: format!("test{i}.exe"),
             count: 1,
-            partial: cpu.is_none(),
+            access: if cpu.is_none() {
+                Access::Unavailable
+            } else {
+                Access::Complete
+            },
             usage: Usage::from_cpu(cpu),
         };
         let data = Snapshot {

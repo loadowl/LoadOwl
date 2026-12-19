@@ -138,6 +138,24 @@ fn degrees(c: f64) -> String {
     sensors::temperature(c).trim_end_matches('C').to_owned()
 }
 
+fn reading_level(
+    metric: usize,
+    label: &str,
+    value: f64,
+    limits: displays::Limits,
+    rated: [Option<f64>; 2],
+) -> u8 {
+    if metric != 5 {
+        return limits.level(value);
+    }
+    let rated = match label {
+        "CPU°" => rated[0],
+        "GPU°" => rated[1],
+        _ => None,
+    };
+    sensors::heat_level(value, rated, limits)
+}
+
 fn center(c: &Canvas, x: i32, y: i32, w: i32, s: &str, color: COLORREF) {
     c.text(x + (w - c.measure(s).0) / 2, y, s, color);
 }
@@ -474,12 +492,7 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette, 
             with_monitor(|m| m.sensors.reading(i == 4))
                 .unwrap_or_else(|| (LABELS[i], "–".into(), None))
         };
-        let level = value.map_or(0, |v| match label {
-            "CPU°" => sensors::heat_level(v, rated[0], profile.limits[5]),
-            "GPU°" => sensors::heat_level(v, rated[1], profile.limits[5]),
-            _ if i == 5 => profile.limits[i].level(v * 9.),
-            _ => profile.limits[i].level(v),
-        });
+        let level = value.map_or(0, |v| reading_level(i, label, v, profile.limits[i], rated));
         let ink = if value.is_some() {
             colors.load_color(level)
         } else {
@@ -603,6 +616,18 @@ fn draw(c: &Canvas, scale: f32, profile: Profile, stack: bool, colors: Palette, 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn standalone_zone_uses_the_dashboard_heat_levels() {
+        let limits = Profile::default().limits[5];
+        let rated = [Some(90.), Some(85.)];
+        for (celsius, expected) in [(75., 0), (85., 1), (95., 2)] {
+            assert_eq!(reading_level(5, "ZONE", celsius, limits, rated), expected);
+            assert_eq!(sensors::heat_level(celsius, None, limits), expected);
+        }
+        assert_eq!(reading_level(5, "GPU°", 77., limits, rated), 2);
+        assert_eq!(reading_level(5, "CPU°", 77., limits, rated), 1);
+    }
+
     #[test]
     fn shared_frames_expire_on_tick_and_cache_is_bounded_across_resizes() {
         let paint = |width, scale, profile| {
