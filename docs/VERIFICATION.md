@@ -8,18 +8,27 @@
 
 # Release verification
 
-## Beta 4 candidate
+## Beta 4
 
-[Release notes](releases/v0.1.0-beta.4.md) · [Packaging and signing](RELEASING.md) · [Update and recovery protocol](UPDATES.md)
+**19 December 2026 · Windows 11 x64 · [v0.1.0-beta.4](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.4)** · [Latest installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) · [Verification instructions](PREVIEW.md#files-and-verification)
 
-- Offline `cargo test --locked`, Clippy with warnings denied and the isolated Windows session passed. Regression tests cover stale app snapshots and fresh baselines after an interruption, standalone ACPI heat levels, the four app status states, per-tag skips and reminders, and beta-only update offers.
-- Live Windows app sampling distinguished **Sampling** apps from **Partial**, **Unavailable** and **Access denied** rows. The local release x64 executable is 978,944 bytes; staged files verify against their detached checksums and the production update key is embedded.
-- [Update fixtures](../scripts/Test-Update.ps1) cover signature rejection, approval, cancellation, successful restart, rollback on startup failure and recovery after a locked checksum file. The [published update workflow](../.github/workflows/published-updates.yml) now checks beta opt-in for both channels and includes the installed Beta 3 → Beta 4 upgrade, recovery and preference check.
-- Windows CI, the tagged release job and the first live Beta 3 → Beta 4 upgrade remain to be recorded after publication.
+GitHub published Beta 4 as a regular release from [4b5da3d](https://github.com/loadowl/LoadOwl/commit/4b5da3d853d3319ee2f55755d4963fb771fa1cd7). The latest release endpoint returned that tag with both draft and prerelease flags off.
+
+- [Windows CI](https://github.com/loadowl/LoadOwl/actions/runs/50467702574) passed Clippy, Windows tests, packaging, isolated installer and updater rehearsal, the hosted Explorer overlay check, fresh-account smoke test and privacy traces with network speeds off and on. The [tagged build](https://github.com/loadowl/LoadOwl/actions/runs/50468258538) passed packaging, package signing rehearsal, installer and updater tests and the fresh-account smoke test before producing the verified signed draft.
+- Offline `cargo test --locked`, Clippy with warnings denied and the isolated Windows session passed. Regression tests cover stale app snapshots and fresh baselines after an interruption, standalone ACPI heat levels, app **Sampling**, **Partial**, **Unavailable** and **Access denied** states, per-tag skips and reminders, and beta-only update offers. Live Windows app sampling also distinguished those statuses.
+- [Update fixtures](../scripts/Test-Update.ps1) passed signature rejection, approval, cancellation, successful restart, rollback on startup failure and recovery after a locked checksum file. Local Beta 4 staging embedded the production update key and verified checksums, notices, ZIP contents and unsigned Windows executables.
+- All nine anonymous downloads through `releases/latest/download` matched the published asset hashes. The three detached checksums matched, each ZIP entry matched its standalone file, and the signed manifest verified against the production key embedded in the published executable. Both Windows executables are unsigned.
+- The [published update check](https://github.com/loadowl/LoadOwl/actions/runs/50469258986) reported Beta 3 up to date without beta opt-in and offered **View v0.1.0-beta.4** when **Include beta releases** was enabled. Beta 4 reported up to date with both settings. On a disposable Windows runner, setup installed Beta 3, a locked checksum file forced recovery to Beta 3 with preferences intact, and the retry upgraded in place to Beta 4, restarted and preserved app and beta preferences.
+
+| Beta 4 file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `LoadOwl-Setup.exe` | 2,662,726 | `15341495b6ed1c85990b438376f85d1ce921204a3c9122081de8cbd0cd563f36` |
+| `LoadOwl-Portable-x64.zip` | 497,194 | `f2c3a91b7ba60495c3ab8913675054714dd8322ed80b61be92dd8c29c267b8dc` |
+| `loadowl.exe` | 985,088 | `5bee6ac9a013db7e9fec7ab714d9193b68669d0af557904864b1c1bb71bce6c7` |
 
 ## Beta 3
 
-**17 December 2026 · Windows 11 x64 · [v0.1.0-beta.3](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.3)** · [Latest installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) · [Verification instructions](PREVIEW.md#files-and-verification)
+**17 December 2026 · Windows 11 x64 · [v0.1.0-beta.3](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.3)** · [Installer](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.3/LoadOwl-Setup.exe) · [Verification instructions](PREVIEW.md#files-and-verification)
 
 GitHub published Beta 3 as a regular release from [fc66e83](https://github.com/loadowl/LoadOwl/commit/fc66e83890f563af1bdfdd73bd1b693017cc292a). The latest release endpoint returned that tag with both draft and prerelease flags off.
 

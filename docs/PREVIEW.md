@@ -33,7 +33,7 @@ if ($expected -cne "$actual  $file") { throw 'Checksum mismatch. Do not run this
 'Checksum matches'
 ```
 
-If a checksum differs, download both files again from the [same release](https://github.com/loadowl/LoadOwl/releases/latest). The [verification record](VERIFICATION.md#beta-3) lists the hashes for Beta 3.
+If a checksum differs, download both files again from the [same release](https://github.com/loadowl/LoadOwl/releases/latest). The [verification record](VERIFICATION.md#beta-4) lists the hashes for Beta 4.
 
 ## First run
 
@@ -42,6 +42,8 @@ If a checksum differs, download both files again from the [same release](https:/
 3. Click the readings beside the clock to open the dashboard. Check **Settings → About** for your version and **General** for startup. If offered, **Repair startup** points the sign-in entry to the installed copy.
 
 **Coming from Beta 2?** The old app can show the release link. Run the installer once to switch to in-app updates. Keep your old files until you have confirmed the new widget and your display preferences. See [upgrade and rollback](GUIDE.md#upgrade-roll-back-or-remove).
+
+**Already installed Beta 3?** Enable **Include beta releases** in **Settings → About**, select **Check for updates**, then choose **Update & restart** to get Beta 4. Your widget preferences carry over.
 
 <img src="taskbar.png" width="420" alt="LoadOwl with CPU, GPU, RAM, temperatures and network speeds">
 

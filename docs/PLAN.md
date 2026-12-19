@@ -42,7 +42,7 @@ The original estimates predated the compact widget and first beta review. The ta
 | First portable beta | [Published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.1) | Track feedback on the unsigned x64 build and verify the remaining hardware configurations. |
 | Second portable beta | [Published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) | [Updates from beta 1 verified](https://github.com/loadowl/LoadOwl/actions/runs/50029400202). Track feedback on monitor selection, automatic fitting and upgrade behavior. |
 | Installer and updates | [Beta 3 published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.3) | [Verified migration and release files](VERIFICATION.md#beta-3). |
-| Beta 4 fixes | Prepared | [Candidate checks](VERIFICATION.md#beta-4-candidate). Verify the live Beta 3 → Beta 4 upgrade and recovery after publication. |
+| Beta 4 fixes | [Published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.4) | [Verified release files and update path](VERIFICATION.md#beta-4). |
 | 3 · Power and battery | Native readings available | Validate discharge across unplugged sessions before calculating watt-hours or estimating app impact. |
 | 4 · Local history | Planned, opt-in | Reconstruct a known spike after restart and verify retention, pause, deletion and recovery. |
 | 5 · Read-only local MCP | Planned, opt-in | Compare bounded results with the UI and test access denial and revocation. |
@@ -58,8 +58,8 @@ The [A–G engineering checkpoints](BESZEL-REVIEW.md#delivery-checkpoints) recor
 
 - [x] Make app samples discard stale timestamps, restart collection after interruptions and distinguish pending, partial, unavailable and denied counters.
 - [x] Use one temperature classifier on the taskbar and dashboard and preserve skips and reminders by release tag.
-- [ ] Verify Windows CI on the release commit and the tagged release packages. Publish the approved release and verify anonymous downloads.
-- [ ] Run the [published update check](DEVELOPMENT.md#verify-the-published-update-path) for beta opt-in and the installed Beta 3 → Beta 4 upgrade and recovery.
+- [x] Verify Windows CI on the release commit and the tagged release packages. Publish the approved release and verify anonymous downloads.
+- [x] Run the [published update check](DEVELOPMENT.md#verify-the-published-update-path) for beta opt-in and the installed Beta 3 → Beta 4 upgrade and recovery.
 
 ### Beta 3 release
 
@@ -85,7 +85,7 @@ See the [published Beta 3 checks](VERIFICATION.md#beta-3), [Beta 2 checks](VERIF
 
 ## Installation and updates
 
-Beta 3 ships as a per-user Windows installer and a portable ZIP. The installed app can update in place. Portable users replace the files manually.
+Beta 4 ships as a per-user Windows installer and a portable ZIP. The installed app can update in place. Portable users replace the files manually.
 
 | Phase | Scope |
 | --- | --- |
@@ -95,7 +95,7 @@ Beta 3 ships as a per-user Windows installer and a portable ZIP. The installed a
 | D · [In-app updates](UPDATES.md) | Recovery tested with a temporary signing key. A user action starts verification, installation, restart and recovery on failure. The tagged app embeds the production update key. |
 | E · [Release packaging](RELEASING.md) | Tagged packaging and signing passed. CI tests disposable keys. Tagged releases require the production update key. Windows binaries remain unsigned. |
 | F · [Beta 3](releases/v0.1.0-beta.3.md) | Published and verified. The main download now uses the latest installer. |
-| F2 · [Beta 4](releases/v0.1.0-beta.4.md) | Correctness fixes for ranking, thermal warnings and update preferences. |
+| F2 · [Beta 4](releases/v0.1.0-beta.4.md) | Published and verified. Correctness fixes for ranking, thermal warnings and update preferences. |
 | G · Distribution | Evaluate WinGet and Microsoft Store packaging. |
 
 ## Deferred decisions
