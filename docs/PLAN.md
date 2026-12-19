@@ -44,7 +44,7 @@ The original estimates predated the compact widget and first beta review. The ta
 | Second portable beta | [Published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) | [Updates from beta 1 verified](https://github.com/loadowl/LoadOwl/actions/runs/50029400202). Track feedback on monitor selection, automatic fitting and upgrade behavior. |
 | Installer and updates | [Beta 3 published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.3) | [Verified migration and release files](VERIFICATION.md#beta-3). |
 | Beta 4 fixes | [Published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.4) | [Verified release files and update path](VERIFICATION.md#beta-4). |
-| Beta 5 utility | Prepared | [Candidate checks](VERIFICATION.md#beta-5-candidate). Spike recorder, alerts, battery estimates, app attribution links and CPU performance context. |
+| Beta 5 utility | [Published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.5) | [Verified release files and update path](VERIFICATION.md#beta-5). Spike recorder, alerts, battery estimates, app attribution links and CPU performance context. |
 | 3 · Power and battery | Native readings available | Validate discharge across unplugged sessions before calculating watt-hours or estimating app impact. |
 | 4 · Local history | Planned, opt-in | Reconstruct a known spike after restart and verify retention, pause, deletion and recovery. |
 | 5 · Read-only local MCP | Planned, opt-in | Compare bounded results with the UI and test access denial and revocation. |
@@ -61,7 +61,7 @@ The [A–G engineering checkpoints](BESZEL-REVIEW.md#delivery-checkpoints) recor
 - [x] Add opt-in spike recorder with 30 seconds before/after context, local persistence, top app contributors and optional threshold alerts.
 - [x] Add battery discharge estimates and relative app activity, clickable dashboard graphs into sorted Apps rankings, per-app VRAM, commit and disk-pressure readings and CPU performance context.
 - [x] Fix multi-monitor fullscreen coverage, sensor timeout status, hidden-anchor dashboard placement, network discovery timestamps, updater timeout cleanup and settings/layout edge cases.
-- [ ] Verify Windows CI on the release commit, publish the tagged release packages, verify anonymous downloads and run the published Beta 4 → Beta 5 update check including rollback and preference preservation.
+- [x] Verify Windows CI on the release commit, publish the tagged release packages, verify anonymous downloads and run the published Beta 4 → Beta 5 update check including rollback and preference preservation.
 
 ### Beta 4 release
 
@@ -105,7 +105,7 @@ Beta 5 ships as a per-user Windows installer and a portable ZIP. The installed a
 | E · [Release packaging](RELEASING.md) | Tagged packaging and signing passed. CI tests disposable keys. Tagged releases require the production update key. Windows binaries remain unsigned. |
 | F · [Beta 3](releases/v0.1.0-beta.3.md) | Published and verified. The main download now uses the latest installer. |
 | F2 · [Beta 4](releases/v0.1.0-beta.4.md) | Published and verified. Correctness fixes for ranking, thermal warnings and update preferences. |
-| F3 · [Beta 5](releases/v0.1.0-beta.5.md) | Utility bundle: spike recorder and alerts, battery estimates, attribution drill-down, resource pressure and CPU performance context. |
+| F3 · [Beta 5](releases/v0.1.0-beta.5.md) | Published and verified. Utility bundle: spike recorder and alerts, battery estimates, attribution drill-down, resource pressure and CPU performance context. |
 | G · Distribution | Evaluate WinGet and Microsoft Store packaging. |
 
 ## Deferred decisions

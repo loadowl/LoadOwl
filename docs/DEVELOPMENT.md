@@ -98,7 +98,7 @@ After publishing, check the [public assets](https://github.com/loadowl/LoadOwl/r
 
 The disposable Windows runner checks both public executables through **Settings → About**. [Beta 2 discovers Beta 3](https://github.com/loadowl/LoadOwl/actions/runs/50060983464) without a channel preference. Starting with Beta 3, the previous version must offer a newer beta only with **Include beta releases** enabled; a newer stable release must be offered either way. The current version must report it is up to date with both settings.
 
-The [published update check](DEVELOPMENT.md#verify-the-published-update-path) now pins Beta 4 as the previous release and Beta 5 as the current release. It checks beta opt-in on both channels and exercises the installed Beta 4 → Beta 5 upgrade, forced rollback, recovery and preference preservation on a disposable Windows runner.
+The [published update check](DEVELOPMENT.md#verify-the-published-update-path) now pins Beta 4 as the previous release and Beta 5 as the current release. It checks beta opt-in on both channels and exercises the installed Beta 4 → Beta 5 upgrade, forced rollback, recovery and preference preservation on a disposable Windows runner. The [published Beta 4 → Beta 5 run](https://github.com/loadowl/LoadOwl/actions/runs/50481018687) passed all checks.
 
 ## Multiple taskbars
 

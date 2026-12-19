@@ -8,22 +8,30 @@
 
 # Release verification
 
-## Beta 5 candidate
+## Beta 5
 
-[Release notes](releases/v0.1.0-beta.5.md) · [Packaging and signing](RELEASING.md) · [Update and recovery protocol](UPDATES.md)
+**19 December 2026 · Windows 11 x64 · [v0.1.0-beta.5](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.5)** · [Latest installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) · [Verification instructions](PREVIEW.md#files-and-verification)
 
-- Implemented opt-in **Spike recorder**: 30-second rolling frame buffer, 30-second after-context, persistent local events (maximum 20), top-app attribution, CPU/GPU/VRAM/RAM/temperature critical-threshold triggers, and optional Windows notification alerts.
-- Implemented **battery utility**: charge/state/rate/remaining-time estimate and relative top-app CPU/GPU activity while discharging; **attribution links**: click CPU/GPU/RAM graphs to open sorted Apps, per-app dedicated VRAM column and commit pressure in Apps; **resource pressure**: commit charge and disk busy/queue/latency readings; **CPU performance**: effective clock, nominal performance percentage and sustained load limit label.
-- Fixed multi-monitor fullscreen coverage, stale/timed-out sensor freshness, hidden-widget dashboard/dialog anchoring, network discovery rate timestamps, updater handoff timeout cleanup, updater cache cleanup, settings layout/error edge cases and transient Apps worker retry.
+GitHub published Beta 5 as a regular release from [34e16ca](https://github.com/loadowl/LoadOwl/commit/34e16ca2ec9bab765ce5f8af2888ffdcf8071a1b). The latest release endpoint returned that tag with both draft and prerelease flags off.
+
+- [Windows CI](https://github.com/loadowl/LoadOwl/actions/runs/50479771323) passed Clippy, Windows tests, packaging, isolated installer and updater rehearsal, the hosted Explorer overlay check, fresh-account smoke test and privacy traces with network speeds off and on. The [tagged build](https://github.com/loadowl/LoadOwl/actions/runs/50480404639) passed packaging, signing rehearsal, installer and updater tests and the fresh-account smoke test before producing the signed draft.
 - Offline `cargo test --locked` passed 75 tests with 13 opt-in tests excluded, including the isolated native Windows session. Clippy passed with warnings denied. New regression tests cover recorder persistence and contributor ranking, sustained-event capture, discarded sensor freshness, battery estimate formatting and model validation.
-- Live app-counter check on Windows reported 111 valid CPU rates, 42 GPU-engine rates, 39 dedicated-VRAM readings and both physical-disk counters. The taskbar/dashboard heat and throttle paths compile and pass the existing layout checks.
-- Local Beta 5 release staging passed: unsigned portable x64 executable 1,083,904 bytes (SHA-256 `63384e2a729e024c566540a499f776993925e5d20930aec8ecd59c8056a19df3`), installer 54b8659d73552aa6659247372d2a9782d92e0be60bf5952fd5605f359030e180, eight-file package digest verified, and the production update key embedded.
-- Package signing rehearsal passed simulated draft create/refresh/tag/publish and digest checks plus rejected stale manifests, mismatched keys and tampering. [Update fixtures](../scripts/Test-Update.ps1) passed handoff commit/cancel, healthy update, restored on exit/hang/wrong hash/missing setup/locked checksum and retained backup on locked restore. [Installer tests](../scripts/Test-Installer.ps1) passed fresh install, removal, shortcut, startup opt-out and reinstall, in-place update, uninstall preferences and portable migration cases.
-- Windows CI, the tagged release workflow, anonymous public download checks and the live Beta 4 → Beta 5 update workflow remain to be recorded after publication. The physical unplugged battery test is still tracked in [Hardware compatibility](HARDWARE.md#physical-hardware).
+- Live app-counter check on Windows reported 111 valid CPU rates, 42 GPU-engine rates, 39 dedicated-VRAM readings and both physical-disk counters. Local Beta 5 release staging verified the portable executable (1,089,024 bytes hosted; local build 1,083,904 bytes) and embedded the production update key.
+- Local package signing rehearsal passed simulated draft creation, refresh, tag, publication and digest checks, plus rejection of stale manifests, mismatched keys and tampering. [Update fixtures](../scripts/Test-Update.ps1) passed handoff commit/cancel, healthy update, restored startup exit/hang/wrong-hash/missing-setup/locked-checksum cases and backup retention on locked restore. [Installer tests](../scripts/Test-Installer.ps1) passed fresh install, removal, shortcut, startup opt-out and reinstall, in-place update, uninstall preferences and portable migration.
+- All nine anonymous downloads through `releases/latest/download` matched GitHub’s published asset hashes. The three detached checksums matched, each ZIP entry matched its standalone file, and the signed manifest verified against the production key embedded in the published executable. Both Windows executables are unsigned.
+- The [published update check](https://github.com/loadowl/LoadOwl/actions/runs/50481018687) reported Beta 4 up to date without beta opt-in and offered **View v0.1.0-beta.5** when **Include beta releases** was enabled. Beta 5 reported up to date with both settings. On a disposable Windows runner, setup installed Beta 4, a locked checksum file forced recovery to Beta 4 with preferences intact, and the retry upgraded in place to Beta 5, restarted and preserved app and beta preferences.
+
+| Beta 5 file | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `LoadOwl-Setup.exe` | 2,699,329 | `4c8fdec8efcad3bfd8dd51feec59b9344f60f3441ffa9a7186af835c07124896` |
+| `LoadOwl-Portable-x64.zip` | 547,124 | `6e6a3e4223aaf386efc6c7d86bb93d2c5fe34d9a38b5427fe3fff3ed227dbda4` |
+| `loadowl.exe` | 1,089,024 | `6e984ea8063c7390d92d291525fa80ab3063abe7b0aaf6d13579a8a86ea51051` |
+
+The physical unplugged battery check remains tracked in [Hardware compatibility](HARDWARE.md#physical-hardware).
 
 ## Beta 4
 
-**19 December 2026 · Windows 11 x64 · [v0.1.0-beta.4](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.4)** · [Latest installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) · [Verification instructions](PREVIEW.md#files-and-verification)
+**19 December 2026 · Windows 11 x64 · [v0.1.0-beta.4](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.4)** · [Installer](https://github.com/loadowl/LoadOwl/releases/download/v0.1.0-beta.4/LoadOwl-Setup.exe) · [Verification instructions](PREVIEW.md#files-and-verification)
 
 GitHub published Beta 4 as a regular release from [4b5da3d](https://github.com/loadowl/LoadOwl/commit/4b5da3d853d3319ee2f55755d4963fb771fa1cd7). The latest release endpoint returned that tag with both draft and prerelease flags off.
 
