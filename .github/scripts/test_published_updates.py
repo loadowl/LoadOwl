@@ -126,6 +126,13 @@ def set_checked(settings, control, on):
         raise RuntimeError(f"Checkbox {control} did not change to {on}")
 
 
+def dismiss_notice(dialog):
+    button = find(dialog, None, "Button", None)
+    if not button or not visible(button) or not enabled(button):
+        raise RuntimeError("The recovery dialog has no clickable button")
+    message(button, 0x00F5)  # BM_CLICK: confirmed MB_OK on a standard MessageBox
+
+
 def check_offer(settings, tag, expected_tag):
     click(settings, CHECK)
 
@@ -245,7 +252,7 @@ def installed_upgrade(folder, beta_only):
             dialog = wait_window("#32770", title="LoadOwl", timeout=120)
             if not find(dialog, None, "Static", "LoadOwl could not update. The previous version was restored."):
                 raise RuntimeError("The updater did not confirm a successful rollback")
-            click(dialog, 1)  # IDOK: let the recovery helper exit before retry
+            dismiss_notice(dialog)
         settings = restarted_settings(exe, PREVIOUS, app.pid)
         if any(path.read_bytes() != original for path, original in before.items()):
             raise RuntimeError("Rollback did not restore the full installed payload")
