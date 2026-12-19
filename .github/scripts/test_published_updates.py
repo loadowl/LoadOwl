@@ -26,14 +26,14 @@ class Release:
 
 # Move CURRENT to PREVIOUS after publishing, then pin both new hashes from the release job.
 PREVIOUS = Release(
-    "v0.1.0-beta.3",
-    "ceffe9dde8e02771dd5e53563c737bb82d84db7af17256c2520d223d7216da0e",
-    "18f3a2ccb9d8e6a1f2dc3473abfba872dbcf4e9ebdc6a4785069d316db915ffc",
-)
-CURRENT = Release(
     "v0.1.0-beta.4",
     "5bee6ac9a013db7e9fec7ab714d9193b68669d0af557904864b1c1bb71bce6c7",
     "15341495b6ed1c85990b438376f85d1ce921204a3c9122081de8cbd0cd563f36",
+)
+CURRENT = Release(
+    "v0.1.0-beta.5",
+    "6e984ea8063c7390d92d291525fa80ab3063abe7b0aaf6d13579a8a86ea51051",
+    "4c8fdec8efcad3bfd8dd51feec59b9344f60f3441ffa9a7186af835c07124896",
 )
 
 # Native Settings control IDs shared by the published builds.
