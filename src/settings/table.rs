@@ -10,22 +10,23 @@ fn format_metric(index: usize, v: Option<f64>) -> String {
     match v {
         None => "—".into(),
         Some(n) => match index {
-            1 => format!("{:.1}", n / 1048576.),
+            1 | 5 => format!("{:.1}", n / 1048576.),
             2 | 3 => format!("{:.1}", n / 1024.),
             _ => format!("{n:.1}%"),
         },
     }
 }
-pub(super) fn columns() -> [(&'static str, i32, bool); 8] {
+pub(super) fn columns() -> [(&'static str, i32, bool); 9] {
     [
-        (tr!("App", "Ứng dụng"), 210, false),
-        (tr!("Count", "Số lượng"), 85, true),
-        ("CPU", 65, true),
-        ("RAM MiB", 88, true),
-        (tr!("Read KiB/s", "Đọc KiB/s"), 99, true),
-        (tr!("Write KiB/s", "Ghi KiB/s"), 100, true),
-        ("GPU", 65, true),
-        (tr!("Status", "Trạng thái"), 118, false),
+        (tr!("App", "Ứng dụng"), 200, false),
+        (tr!("Count", "Số lượng"), 78, true),
+        ("CPU", 60, true),
+        ("RAM MiB", 82, true),
+        (tr!("Read KiB/s", "Đọc KiB/s"), 92, true),
+        (tr!("Write KiB/s", "Ghi KiB/s"), 92, true),
+        ("GPU", 58, true),
+        ("VRAM MiB", 76, true),
+        (tr!("Status", "Trạng thái"), 108, false),
     ]
 }
 
@@ -69,8 +70,8 @@ impl View {
         if !self.search.is_empty() {
             rows.retain(|r| {
                 r.id.contains(&self.search)
-                    || r.cells[1..7].iter().any(|s| s.contains(&self.search))
-                    || r.cells[7].to_lowercase().contains(&self.search)
+                    || r.cells[1..8].iter().any(|s| s.contains(&self.search))
+                    || r.cells[8].to_lowercase().contains(&self.search)
             });
         }
         let i = self.sort;

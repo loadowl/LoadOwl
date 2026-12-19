@@ -375,9 +375,9 @@ pub(super) unsafe fn show_page(next: u32) {
 // network and advanced sections even at the minimum client height.
 pub(super) fn general_height() -> i32 {
     let last = if STATE.with_borrow(|s| s.advanced) {
-        9
+        11
     } else {
-        7
+        9
     };
     general_y(last, 30) + 88
 }
@@ -434,11 +434,11 @@ pub(super) unsafe fn layout(width: i32, step: i32) {
         place(id, column, y, w, 240);
     };
     general_field(ADAPTER_LABEL, ADAPTER, y(4) + step + 1, available);
-    place(START, left, y(5), scale(207), 29);
+    place(START, left, y(7), scale(207), 29);
     place(
         START_NOTE,
         column,
-        y(5) + 5,
+        y(7) + 5,
         if IsWindowVisible(control(USE_COPY)).as_bool() {
             available - scale(166)
         } else {
@@ -449,12 +449,12 @@ pub(super) unsafe fn layout(width: i32, step: i32) {
     place(
         USE_COPY,
         column + available - scale(158),
-        y(5),
+        y(7),
         scale(158),
         29,
     );
-    general_field(LANG_LABEL, LANGUAGE, y(6), available.min(scale(340)));
-    place(ADVANCED, left, y(7), scale(176), 32);
+    general_field(LANG_LABEL, LANGUAGE, y(8), available.min(scale(340)));
+    place(ADVANCED, left, y(9), scale(176), 32);
     let limits = STATE.with_borrow(|s| s.limits);
     if limits {
         place(LIMITS, left, 145, scale(172), 30);
@@ -1320,6 +1320,7 @@ pub(super) unsafe fn command(id: usize, code: u32) {
                 autostart::set(!autostart::enabled())
             };
             sync();
+            super::layout();
             if !ok {
                 failed();
             }

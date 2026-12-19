@@ -25,7 +25,19 @@ struct Readings {
     pub temperatures: Vec<(String, f64)>,
     gpu_max: Option<f64>,
     pub battery: String,
+    battery_present: Option<BatteryInfo>,
     raw: [Option<(i64, i64)>; 2],
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BatteryInfo {
+    pub percent: Option<u8>,
+    pub charging: bool,
+    pub discharging: bool,
+    pub ac: bool,
+    pub rate_w: Option<f64>,
+    pub remaining_wh: Option<f64>,
+    pub full_wh: Option<f64>,
 }
 
 fn watts(value: f64, compact: bool) -> String {
@@ -65,13 +77,14 @@ fn battery(r: &mut Readings) {
         return;
     }
     let mut status = SYSTEM_POWER_STATUS::default();
-    let level = if unsafe { GetSystemPowerStatus(&mut status) }.is_ok()
+    let percent = if unsafe { GetSystemPowerStatus(&mut status) }.is_ok()
         && status.BatteryLifePercent <= 100
     {
-        format!("{}% · ", status.BatteryLifePercent)
+        Some(status.BatteryLifePercent)
     } else {
-        String::new()
+        None
     };
+    let level = percent.map_or_else(String::new, |p| format!("{p}% · "));
     let state = if b.Charging {
         tr!("Charging", "Đang sạc")
     } else if b.Discharging {
@@ -82,15 +95,24 @@ fn battery(r: &mut Readings) {
         tr!("On battery", "Dùng pin")
     };
     r.battery = format!("{level}{state}");
-    if let Some(rate) =
-        battery_rate(b.Rate).filter(|v| (*v < 0. && b.Discharging) || (*v > 0. && b.Charging))
-    {
+    let signed_rate = battery_rate(b.Rate);
+    if let Some(rate) = signed_rate.filter(|v| (*v < 0. && b.Discharging) || (*v > 0. && b.Charging)) {
         r.battery += &format!(" · {}", watts(rate.abs(), false));
         if rate < 0. {
             r.watts
                 .insert(0, (tr!("Battery draw", "Xả pin").into(), -rate));
         }
     }
+    let capacity = |mwh: u32| (mwh > 0).then_some(mwh as f64 / 1000.);
+    r.battery_present = Some(BatteryInfo {
+        percent: percent.map(|p| p.min(100)),
+        charging: b.Charging,
+        discharging: b.Discharging,
+        ac: b.AcOnLine,
+        rate_w: signed_rate.map(f64::abs),
+        remaining_wh: capacity(b.RemainingCapacity),
+        full_wh: capacity(b.MaxCapacity),
+    });
 }
 
 fn gpu_temperature(id: LUID, limit: &std::cell::OnceCell<Option<f64>>) -> Option<f64> {
@@ -219,7 +241,7 @@ enum Provider {
 }
 
 impl Provider {
-    fn run(self, stop: Receiver<()>, output: SyncSender<(Instant, Readings)>) {
+    fn run(self, stop: Receiver<()>, output: SyncSender<Option<(Instant, Readings)>>) {
         let pdh = matches!(self, Self::Energy | Self::Zones).then(Pdh::empty);
         let counter = pdh.as_ref().and_then(|p| {
             p.add(if self == Self::Energy {
@@ -240,7 +262,7 @@ impl Provider {
             }
         }
         loop {
-            let at = Instant::now();
+            let read_start = Instant::now();
             let mut r = Readings::default();
             match self {
                 Self::Battery => battery(&mut r),
@@ -257,8 +279,7 @@ impl Provider {
                                 r.raw = p.raw_power_pair(c);
                                 p.each(c, |name, mw| {
                                     if mw.is_finite()
-                                        && mw > 0.
-                                        && mw < 10_000_000.
+                                        && (0. ..10_000_000.).contains(&mw)
                                         && !name.get(..6).is_some_and(|n| n.eq_ignore_ascii_case("_total"))
                                     {
                                         r.watts.push((name.into(), mw / 1000.));
@@ -278,11 +299,11 @@ impl Provider {
                     }
                 }
             }
-            // Never accept a late read as a new measurement.
-            if at.elapsed() > DEADLINE {
-                r = Readings::default();
-            }
-            if output.send((at, r)).is_err()
+            // Never accept a late read as a new measurement. A discarded read
+            // sends no sample so the displayed value ages to Expired instead
+            // of looking like fresh, unavailable data.
+            let sample = (read_start.elapsed() <= DEADLINE).then(|| (Instant::now(), r));
+            if output.send(sample).is_err()
                 || !matches!(
                     stop.recv_timeout(POLL),
                     Err(mpsc::RecvTimeoutError::Timeout)
@@ -296,7 +317,7 @@ impl Provider {
 
 struct Worker {
     _cancel: SyncSender<()>,
-    samples: Receiver<(Instant, Readings)>,
+    samples: Receiver<Option<(Instant, Readings)>>,
 }
 /// Each provider owns one thread while enabled. A stalled native call may not be
 /// cancellable. Retain its handle even after reset to prevent a second reader.
@@ -338,7 +359,10 @@ impl Slot {
             });
         }
         let mut changed = false;
-        while let Some((at, data)) = self.worker.as_ref().and_then(|w| w.samples.try_recv().ok()) {
+        while let Some(sample) = self.worker.as_ref().and_then(|w| w.samples.try_recv().ok()) {
+            let Some((at, data)) = sample else {
+                continue;
+            };
             self.at = Some(at);
             self.data = if at.elapsed() < STALE {
                 data
@@ -355,7 +379,7 @@ impl Slot {
     fn timed_out(&self) -> bool {
         self.at.map_or_else(
             || self.started.is_some_and(|t| t.elapsed() >= STALE),
-            |t| t.elapsed() >= POLL + DEADLINE,
+            |t| t.elapsed() >= POLL + DEADLINE + Duration::from_millis(500),
         )
     }
     fn fresh(&self) -> bool {
@@ -388,6 +412,13 @@ impl Hub {
             slot.stop();
         }
         self.agreement = Agreement::default();
+    }
+
+    pub fn battery_info(&self) -> Option<BatteryInfo> {
+        self.battery
+            .fresh()
+            .then_some(self.battery.data.battery_present)
+            .flatten()
     }
     pub fn tick(&mut self, id: Option<LUID>) {
         let power = features::enabled(POWER);
@@ -571,6 +602,37 @@ mod tests {
         h.reset();
         assert!(!h.agreement.merged());
     }
+    #[test]
+    fn discarded_sensor_read_does_not_advance_freshness() {
+        let (sample_tx, sample_rx) = mpsc::sync_channel(1);
+        let (cancel, _stop) = mpsc::sync_channel(1);
+        let sleeper = std::thread::spawn(|| std::thread::sleep(Duration::from_millis(400)));
+        let mut slot = Slot {
+            provider: Some(Provider::Battery),
+            worker: Some(Worker {
+                _cancel: cancel,
+                samples: sample_rx,
+            }),
+            thread: Some(sleeper),
+            ..Default::default()
+        };
+        sample_tx.send(None).unwrap();
+        assert!(!slot.tick(Some(Provider::Battery)));
+        assert!(slot.at.is_none() && !slot.fresh());
+        sample_tx
+            .send(Some((
+                Instant::now(),
+                Readings {
+                    temperatures: vec![("GPU · WDDM".into(), 55.)],
+                    ..Default::default()
+                },
+            )))
+            .unwrap();
+        assert!(slot.tick(Some(Provider::Battery)));
+        assert!(slot.fresh());
+        assert_eq!(slot.data.temperatures[0].1, 55.);
+    }
+
     #[test]
     fn a_stall_does_not_block_other_sources_or_duplicate_workers() {
         let mut h = Hub::default();

@@ -57,6 +57,7 @@ pub struct Usage {
     pub memory: Option<f64>,
     pub read: Option<f64>,
     pub write: Option<f64>,
+    pub vram: Option<f64>,
     engines: HashMap<String, f64>,
 }
 impl Usage {
@@ -67,8 +68,15 @@ impl Usage {
             .reduce(f64::max)
             .map(|v| v.min(100.))
     }
-    pub fn numbers(&self) -> [Option<f64>; 5] {
-        [self.cpu, self.memory, self.read, self.write, self.gpu()]
+    pub fn numbers(&self) -> [Option<f64>; 6] {
+        [
+            self.cpu,
+            self.memory,
+            self.read,
+            self.write,
+            self.gpu(),
+            self.vram,
+        ]
     }
     fn merge(&mut self, b: Self) {
         let add = |a: Option<f64>, b: Option<f64>| match (a, b) {
@@ -79,6 +87,7 @@ impl Usage {
         self.memory = add(self.memory, b.memory);
         self.read = add(self.read, b.read);
         self.write = add(self.write, b.write);
+        self.vram = add(self.vram, b.vram);
         if self.engines.is_empty() {
             self.engines = b.engines;
         } else {
@@ -119,7 +128,7 @@ impl Access {
     }
 }
 
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub struct App {
     pub name: String,
     pub count: usize,
@@ -136,7 +145,7 @@ fn aggregate(apps: &mut HashMap<String, App>, name: String, usage: Usage, access
     app.access = app.access.combined(access);
     app.usage.merge(usage);
 }
-#[derive(Default, Debug)]
+#[derive(Clone, Default, Debug)]
 pub struct Snapshot {
     pub apps: Vec<App>,
     pub error: Option<Access>,
@@ -246,6 +255,7 @@ impl History {
         &mut self,
         now: Instant,
         gpu: HashMap<u32, HashMap<String, f64>>,
+        mut vram: HashMap<u32, f64>,
     ) -> Result<Vec<App>> {
         // Requesting a separate WinRT usage report per PID is prohibitively expensive.
         // windows-rs caches the agile activation factory process-wide. Keep one MTA
@@ -298,9 +308,10 @@ impl History {
             let old = self.previous.get(&key);
             let (mut usage, mut access) = match counters(key) {
                 Ok((counts, memory)) => {
-                    let sample = counts.usage(old, seconds, processors, memory);
+                    let (mut usage, access) = counts.usage(old, seconds, processors, memory);
+                    usage.vram = vram.remove(&pid);
                     current.insert(key, counts);
-                    sample
+                    (usage, access)
                 }
                 Err(error) => {
                     let access = Access::from_error(error);
@@ -347,10 +358,12 @@ impl Worker {
                     w!("\\PhysicalDisk(_Total)\\Disk Write Bytes/sec"),
                 ]
                 .map(|name| pdh.add(name));
+                let gpu_memory = pdh.add(w!("\\GPU Process Memory(*)\\Dedicated Usage"));
                 loop {
                     let now = Instant::now();
                     let mut result = Snapshot::default();
                     let mut samples: HashMap<u32, HashMap<String, f64>> = HashMap::new();
+                    let mut vram: HashMap<u32, f64> = HashMap::new();
                     if pdh.collect() {
                         result.disk = disk.map(|c| c.and_then(|c| pdh.value(c)));
                         if let Some(c) = engine {
@@ -369,8 +382,21 @@ impl Worker {
                                 }
                             });
                         }
+                        if let Some(c) = gpu_memory {
+                            pdh.each(c, |name, value| {
+                                if value.is_finite() && (0. ..1e15).contains(&value) {
+                                    if let Some(pid) = name
+                                        .strip_prefix("pid_")
+                                        .and_then(|s| s.split('_').next())
+                                        .and_then(|s| s.parse::<u32>().ok())
+                                    {
+                                        *vram.entry(pid).or_default() += value;
+                                    }
+                                }
+                            });
+                        }
                     }
-                    match history.sample(now, samples) {
+                    match history.sample(now, samples, vram) {
                         Ok(apps) => result.apps = apps,
                         Err(error) => result.error = Some(Access::from_error(error)),
                     }

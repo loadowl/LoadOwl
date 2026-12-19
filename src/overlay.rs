@@ -257,6 +257,7 @@ pub(crate) unsafe fn request_exit() {
 }
 
 pub(crate) unsafe fn quit() {
+    alerts::shutdown();
     welcome::dismiss();
     let _ = KillTimer(Some(host()), popup::TIMER_TICK);
     for bar in bars::current() {
@@ -285,6 +286,7 @@ fn message(text: &str, flags: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
     unsafe { MessageBoxW(Some(host()), &HSTRING::from(text), w!("LoadOwl"), flags) }
 }
 
+pub(crate) mod alerts;
 pub(crate) mod welcome;
 mod vertical;
 mod widget;
@@ -394,6 +396,37 @@ pub(crate) unsafe fn side_anchor(hwnd: HWND) -> Option<RECT> {
     let mut rect = RECT::default();
     GetWindowRect(bars::find(hwnd)?.tray, &mut rect).ok()?;
     vertical::is_side(rect).then_some(rect)
+}
+
+pub(crate) unsafe fn anchor_screen_rect(anchor: HWND) -> RECT {
+    let mut rect = RECT::default();
+    if IsWindowVisible(anchor).as_bool()
+        && GetWindowRect(anchor, &mut rect).is_ok()
+        && rect.right > rect.left
+        && rect.bottom > rect.top
+    {
+        return rect;
+    }
+    let mut tray = RECT::default();
+    let _ = bars::find(anchor)
+        .and_then(|bar| GetWindowRect(bar.tray, &mut tray).ok().map(|_| tray))
+        .unwrap_or_default();
+    tray
+}
+
+pub(crate) unsafe fn anchor_dpi(anchor: HWND) -> u32 {
+    let window = if IsWindowVisible(anchor).as_bool() {
+        anchor
+    } else {
+        bars::find(anchor).map_or(anchor, |bar| bar.tray)
+    };
+    GetDpiForWindow(window).max(96) as u32
+}
+
+pub(crate) unsafe fn dashboard_apps(anchor: HWND, sort: usize) {
+    if let Some(bar) = bars::find(anchor) {
+        crate::settings::open_apps_for(bar.id, sort);
+    }
 }
 
 type WidgetRect = (i32, i32, i32, i32);

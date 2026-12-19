@@ -15,6 +15,7 @@ mod network;
 mod overlay;
 mod package;
 mod popup;
+mod recorder;
 
 use std::cell::{Cell, RefCell};
 
@@ -49,6 +50,15 @@ pub fn tick() {
             }
         }
     });
+    let alert = MONITOR.with(|m| {
+        m.try_borrow_mut()
+            .ok()
+            .and_then(|mut m| m.as_mut().and_then(|m| m.recorder.take_alert()))
+    });
+    if let Some(alert) = alert {
+        overlay::alerts::notify(&alert);
+    }
+    overlay::alerts::tick();
     // A taskbar can disappear between discovery and window creation. Retry next tick.
     let _ = overlay::sync();
     overlay::welcome::tick();

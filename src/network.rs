@@ -406,7 +406,7 @@ impl Network {
                     let mut reader = Reader::default();
                     loop {
                         let start = Instant::now();
-                        let sample = reader.read(
+                        let mut sample = reader.read(
                             start,
                             pin,
                             CHANGES.load(Ordering::Relaxed),
@@ -414,12 +414,17 @@ impl Network {
                             inventory,
                             counters,
                         );
+                        // Discovery and route reads happen before the sample is
+                        // delivered. Timestamp the completed snapshot so the
+                        // following rate divides by the matching interval.
+                        sample.at = Instant::now();
+                        let wait = Duration::from_secs(1).saturating_sub(sample.at.elapsed());
                         if tx.send(sample).is_err() {
                             break;
                         }
-                        match changes
-                            .recv_timeout(Duration::from_secs(1).saturating_sub(start.elapsed()))
-                        {
+                        // Wait one second from the completed measurement, not
+                        // from before a slow interface or route discovery.
+                        match changes.recv_timeout(wait) {
                             Ok(selection) => pin = changes.try_iter().last().unwrap_or(selection),
                             Err(mpsc::RecvTimeoutError::Timeout) => (),
                             Err(mpsc::RecvTimeoutError::Disconnected) => break,

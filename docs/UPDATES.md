@@ -1,6 +1,6 @@
 # In-app updates for Windows x64
 
-[Download the latest Windows installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe). Installed Beta 3 copies can enable **Include beta releases** in **Settings → About**, choose **Check for updates**, then **Update & restart**. Exit a portable app and run setup once to install or move to the per-user installation. The installed Beta 4 app includes the production verification key for future updates.
+[Download the latest Windows installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe). Installed Beta 4 copies can enable **Include beta releases** in **Settings → About**, choose **Check for updates**, then **Update & restart**. Exit a portable app and run setup once to install or move to the per-user installation. The installed Beta 5 app includes the production verification key for future updates.
 
 ## What users see
 
@@ -26,7 +26,7 @@ The client requests two fixed filenames from the selected tag under [LoadOwl rel
 
 2. `LoadOwl-Setup.exe` must match the signed size and digest. The size limit is 32 MiB. The tag must match the selected release and have higher semantic version precedence than the running build. LoadOwl checks the app hash again after setup, before launching it.
 
-The manifest signature authenticates the release files. Windows executable signing is separate. Beta 4 has no Authenticode certificate.
+The manifest signature authenticates the release files. Windows executable signing is separate. Beta 5 has no Authenticode certificate.
 
 ## Restart and recovery
 
@@ -48,4 +48,4 @@ cargo test --locked --offline
 ./scripts/Test-Update.ps1
 ```
 
-The updater test generates a disposable key in memory and runs real Inno Setup against isolated fixtures. It checks invalid signatures, tampering, mismatched versions, locked files, cross-process approval and cancellation, successful restart, rollback and backup retention when a locked file prevents recovery. The installer suite checks that update mode preserves an existing test installation. Neither test replaces the live widget. The first production Beta 3 → Beta 4 upgrade and recovery passed the [published update check](DEVELOPMENT.md#verify-the-published-update-path), including the locked-file recovery and retry.
+The updater test generates a disposable key in memory and runs real Inno Setup against isolated fixtures. It checks invalid signatures, tampering, mismatched versions, locked files, cross-process approval and cancellation, successful restart, rollback and backup retention when a locked file prevents recovery. The installer suite checks that update mode preserves an existing test installation. Neither test replaces the live widget. The first production Beta 4 → Beta 5 upgrade and recovery results will be recorded after the published check runs.

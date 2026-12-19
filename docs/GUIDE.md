@@ -64,7 +64,7 @@ Open **Settings → General**. The default readings use Windows counters and dri
 
 Settings opens on the display where you invoked the widget. If the window is too small for the controls, use the scrollbars or the mouse wheel. **Tab** and **Shift+Tab** move between controls and bring the focused control into view. On a button, **Page Up** and **Page Down** scroll the page. Press **Alt** to see tab shortcuts.
 
-Turn on **App ranking** to show the Apps tab. LoadOwl samples apps only while the Apps tab is open and Settings is visible. Minimizing Settings stops the worker and clears the results. Restoring Settings keeps the search and sort order and starts a fresh sample. Leaving Apps also stops the worker.
+Turn on **Settings → General → Spike recorder** to keep recent spike events locally; **Threshold alerts** requires it. Turn on **App ranking** to show the Apps tab; it samples only while Apps is open and visible unless the recorder is active.
 
 **Start with Windows** appears below Network speeds. New profiles default to on. Setup preserves a previous opt-out. Clear the checkbox to remove the sign-in entry. If startup points elsewhere, choose **Repair startup** to use the registered installation. Without an installation, **Use this version** registers the running portable copy.
 
@@ -219,6 +219,12 @@ Open **Settings → About → Check for updates**. Choose **View** to read the r
 
 **Check GitHub daily for updates** and **Include beta releases** default to off. Enable the second option to see future beta tags, even when GitHub lists them as regular releases. Daily checks run only while LoadOwl is open. Updates download only when you choose **Update & restart**.
 
+**Spike recorder**, **Threshold alerts**, **App ranking**, **Disk space (C:)** and **CPU core bars** default to off. The recorder stores a rolling 30-second buffer and up to 20 local spike events with 30 seconds before and after the trigger. Click an event on the dashboard to expand its top contributors and capture coverage. Alerts require the recorder and show a notification when a new event starts; clicking it opens the dashboard. Turn the recorder off to delete `%LOCALAPPDATA%\LoadOwl\events.bin`.
+
+The dashboard's **CPU performance** line shows effective speed relative to nominal (`% Processor Performance`). Under sustained load, a persistent reading below 90% is labeled as a clock/power limit or a thermal limit after three samples. **Commit charge** shows Windows virtual-memory commitment, and **Disk activity** shows busy time, queue length and average response time. **Click CPU, GPU or RAM** to open the Apps tab sorted by that resource. Apps also shows dedicated GPU memory, and the status line includes system commit pressure.
+
+On a laptop, **Battery** shows charge, state, power draw and an estimated time left from the recent discharge average and Windows remaining capacity. With the recorder enabled, **App activity (est.)** lists the relative share of observed CPU/GPU activity for top apps during unplugged samples; it is not a measured per-app wattage.
+
 ![LoadOwl About with version, manual update check, feedback and author links](settings-about.png)
 
 If the check cannot access the public feed, open **GitHub Releases** in your browser. Draft releases are excluded from the public feed. An unavailable feed does not tell you whether your copy is current.
@@ -231,7 +237,7 @@ If the check cannot access the public feed, open **GitHub Releases** in your bro
 ## Upgrade, roll back or remove
 
 - **From Beta 2 or earlier.** Choose **Exit LoadOwl** and confirm. Run the [latest installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) once and review **Start with Windows**. Verify the new version under **About** and check your display selection before removing the old portable files.
-- **Installed copy.** To move from Beta 3 to Beta 4, enable **Include beta releases** in **Settings → About**, then **Check for updates → Update & restart**. LoadOwl checks the signed manifest and installer before closing. If the new build fails to start, the helper tries to restore the previous files. See [recovery instructions](UPDATES.md#restart-and-recovery) if a backup remains.
+- **Installed copy.** To move from Beta 4 to Beta 5, enable **Include beta releases** in **Settings → About**, then **Check for updates → Update & restart**. LoadOwl checks the signed manifest and installer before closing. If the new build fails to start, the helper tries to restore the previous files. See [recovery instructions](UPDATES.md#restart-and-recovery) if a backup remains.
 - **Stay portable.** Exit LoadOwl, keep a backup and replace the four files with the contents of the [verified ZIP](PREVIEW.md#files-and-verification).
 - **Roll back manually.** Exit and uninstall the installed version first. Restore a trusted backup or use the [Beta 2 portable release](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2). Confirm your startup preference after switching.
 - **Remove.** Exit LoadOwl and uninstall through **Windows Settings → Apps → Installed apps**. For a portable-only setup, disable startup before exiting and delete the extracted files. [Preferences remain in your account](../PRIVACY.md) until you reset them.

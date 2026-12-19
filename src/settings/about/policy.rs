@@ -127,7 +127,7 @@ impl Policy {
     }
 
     fn replace(&mut self, next: Option<String>) {
-        if self.available == next {
+        if self.available == next && next.is_some() {
             return;
         }
         self.until = next.as_deref().and_then(saved_mute).unwrap_or_default();

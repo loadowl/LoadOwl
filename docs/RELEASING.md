@@ -1,6 +1,6 @@
 # Windows release packaging
 
-Beta 4 ships an [unsigned Windows installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) and a [portable ZIP](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Portable-x64.zip). A separate ECDSA signature lets an installed LoadOwl verify an update. It does not give Windows a verified publisher. The [release record](VERIFICATION.md#beta-4) covers all nine public assets.
+Beta 5 ships an [unsigned Windows installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) and a [portable ZIP](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Portable-x64.zip). A separate ECDSA signature lets an installed LoadOwl verify an update. It does not give Windows a verified publisher. The [release record](VERIFICATION.md#beta-5) covers all nine public assets.
 
 ## Local rehearsal
 
@@ -42,7 +42,7 @@ If the key is lost, existing builds cannot verify updates signed with a replacem
 1. Update the Cargo version and lockfile and prepare `docs/releases/<tag>.md`. State that the Windows binaries are unsigned. Review [Windows CI](../.github/workflows/ci.yml) on the commit, including the fresh-account, Explorer and privacy checks.
 2. After approval, push the matching version tag from main. The [workflow](../.github/workflows/release.yml) requires a successful Windows CI push run on main for that exact commit, verifies the version, checks that the executable contains the public key and tests the installer, ZIP and update path. The build digest covers the tag, public key and eight files.
 3. The protected environment starts automatically for eligible tags. A separate runner downloads the artifact by ID, rechecks the digest and signs the manifest. Missing or mismatched keys stop the run. Only the signing step receives the private key.
-4. The workflow creates or refreshes a draft, rejects changes to an existing published release and compares GitHub's asset digests with all nine local files. A prerelease tag produces a draft prerelease. For an approved regular release like Beta 4, clear the prerelease flag and set it as latest when publishing. Check the notes and rehearse installation, upgrade and rollback before manually publishing. The workflow never publishes automatically.
+4. The workflow creates or refreshes a draft, rejects changes to an existing published release and compares GitHub's asset digests with all nine local files. A prerelease tag produces a draft prerelease. For an approved regular release like Beta 5, clear the prerelease flag and set it as latest when publishing. Check the notes and rehearse installation, upgrade and rollback before manually publishing. The workflow never publishes automatically.
 5. After publishing, verify anonymous downloads and follow the [public update checks](DEVELOPMENT.md#manual-update-checks). Update the public download links only once the new assets are available.
 
 ## Adding Azure code signing later

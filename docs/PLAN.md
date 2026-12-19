@@ -7,7 +7,7 @@
 
 # LoadOwl roadmap
 
-**19 December 2026 · Windows 11 x64 · Beta 4 · Installer and portable ZIP**
+**19 December 2026 · Windows 11 x64 · Beta 5 · Installer and portable ZIP**
 
 [Requirements](PRD.md) · [Verification](VERIFICATION.md) · [Hardware coverage](HARDWARE.md) · [Installation guide](PREVIEW.md) · [User guide](GUIDE.md)
 
@@ -15,18 +15,19 @@
 
 [Download the latest Windows installer](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Setup.exe) · [Release notes and files](https://github.com/loadowl/LoadOwl/releases/latest) · [Verify the download](PREVIEW.md#files-and-verification)
 
-Beta 4 fixes stale app rankings after an interruption, makes ACPI temperature warnings consistent and keeps skipped versions or reminders attached to their release tags. Installed copies can verify and apply supported updates on request. [Upgrade instructions](GUIDE.md#upgrade-roll-back-or-remove)
+Beta 5 adds local spike recording with background culprit attribution and optional threshold alerts, battery discharge estimates and relative app activity, clickable graphs that open sorted app rankings with GPU/VRAM detail, commit and disk-pressure readings, and CPU performance/throttling context. It also fixes the multi-monitor fullscreen, timed-out sensor, network-discovery and updater-timeout edge cases.
 
 <img src="taskbar.png" width="420" alt="LoadOwl widget with CPU, GPU, RAM and network readings">
 
-| Area | Beta 4 behavior |
+| Area | Beta 5 behavior |
 | --- | --- |
 | Taskbar | [Four layouts](GUIDE.md#widget-layouts), shared readings, adjustable background opacity and a quick menu. A welcome tip points to the widget on each launch. |
 | Displays | [Remembered monitor selections](GUIDE.md#show-loadowl-on-multiple-monitors), temporary fallback, vertical and horizontal previews and automatic fitting. |
-| Dashboard | [Responsive graphs](GUIDE.md#read-the-dashboard), current, peak and rated temperatures, battery and power, network rates and optional C: capacity. |
+| Dashboard | [Responsive graphs](GUIDE.md#read-the-dashboard), current/peak/rated temperatures, battery estimates and relative app activity, CPU performance, commit charge, disk latency, network rates and optional C: capacity. |
+| Diagnosis | Opt-in spike recorder with 30 seconds before/after, top app contributors, persistent local event history, optional threshold alerts, clickable CPU/GPU/RAM graphs into sorted app rankings, per-app GPU/VRAM and commit pressure. |
 | Settings | English and Vietnamese, keyboard access, scrolling, startup path repair, shared thresholds, pinned sensors and manual or optional daily update checks. |
-| Reliability | Missing counters leave gaps. History resets after long interruptions. Expired app readings are discarded before display. |
-| Performance | Matching widgets share rendering work. Adapter information is cached. App ranking stops when Settings is minimized. [Measurements](VERIFICATION.md#beta-2) |
+| Reliability | Missing counters leave gaps. Expired app readings and timed-out sensor reads are discarded. Fullscreen coverage works across spanned monitors and hidden widgets anchor correctly. |
+| Performance | Matching widgets share rendering work. Adapter information is cached. App ranking stops when Settings is minimized. Background app sampling runs only while Spike recorder is enabled. [Measurements](VERIFICATION.md#beta-2) |
 
 New profiles use Balanced, Follow Windows, Blue, Comfortable spacing, 75% background opacity and all available taskbars. CPU, GPU, RAM, available temperatures and both network directions appear by default. Power is available in the dashboard. App ranking, C: space, processor utility and CPU core bars remain opt-in. [Privacy and storage](../PRIVACY.md)
 
@@ -43,6 +44,7 @@ The original estimates predated the compact widget and first beta review. The ta
 | Second portable beta | [Published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.2) | [Updates from beta 1 verified](https://github.com/loadowl/LoadOwl/actions/runs/50029400202). Track feedback on monitor selection, automatic fitting and upgrade behavior. |
 | Installer and updates | [Beta 3 published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.3) | [Verified migration and release files](VERIFICATION.md#beta-3). |
 | Beta 4 fixes | [Published](https://github.com/loadowl/LoadOwl/releases/tag/v0.1.0-beta.4) | [Verified release files and update path](VERIFICATION.md#beta-4). |
+| Beta 5 utility | Prepared | [Candidate checks](VERIFICATION.md#beta-5-candidate). Spike recorder, alerts, battery estimates, app attribution links and CPU performance context. |
 | 3 · Power and battery | Native readings available | Validate discharge across unplugged sessions before calculating watt-hours or estimating app impact. |
 | 4 · Local history | Planned, opt-in | Reconstruct a known spike after restart and verify retention, pause, deletion and recovery. |
 | 5 · Read-only local MCP | Planned, opt-in | Compare bounded results with the UI and test access denial and revocation. |
@@ -50,9 +52,16 @@ The original estimates predated the compact widget and first beta review. The ta
 | 7 · Stable launch | Planned | Review 1.0 acceptance tests and verify the published assets on a clean machine. |
 | 8 · Follow-up | Proposed | Use reported problems to prioritize fixes and evaluate reversible controls. |
 
-The [A–G engineering checkpoints](BESZEL-REVIEW.md#delivery-checkpoints) record how the monitor evolved. Saved history, app energy attribution and agent access remain outside Beta 4.
+The [A–G engineering checkpoints](BESZEL-REVIEW.md#delivery-checkpoints) record how the monitor evolved. Continuous saved history, measured per-app battery attribution and agent access remain outside Beta 5.
 
 ## Release checklist
+
+### Beta 5 release
+
+- [x] Add opt-in spike recorder with 30 seconds before/after context, local persistence, top app contributors and optional threshold alerts.
+- [x] Add battery discharge estimates and relative app activity, clickable dashboard graphs into sorted Apps rankings, per-app VRAM, commit and disk-pressure readings and CPU performance context.
+- [x] Fix multi-monitor fullscreen coverage, sensor timeout status, hidden-anchor dashboard placement, network discovery timestamps, updater timeout cleanup and settings/layout edge cases.
+- [ ] Verify Windows CI on the release commit, publish the tagged release packages, verify anonymous downloads and run the published Beta 4 → Beta 5 update check including rollback and preference preservation.
 
 ### Beta 4 release
 
@@ -85,7 +94,7 @@ See the [published Beta 3 checks](VERIFICATION.md#beta-3), [Beta 2 checks](VERIF
 
 ## Installation and updates
 
-Beta 4 ships as a per-user Windows installer and a portable ZIP. The installed app can update in place. Portable users replace the files manually.
+Beta 5 ships as a per-user Windows installer and a portable ZIP. The installed app can update in place. Portable users replace the files manually.
 
 | Phase | Scope |
 | --- | --- |
@@ -96,6 +105,7 @@ Beta 4 ships as a per-user Windows installer and a portable ZIP. The installed a
 | E · [Release packaging](RELEASING.md) | Tagged packaging and signing passed. CI tests disposable keys. Tagged releases require the production update key. Windows binaries remain unsigned. |
 | F · [Beta 3](releases/v0.1.0-beta.3.md) | Published and verified. The main download now uses the latest installer. |
 | F2 · [Beta 4](releases/v0.1.0-beta.4.md) | Published and verified. Correctness fixes for ranking, thermal warnings and update preferences. |
+| F3 · [Beta 5](releases/v0.1.0-beta.5.md) | Utility bundle: spike recorder and alerts, battery estimates, attribution drill-down, resource pressure and CPU performance context. |
 | G · Distribution | Evaluate WinGet and Microsoft Store packaging. |
 
 ## Deferred decisions

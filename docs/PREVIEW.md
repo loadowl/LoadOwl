@@ -33,7 +33,7 @@ if ($expected -cne "$actual  $file") { throw 'Checksum mismatch. Do not run this
 'Checksum matches'
 ```
 
-If a checksum differs, download both files again from the [same release](https://github.com/loadowl/LoadOwl/releases/latest). The [verification record](VERIFICATION.md#beta-4) lists the hashes for Beta 4.
+If a checksum differs, download both files again from the [same release](https://github.com/loadowl/LoadOwl/releases/latest). The [verification record](VERIFICATION.md#beta-5) lists the hashes for Beta 5.
 
 ## First run
 
@@ -43,7 +43,7 @@ If a checksum differs, download both files again from the [same release](https:/
 
 **Coming from Beta 2?** The old app can show the release link. Run the installer once to switch to in-app updates. Keep your old files until you have confirmed the new widget and your display preferences. See [upgrade and rollback](GUIDE.md#upgrade-roll-back-or-remove).
 
-**Already installed Beta 3?** Enable **Include beta releases** in **Settings → About**, select **Check for updates**, then choose **Update & restart** to get Beta 4. Your widget preferences carry over.
+**Already installed Beta 4?** Enable **Include beta releases** in **Settings → About**, select **Check for updates**, then choose **Update & restart** to get Beta 5. Your widget preferences carry over.
 
 <img src="taskbar.png" width="420" alt="LoadOwl with CPU, GPU, RAM, temperatures and network speeds">
 
@@ -61,8 +61,9 @@ If a checksum differs, download both files again from the [same release](https:/
 ## Known limits
 
 - Sensor availability varies by device and driver. On the tested ASUS laptop, Windows exposed CPU package watts, GPU temperature and ACPI zones. The CPU-linked THRM zone on verified firmware can differ from the die temperature. [Hardware coverage](HARDWARE.md)
-- The overlay needs available taskbar space. A crowded or fullscreen screen can hide it. Physical hot-plug, primary display changes, right-side docking, sleep and battery discharge still need dedicated testing. [Verification record](VERIFICATION.md)
+- The overlay needs available taskbar space. A crowded or fullscreen screen can hide it. Physical hot-plug, primary display changes, right-side docking and sleep still need dedicated testing. [Verification record](VERIFICATION.md)
+- A battery or power reading is an estimate based on Windows counters and this session's recent samples; per-app activity is a relative CPU/GPU activity share, not measured app watts. A physical unplugged discharge check on the tested laptop remains open.
 - Some resource counters are inaccessible under a standard account. App grouping uses the executable name. Per-process transfers can include non-disk I/O.
-- The build has no saved timeline, agent endpoint or per-app battery attribution.
+- The build keeps optional spike snapshots rather than a continuous saved timeline, has no agent endpoint, and does not claim measured per-app battery attribution.
 
 [Upgrade, roll back or remove](GUIDE.md#upgrade-roll-back-or-remove) · [Report issues](https://github.com/loadowl/LoadOwl/issues)

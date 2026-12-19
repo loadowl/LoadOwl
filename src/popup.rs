@@ -12,8 +12,6 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::DWMWCP_ROUND;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::SystemInformation::GetTickCount64;
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
-
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::gdi::{blend, px, round_corners, Canvas, Font};
@@ -97,14 +95,30 @@ pub fn toggle(bar: HWND) {
                 return;
             }
         }
-        OFFSET.set(0);
-        sensors::reset();
-        ANCHOR.set(bar);
-        place(p);
-        let _ = InvalidateRect(Some(p), None, false);
-        let _ = ShowWindow(p, SW_SHOW);
-        let _ = SetForegroundWindow(p);
+        open_bar(p, bar);
     }
+}
+
+/// Open the dashboard from a notification without closing it when already open.
+pub(crate) fn present_for(bar: HWND) {
+    let p = POPUP.get();
+    unsafe {
+        if IsWindowVisible(p).as_bool() {
+            return;
+        }
+    }
+    overlay::welcome::dismiss();
+    unsafe { open_bar(p, bar) };
+}
+
+unsafe fn open_bar(p: HWND, bar: HWND) {
+    OFFSET.set(0);
+    sensors::reset();
+    ANCHOR.set(bar);
+    place(p);
+    let _ = InvalidateRect(Some(p), None, false);
+    let _ = ShowWindow(p, SW_SHOW);
+    let _ = SetForegroundWindow(p);
 }
 
 /// Close if open (the menu hangs off this window, so it must not stay on top of it).
@@ -138,7 +152,7 @@ unsafe fn hide(p: HWND) {
 }
 
 fn scale() -> f32 {
-    unsafe { GetDpiForWindow(ANCHOR.get()).max(96) as f32 / 96.0 }
+    unsafe { overlay::anchor_dpi(ANCHOR.get()) as f32 / 96.0 }
 }
 
 fn width(s: f32) -> i32 {
@@ -166,12 +180,14 @@ fn scroll(delta: i32) {
 }
 
 fn scroll_geometry(height: i32, s: f32) -> (i32, i32, i32) {
-    let track = (height - px(56., s)).max(1);
+    let top = px(6., s);
+    let bottom = (height - px(56., s) - px(6., s)).max(top + 1);
+    let track = (bottom - top).max(1);
     let thumb = ((track as f32 * track as f32 / (track + MAX_SCROLL.get()) as f32) as i32)
         .max(px(22., s))
         .min(track);
     let travel = (track - thumb).max(1);
-    let y = px(6., s)
+    let y = top
         + (travel as f32 * OFFSET.get() as f32 / MAX_SCROLL.get().max(1) as f32).round() as i32;
     (y, thumb, travel)
 }
@@ -185,7 +201,10 @@ unsafe fn drag(hwnd: HWND, lp: LPARAM, start: bool) -> bool {
     let s = DRAW_SCALE.get();
     let y = (lp.0 >> 16) as i16 as i32;
     if start {
-        if (lp.0 as i16 as i32) < rect.right - px(13., s) || y >= rect.bottom - px(50., s) {
+        if (lp.0 as i16 as i32) < rect.right - px(13., s)
+            || y < px(6., s)
+            || y >= rect.bottom - px(56., s)
+        {
             return false;
         }
         SCROLL_DRAG.set(true);
@@ -214,6 +233,10 @@ struct LayoutKey {
     sensor_rows: usize,
     engine_rows: usize,
     battery: bool,
+    battery_activity: bool,
+    recorder: bool,
+    events: usize,
+    selected_event: Option<u64>,
     thermal_rows: usize,
 }
 
@@ -252,6 +275,14 @@ impl LayoutKey {
                 && enabled(POWER)
                 && features::provider(BATTERY)
                 && m.sensors.battery_text() != "—",
+            battery_activity: !details
+                && features::enabled(features::RECORDER)
+                && enabled(POWER)
+                && features::provider(BATTERY)
+                && m.sensors.battery_info().is_some(),
+            recorder: !details && features::enabled(features::RECORDER),
+            events: m.recorder.events().len(),
+            selected_event: sensors::selected_event(),
             thermal_rows: if !details && enabled(TEMPERATURE) {
                 m.sensors.dashboard_temperatures(&m.cpu_name).len()
             } else {
@@ -281,8 +312,7 @@ unsafe fn place(p: HWND) {
     if crate::features::enabled(crate::features::DISK_SPACE) && !sensors::expanded() {
         disk::refresh(GetTickCount64());
     }
-    let mut a = RECT::default();
-    let _ = GetWindowRect(ANCHOR.get(), &mut a);
+    let a = overlay::anchor_screen_rect(ANCHOR.get());
     let mut mi = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
@@ -383,6 +413,15 @@ fn draw_with_limit(c: &Canvas, s: f32, m: &Monitor, available_height: i32) -> i3
     let pad = px(PAD, s);
     let narrow = c.w < width(s);
     let col_w = if narrow { c.w - 2 * pad } else { px(COL_W, s) };
+    let thermal_limit = m
+        .sensors
+        .dashboard_temperatures(&m.cpu_name)
+        .iter()
+        .any(|row| {
+            row.current.is_some_and(|c| {
+                crate::sensors::heat_level(c, row.rated, profile.limits[5]) >= 1
+            })
+        });
     let mut d = Doc::new(c, s, pad, col_w, colors);
 
     if sensors::expanded() {
@@ -398,6 +437,7 @@ fn draw_with_limit(c: &Canvas, s: f32, m: &Monitor, available_height: i32) -> i3
     } else {
         tr!("CPU · Busy", "CPU · Bận")
     };
+    let cpu_top = d.y;
     d.load_header(
         cpu,
         snap.cpu,
@@ -415,10 +455,25 @@ fn draw_with_limit(c: &Canvas, s: f32, m: &Monitor, available_height: i32) -> i3
         .split_once(" w/ Radeon")
         .map_or(m.cpu_name.as_str(), |v| v.0);
     d.line(cpu_name, &ghz);
+    let perf = match (snap.cpu_perf, snap.cpu_limited) {
+        (Some(p), true) => format!(
+            "{} · {p:.0}% {}",
+            if thermal_limit {
+                tr!("Thermal or power limit", "Giới hạn nhiệt hoặc nguồn")
+            } else {
+                tr!("Below nominal under load", "Dưới mức danh định khi tải")
+            },
+            tr!("of nominal", "so với danh định")
+        ),
+        (Some(p), false) => format!("{p:.0}% {}", tr!("of nominal", "so với danh định")),
+        _ => "—".into(),
+    };
+    d.line(tr!("CPU performance", "Hiệu năng CPU"), &perf);
     d.spark(&m.cpu_hist, colors.accent, None);
     if !snap.cores.is_empty() {
         d.cores(&snap.cores);
     }
+    sensors::investigate(&d, d.x, cpu_top, d.w, d.y - cpu_top, 2);
     let gpu = |d: &mut Doc| {
         for (i, g) in snap.gpus.iter().enumerate() {
             if i > 0 || narrow {
@@ -429,6 +484,7 @@ fn draw_with_limit(c: &Canvas, s: f32, m: &Monitor, available_height: i32) -> i3
             } else {
                 "GPU".into()
             };
+            let gpu_top = d.y;
             d.load_header(
                 &title,
                 g.util,
@@ -450,11 +506,13 @@ fn draw_with_limit(c: &Canvas, s: f32, m: &Monitor, available_height: i32) -> i3
                     Some((&m.vram_hist[i], colors.vram)),
                 );
             }
+            sensors::investigate(d, d.x, gpu_top, d.w, d.y - gpu_top, 6);
         }
     };
     if narrow {
         gpu(&mut d);
     }
+    let ram_top = d.y;
     d.divider();
     d.load_header("RAM", snap.ram_pct(), false, profile.limits[3], colors.ram);
     d.line(
@@ -470,6 +528,7 @@ fn draw_with_limit(c: &Canvas, s: f32, m: &Monitor, available_height: i32) -> i3
         );
         d.spark(&m.ram_hist, colors.ram, None);
     }
+    sensors::investigate(&d, d.x, ram_top, d.w, d.y - ram_top, 3);
     if crate::features::enabled(crate::features::DISK_SPACE) {
         d.divider();
         disk::draw(&mut d);
@@ -517,9 +576,43 @@ fn draw_with_limit(c: &Canvas, s: f32, m: &Monitor, available_height: i32) -> i3
             .map_or_else(|| "—".into(), |n| thousands(n as u64)),
     );
     d.line(tr!("Up time", "Thời gian chạy"), &uptime(snap.uptime_s));
+    if let Some((used, limit)) = snap.commit {
+        let percent = if limit > 0 {
+            used as f64 / limit as f64 * 100.0
+        } else {
+            0.0
+        };
+        d.line(
+            tr!("Commit charge", "Bộ nhớ ảo"),
+            &format!(
+                "{:.1} / {:.1} GiB ({percent:.0}%)",
+                used as f64 / 1073741824.0,
+                limit as f64 / 1073741824.0
+            ),
+        );
+    } else {
+        d.line(tr!("Commit charge", "Bộ nhớ ảo"), "—");
+    }
+    let disk = &snap.disk;
+    if disk.active.is_some() || disk.queue.is_some() || disk.latency_ms.is_some() {
+        let mut parts = Vec::new();
+        if let Some(v) = disk.active {
+            parts.push(format!("{v:.0}%"));
+        }
+        if let Some(v) = disk.queue {
+            parts.push(format!("{} {v:.1}", tr!("queue", "hàng đợi")));
+        }
+        if let Some(v) = disk.latency_ms {
+            parts.push(format!("{v:.1} ms"));
+        }
+        d.line(tr!("Disk activity", "Hoạt động đĩa"), &parts.join(" · "));
+    } else {
+        d.line(tr!("Disk activity", "Hoạt động đĩa"), "—");
+    }
     if sensors {
         sensors::summary(&mut d, m, profile.limits[5]);
     }
+    sensors::recorder_summary(&mut d, m);
     d.y += d.p(6.);
     let more_y = d.y;
     if sensors::has_details(m) {
@@ -539,6 +632,7 @@ fn draw_with_limit(c: &Canvas, s: f32, m: &Monitor, available_height: i32) -> i3
             );
         }
         sensors::dashboard(&mut d, pad, footer, more_y, m);
+        sensors::flush_investigate();
         if MAX_SCROLL.get() > 0 {
             let (y, h, _) = scroll_geometry(c.h, s);
             c.fill(c.w - d.p(7.), y, d.p(4.), h, colors.dim);
@@ -814,6 +908,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             });
             overlay::reload_displays();
             return DefWindowProcW(hwnd, msg, wp, lp);
+        }
+        overlay::alerts::CALLBACK => {
+            overlay::alerts::callback(lp);
         }
         WM_HOTKEY => overlay::keyboard_menu(),
         WM_SYSCOLORCHANGE | WM_THEMECHANGED | WM_SETTINGCHANGE | WM_DWMCOLORIZATIONCOLORCHANGED => {

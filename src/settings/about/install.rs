@@ -76,7 +76,20 @@ fn stage(root: &Path) -> Option<PathBuf> {
             fs::remove_file(path).ok()?;
         }
     }
+    if let Ok(entries) = fs::read_dir(&work) {
+        for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().starts_with("started-") {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
     Some(work)
+}
+
+fn cleanup(work: &Path) {
+    for name in [SETUP, META, "apply.exe", "ready", "commit"] {
+        let _ = fs::remove_file(work.join(name));
+    }
 }
 
 pub(super) struct Handoff {
@@ -130,6 +143,7 @@ fn handoff(
     let start = Instant::now();
     while start.elapsed() < Duration::from_secs(15) {
         if child.try_wait().ok()?.is_some() {
+            cleanup(&work);
             return None;
         }
         if work.join("ready").is_file() {
@@ -140,6 +154,9 @@ fn handoff(
         }
         thread::sleep(Duration::from_millis(100));
     }
+    let _ = child.kill();
+    let _ = child.wait();
+    cleanup(&work);
     None
 }
 
@@ -213,6 +230,13 @@ fn launch(root: &Path, timeout: Duration, expected: auth::Hash) -> bool {
     if sha(&bytes) != Some(expected) {
         return false;
     }
+    if let Ok(entries) = fs::read_dir(root.join(WORK)) {
+        for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().starts_with("started-") {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
     let Ok(mut child) = Command::new(root.join(FILES[0]))
         .current_dir(root)
         .arg("--loadowl-health")
@@ -225,6 +249,7 @@ fn launch(root: &Path, timeout: Duration, expected: auth::Hash) -> bool {
     let start = Instant::now();
     while start.elapsed() < timeout {
         if !matches!(child.try_wait(), Ok(None)) {
+            let _ = fs::remove_file(&path);
             return false;
         }
         if path.is_file() {
@@ -237,6 +262,7 @@ fn launch(root: &Path, timeout: Duration, expected: auth::Hash) -> bool {
     if child.kill().is_ok() {
         let _ = child.wait();
     }
+    let _ = fs::remove_file(path);
     false
 }
 

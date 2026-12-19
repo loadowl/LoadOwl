@@ -50,7 +50,7 @@ fn tabs() -> [&'static str; 5] {
         tr!("A&bout", "Th&ông tin"),
     ]
 }
-const OPTIONS: [u32; 8] = [
+const OPTIONS: [u32; 10] = [
     POWER,
     TEMPERATURE,
     FAHRENHEIT,
@@ -59,6 +59,8 @@ const OPTIONS: [u32; 8] = [
     NETWORK,
     CORE_BARS,
     DISK_SPACE,
+    RECORDER,
+    ALERTS,
 ];
 
 #[derive(Default)]
@@ -75,6 +77,7 @@ thread_local! {
     static WINDOW:Cell<HWND>=Cell::new(HWND::default());
     static SESSION:RefCell<Session>=RefCell::new(Session::default());
     static FONTS:RefCell<Vec<Font>>=const{RefCell::new(Vec::new())};
+    static PENDING_APPS:Cell<Option<usize>>=const{Cell::new(None)};
 }
 
 pub fn dialog(msg: &MSG) -> bool {
@@ -120,7 +123,7 @@ fn scale(i: i32) -> i32 {
     unsafe { (i * GetDpiForWindow(WINDOW.get()).max(96) as i32 + 48) / 96 }
 }
 
-fn options() -> [(&'static str, &'static str); 8] {
+fn options() -> [(&'static str, &'static str); 10] {
     [
         (
             tr!("Power", "Công suất"),
@@ -178,6 +181,20 @@ fn options() -> [(&'static str, &'static str); 8] {
                 "Hiện dung lượng đã dùng và trống trên bảng điều khiển"
             ),
         ),
+        (
+            tr!("Spike recorder", "Ghi nhận đợt tăng vọt"),
+            tr!(
+                "Keep recent spikes and top apps locally (30s before/after)",
+                "Lưu các đợt tăng vọt và ứng dụng chính trên máy (30 giây trước/sau)"
+            ),
+        ),
+        (
+            tr!("Threshold alerts", "Cảnh báo ngưỡng"),
+            tr!(
+                "Notify when a critical threshold stays exceeded; requires Spike recorder",
+                "Thông báo khi vượt ngưỡng nguy cấp; cần bật Ghi nhận đợt tăng vọt"
+            ),
+        ),
     ]
 }
 unsafe fn add(id: usize, class: PCWSTR, s: &str, style: WINDOW_STYLE) -> Result<HWND> {
@@ -224,7 +241,7 @@ unsafe fn init() -> Result<()> {
         add(NOTE + i, w!("STATIC"), note, WINDOW_STYLE(0))?;
         Ok(())
     };
-    for i in [0, 1, 7, 4, 5] {
+    for i in [0, 1, 7, 4, 5, 8, 9] {
         add_option(i)?;
     }
     preferences::create()?;
@@ -350,8 +367,18 @@ unsafe fn position_controls(r: RECT) {
         width,
         scale(if matches!(page(), 0 | DISPLAYS) { 24 } else { 40 }),
     );
-    let step = if r.bottom < scale(574) { 30 } else { 33 };
-    for (i, row) in [(0, 0), (1, 1), (7, 2), (4, 3), (5, 4), (3, 8), (6, 9)] {
+    let step = if r.bottom < scale(676) { 30 } else { 33 };
+    for (i, row) in [
+        (0, 0),
+        (1, 1),
+        (7, 2),
+        (4, 3),
+        (5, 4),
+        (8, 5),
+        (9, 6),
+        (3, 10),
+        (6, 11),
+    ] {
         let y = scale(preferences::general_y(row, step));
         place(CHECK + i, scale(24), y, scale(207), scale(29));
         place(
@@ -386,6 +413,7 @@ unsafe fn setup() {
         send(CHECK + i, BM_SETCHECK, enabled(flag) as usize, 0);
     }
     let _ = EnableWindow(control(CHECK + 2), enabled(TEMPERATURE));
+    let _ = EnableWindow(control(CHECK + 9), enabled(RECORDER));
     for (i, flag) in PAGES.into_iter().enumerate() {
         show(NAV + i, flag != APPS || enabled(APPS));
         let _ = EnableWindow(control(NAV + i), flag != APPS || enabled(APPS));
@@ -506,6 +534,11 @@ unsafe fn render() {
             if let [Some(read),Some(write)]=s.data.disk{
                 status+=&format!("\n{}   ↓ {:.2} MiB/s     ↑ {:.2} MiB/s",tr!("Physical disk · system","Đĩa vật lý · hệ thống"),read/1048576.,write/1048576.);
             }
+            if let Some((used, limit)) = crate::with_monitor(|m| m.snap.commit).flatten() {
+                if limit > 0 {
+                    status += &format!("     ·     {} {:.0}%", tr!("Commit", "Bộ nhớ ảo"), used as f64 / limit as f64 * 100.0);
+                }
+            }
         (s.rows.len(),selection,status)
     });
     let mut item = LVITEMW {
@@ -538,8 +571,8 @@ pub fn preferences_changed() {
         } else {
             setup();
             preferences::show_page(page());
-            layout();
             preferences::sync();
+            layout();
         }
     }
 }
@@ -600,9 +633,13 @@ pub fn refresh() {
         return;
     }
     let changed = SESSION.with_borrow_mut(|s| {
-        let Some(worker) = &s.worker else {
+        if s.worker.is_none() {
+            // A transient thread-creation failure must retry without requiring
+            // the user to leave and reopen the Apps tab.
+            s.worker = Worker::start();
             return false;
-        };
+        }
+        let worker = s.worker.as_ref().unwrap();
         let incoming = worker.output.try_recv();
         let now = Instant::now();
         let interrupted = s.data.sampled.is_some() && !s.data.fresh_at(now);
@@ -639,7 +676,11 @@ unsafe fn command(h: HWND, id: usize, code: u32) {
     } else if page() == ABOUT && code == BN_CLICKED && about::CONTROLS.contains(&id) {
         about::click(id);
     } else if (CHECK..CHECK + OPTIONS.len()).contains(&id) && code == BN_CLICKED {
-        let ok = toggle(OPTIONS[id - CHECK]);
+        let flag = OPTIONS[id - CHECK];
+        let ok = toggle(flag);
+        if flag == RECORDER && !enabled(RECORDER) && enabled(ALERTS) {
+            let _ = toggle(ALERTS);
+        }
         apply_features();
         if !ok {
             label(
@@ -886,6 +927,37 @@ pub unsafe fn open_for(display: u64) {
     if !WINDOW.get().is_invalid() {
         preferences::sync();
     }
+}
+pub unsafe fn open_apps_for(display: u64, sort: usize) {
+    preferences::select(display);
+    PENDING_APPS.set(Some(sort));
+    open(display);
+    let Some(sort) = PENDING_APPS.take() else {
+        return;
+    };
+    if WINDOW.get().is_invalid() {
+        return;
+    }
+    if !enabled(APPS) && !toggle(APPS) {
+        label(
+            STATUS,
+            tr!(
+                "Windows could not save the change.",
+                "Windows không thể lưu thay đổi."
+            ),
+        );
+        return;
+    }
+    navigate(APPS);
+    SESSION.with_borrow_mut(|s| {
+        if let Some(view) = &mut s.view {
+            view.sort = sort;
+            view.descending = true;
+        }
+    });
+    headers();
+    render();
+    layout();
 }
 unsafe fn open(display: u64) {
     if !WINDOW.get().is_invalid() {

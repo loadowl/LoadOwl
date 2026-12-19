@@ -47,16 +47,29 @@ impl GpuStat {
     }
 }
 
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct DiskStat {
+    pub active: Option<f32>,
+    pub queue: Option<f32>,
+    pub latency_ms: Option<f32>,
+}
+
 #[derive(Clone, Default)]
 pub struct Snapshot {
     pub cpu: Option<f32>,
     pub utility: bool,
     pub cpu_mhz: f32,
+    pub cpu_perf: Option<f32>,
+    pub cpu_nominal_mhz: Option<f32>,
+    pub cpu_limited: bool,
     pub cores: Vec<f32>,
     pub cpu_pending: bool,
     pub gpu_pending: bool,
     /// Physical bytes in use and total. None if Windows has no valid sample.
     pub ram: Option<(u64, u64)>,
+    /// Commit charge in bytes (used, limit).
+    pub commit: Option<(u64, u64)>,
+    pub disk: DiskStat,
     pub processes: Option<u32>,
     pub uptime_s: u64,
     pub gpus: Vec<GpuStat>,
@@ -97,14 +110,18 @@ struct Adapter {
 pub struct Monitor {
     pub sensors: crate::sensors::Hub,
     pub network: crate::network::Network,
+    pub recorder: crate::recorder::Recorder,
     pdh: Pdh,
     adapters: Vec<Adapter>,
+    main_gpu_id: Option<windows::Win32::Foundation::LUID>,
     pub cpu_name: String,
     pub snap: Snapshot,
     pub cpu_hist: Ring,
     last_tick: Option<Instant>,
     cpu_ready: bool,
     gpu_ready: bool,
+    limit_ticks: u8,
+    battery_samples: VecDeque<(Instant, f64)>,
     refresh_at: Option<Instant>,
     pub ram_hist: Ring,
     pub gpu_hist: Vec<Ring>,
@@ -121,18 +138,29 @@ impl Monitor {
             pdh: Pdh::new(n > 0),
             sensors: Default::default(),
             network: Default::default(),
+            recorder: Default::default(),
             adapters,
+            main_gpu_id: None,
             cpu_name: cpu_name(),
             snap: Snapshot::default(),
             cpu_hist: Ring::new(),
             last_tick: None,
             cpu_ready: false,
             gpu_ready: false,
+            limit_ticks: 0,
+            battery_samples: VecDeque::new(),
             refresh_at,
             ram_hist: Ring::new(),
             gpu_hist: vec![Ring::new(); n],
             vram_hist: vec![Ring::new(); n],
         }
+    }
+
+    pub fn battery_discharge_average(&self) -> Option<f64> {
+        (!self.battery_samples.is_empty()).then(|| {
+            self.battery_samples.iter().map(|(_, w)| *w).sum::<f64>()
+                / self.battery_samples.len() as f64
+        })
     }
 
     #[cfg(test)]
@@ -162,14 +190,18 @@ impl Monitor {
                 .and_then(|i| self.adapters.get(i))
                 .map(|a| a.id),
         );
+        self.recorder.preferences_changed();
     }
 
     pub fn resume(&mut self) {
         self.network.reset();
         self.sensors.reset();
+        self.recorder.resume();
         self.last_tick = None;
         self.cpu_ready = false;
         self.gpu_ready = false;
+        self.limit_ticks = 0;
+        self.battery_samples.clear();
         self.snap = Snapshot::default();
         self.cpu_hist.clear();
         self.ram_hist.clear();
@@ -261,10 +293,22 @@ impl Monitor {
             s.cpu = self.pdh.cpu.and_then(|c| self.pdh.value(c)).and_then(cpu_percent);
             if let (Some(f), Some(p)) = (self.pdh.freq, self.pdh.perf) {
                 if let (Some(f), Some(p)) = (self.pdh.value(f), self.pdh.value(p)) {
-                    s.cpu_mhz = (f * p / 100.0) as f32;
+                    if f.is_finite() && f > 0.0 && p.is_finite() && p > 0.0 {
+                        s.cpu_nominal_mhz = Some(f as f32);
+                        s.cpu_perf = Some(p as f32);
+                        s.cpu_mhz = (f * p / 100.0) as f32;
+                    }
                 }
             }
         }
+        // Only call it performance-limited after several loaded samples below
+        // nominal speed. The caller adds thermal context when available.
+        if s.cpu.unwrap_or(0.0) >= 55.0 && s.cpu_perf.is_some_and(|p| p < 90.0) {
+            self.limit_ticks = self.limit_ticks.saturating_add(1);
+        } else {
+            self.limit_ticks = 0;
+        }
+        s.cpu_limited = self.limit_ticks >= 3;
         if let Some(c) = self.pdh.cores.filter(|_| collected && fresh) {
             let mut cores: Vec<((u32, u32), f32)> = Vec::new();
             self.pdh.each(c, |name, v| {
@@ -299,6 +343,32 @@ impl Monitor {
         };
         if unsafe { GetPerformanceInfo(&mut pi, pi.cb) }.is_ok() {
             s.processes = Some(pi.ProcessCount);
+            if pi.PageSize > 0 && pi.CommitLimit > 0 {
+                s.commit = Some((
+                    (pi.CommitTotal as u64).saturating_mul(pi.PageSize as u64),
+                    (pi.CommitLimit as u64).saturating_mul(pi.PageSize as u64),
+                ));
+            }
+        }
+        if collected {
+            s.disk.active = self
+                .pdh
+                .disk_idle
+                .and_then(|c| self.pdh.value(c))
+                .filter(|v| v.is_finite())
+                .map(|idle| (100.0 - idle).clamp(0.0, 100.0) as f32);
+            s.disk.queue = self
+                .pdh
+                .disk_queue
+                .and_then(|c| self.pdh.value(c))
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .map(|v| v as f32);
+            s.disk.latency_ms = self
+                .pdh
+                .disk_latency
+                .and_then(|c| self.pdh.value(c))
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .map(|v| (v * 1000.0) as f32);
         }
         s.uptime_s = unsafe { GetTickCount64() } / 1000;
 
@@ -371,7 +441,23 @@ impl Monitor {
                 }
             });
         }
-        s.main_gpu = (0..gpus.len()).max_by_key(|&i| gpus[i].vram_total);
+        let best = gpus
+            .iter()
+            .map(|g| g.vram_total)
+            .max()
+            .unwrap_or(0);
+        let candidates: Vec<usize> = gpus
+            .iter()
+            .enumerate()
+            .filter(|(_, g)| g.vram_total == best)
+            .map(|(i, _)| i)
+            .collect();
+        s.main_gpu = candidates
+            .iter()
+            .copied()
+            .find(|&i| Some(self.adapters[i].id) == self.main_gpu_id)
+            .or_else(|| candidates.first().copied());
+        self.main_gpu_id = s.main_gpu.map(|i| self.adapters[i].id);
         s.gpus = gpus;
 
         push(&mut self.cpu_hist, s.cpu.unwrap_or(f32::NAN));
@@ -382,7 +468,22 @@ impl Monitor {
         }
         self.sensors
             .tick(s.main_gpu.and_then(|i| self.adapters.get(i)).map(|a| a.id));
+        if let Some(info) = self.sensors.battery_info() {
+            if info.discharging {
+                if let Some(rate) = info.rate_w.filter(|w| w.is_finite() && *w > 0.0) {
+                    self.battery_samples.push_back((Instant::now(), rate));
+                    self.battery_samples
+                        .retain(|(t, _)| t.elapsed() < Duration::from_secs(30));
+                }
+            } else {
+                self.battery_samples.clear();
+            }
+        } else {
+            self.battery_samples.clear();
+        }
         self.snap = s;
+        self.recorder
+            .tick(&self.snap, &self.sensors, &self.cpu_name);
     }
 }
 
@@ -428,6 +529,9 @@ pub(crate) struct Pdh {
     cores: Option<PDH_HCOUNTER>,
     freq: Option<PDH_HCOUNTER>,
     perf: Option<PDH_HCOUNTER>,
+    disk_idle: Option<PDH_HCOUNTER>,
+    disk_queue: Option<PDH_HCOUNTER>,
+    disk_latency: Option<PDH_HCOUNTER>,
     gpu_engine: Option<PDH_HCOUNTER>,
     gpu_dedicated: Option<PDH_HCOUNTER>,
     gpu_shared: Option<PDH_HCOUNTER>,
@@ -450,6 +554,9 @@ impl Pdh {
             cores: None,
             freq: None,
             perf: None,
+            disk_idle: None,
+            disk_queue: None,
+            disk_latency: None,
             gpu_engine: None,
             gpu_dedicated: None,
             gpu_shared: None,
@@ -493,6 +600,9 @@ impl Pdh {
         pdh.set_cpu_mode(crate::features::enabled(crate::features::UTILITY));
         pdh.freq = pdh.add(w!("\\Processor Information(_Total)\\Processor Frequency"));
         pdh.perf = pdh.add(w!("\\Processor Information(_Total)\\% Processor Performance"));
+        pdh.disk_idle = pdh.add(w!("\\PhysicalDisk(_Total)\\% Idle Time"));
+        pdh.disk_queue = pdh.add(w!("\\PhysicalDisk(_Total)\\Current Disk Queue Length"));
+        pdh.disk_latency = pdh.add(w!("\\PhysicalDisk(_Total)\\Avg. Disk sec/Transfer"));
         pdh.bind_gpu(has_gpu);
         pdh
     }

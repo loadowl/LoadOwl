@@ -11,9 +11,19 @@ pub const NETWORK: u32 = 128;
 // Bits 3, 4, 8 and 9 were used by retired features.
 pub const CORE_BARS: u32 = 1 << 10;
 pub const DISK_SPACE: u32 = 1 << 11;
+pub const RECORDER: u32 = 1 << 12;
+pub const ALERTS: u32 = 1 << 13;
 pub const SENSORS: u32 = POWER | TEMPERATURE;
 const DEFAULT: u32 = SENSORS | NETWORK;
-const KNOWN: u32 = SENSORS | APPS | FAHRENHEIT | UTILITY | NETWORK | CORE_BARS | DISK_SPACE;
+const KNOWN: u32 = SENSORS
+    | APPS
+    | FAHRENHEIT
+    | UTILITY
+    | NETWORK
+    | CORE_BARS
+    | DISK_SPACE
+    | RECORDER
+    | ALERTS;
 
 // Existing native readers stay on across upgrades. These bits only mute
 // individual providers and never turn a disabled feature back on.
@@ -67,7 +77,7 @@ mod tests {
     use super::*;
     #[test]
     fn default_collectors_exclude_app_ranking_and_disk() {
-        assert_eq!(DEFAULT & (APPS | CORE_BARS | DISK_SPACE), 0);
+        assert_eq!(DEFAULT & (APPS | CORE_BARS | DISK_SPACE | RECORDER | ALERTS), 0);
         assert_eq!(SENSORS, POWER | TEMPERATURE);
         // Retired bits must never activate a different feature on upgrade.
         assert_eq!(KNOWN & (8 | 16 | 256 | 512), 0);

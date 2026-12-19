@@ -2,9 +2,9 @@
 //! shrink the graphs or overflow a short laptop display.
 use super::*;
 use crate::{
-    features::{enabled, POWER, SENSORS, TEMPERATURE},
+    features::{enabled, POWER, RECORDER, SENSORS, TEMPERATURE},
     overlay::displays::Limits,
-    sensors::{heat_level, temperature, Pin, Row, ThermalRow},
+    sensors::{heat_level, temperature, BatteryInfo, Pin, Row, ThermalRow},
 };
 use std::cell::RefCell;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -30,14 +30,49 @@ enum Action {
     Choose(usize),
     Prev,
     Next,
+    Investigate(usize),
+    Event(u64),
 }
-thread_local! {static PANEL:RefCell<Panel>=RefCell::new(Panel::default());}
+thread_local! {
+    static PANEL:RefCell<Panel>=RefCell::new(Panel::default());
+    static SELECTED_EVENT:Cell<Option<u64>>=const{Cell::new(None)};
+    static PENDING_INVESTIGATE:RefCell<Vec<(RECT, Action)>>=const{RefCell::new(Vec::new())};
+}
 
 pub(super) fn reset() {
     PANEL.replace(Panel::default());
+    SELECTED_EVENT.set(None);
+    PENDING_INVESTIGATE.with_borrow_mut(|p| p.clear());
+}
+pub(super) fn selected_event() -> Option<u64> {
+    SELECTED_EVENT.get()
 }
 pub(super) fn expanded() -> bool {
     PANEL.with_borrow(|p| p.open)
+}
+
+fn queue_target(d: &Doc, x: i32, y: i32, w: i32, h: i32, action: Action) {
+    if d.c.h > 1 && h > 0 {
+        PENDING_INVESTIGATE.with_borrow_mut(|p| {
+            p.push((
+                RECT {
+                    left: x,
+                    top: y,
+                    right: x + w,
+                    bottom: y + h,
+                },
+                action,
+            ))
+        });
+    }
+}
+
+pub(super) fn investigate(d: &Doc, x: i32, y: i32, w: i32, h: i32, sort: usize) {
+    queue_target(d, x, y, w, h, Action::Investigate(sort));
+}
+pub(super) fn flush_investigate() {
+    let pending = PENDING_INVESTIGATE.with_borrow_mut(std::mem::take);
+    PANEL.with_borrow_mut(|p| p.targets.extend(pending));
 }
 
 fn target(d: &Doc, x: i32, y: i32, w: i32, h: i32, action: Action) {
@@ -71,11 +106,26 @@ fn button(d: &Doc, x: i32, w: i32, text: &str, action: Action) {
 }
 pub(super) fn summary(d: &mut Doc, m: &Monitor, limits: Limits) {
     let hub = &m.sensors;
-    if enabled(POWER)
-        && crate::features::provider(crate::features::BATTERY)
-        && hub.battery_text() != "—"
-    {
-        d.line(tr!("Battery", "Pin"), hub.battery_text());
+    if enabled(POWER) && crate::features::provider(crate::features::BATTERY) {
+        if let Some(info) = hub.battery_info() {
+            let text = battery_detail(info, m.battery_discharge_average());
+            d.line(tr!("Battery", "Pin"), &text);
+            if enabled(RECORDER) {
+                let activity = m.recorder.battery_activity();
+                let label = if activity.is_empty() {
+                    tr!("Collecting during discharge…", "Đang thu thập khi xả pin…").into()
+                } else {
+                    activity
+                        .iter()
+                        .map(|(name, share)| format!("{name} {share:.0}%"))
+                        .collect::<Vec<_>>()
+                        .join(" · ")
+                };
+                d.line(tr!("App activity (est.)", "Hoạt động ứng dụng (ước tính)"), &label);
+            }
+        } else if hub.battery_text() != "—" {
+            d.line(tr!("Battery", "Pin"), hub.battery_text());
+        }
     }
     if enabled(POWER) {
         if let Some(row) = hub.selected(true) {
@@ -88,6 +138,84 @@ pub(super) fn summary(d: &mut Doc, m: &Monitor, limits: Limits) {
         let rows = hub.dashboard_temperatures(&m.cpu_name);
         if !rows.is_empty() {
             thermal_table(d, &rows, limits);
+        }
+    }
+}
+
+fn battery_detail(info: BatteryInfo, avg: Option<f64>) -> String {
+    let mut out = String::new();
+    if let Some(pct) = info.percent {
+        out.push_str(&format!("{pct}% · "));
+    }
+    out.push_str(if info.charging {
+        tr!("Charging", "Đang sạc")
+    } else if info.discharging {
+        tr!("Discharging", "Đang xả")
+    } else if info.ac {
+        "AC"
+    } else {
+        tr!("On battery", "Dùng pin")
+    });
+    if let Some(rate) = info.rate_w.filter(|w| w.is_finite() && *w > 0.0) {
+        out.push_str(&format!(" · {rate:.1} W"));
+    }
+    if info.discharging {
+        if let (Some(wh), Some(w)) = (
+            info.remaining_wh,
+            avg.or(info.rate_w).filter(|w| w.is_finite() && *w > 0.0),
+        ) {
+            let hours = wh / w;
+            if hours.is_finite() && hours > 0.0 && hours < 100.0 {
+                let mins = (hours * 60.0).round() as u64;
+                out.push_str(&format!(
+                    " · ~{}h {:02}m {}",
+                    mins / 60,
+                    mins % 60,
+                    tr!("left", "còn lại")
+                ));
+            }
+        }
+    }
+    out
+}
+
+pub(super) fn recorder_summary(d: &mut Doc, m: &Monitor) {
+    if !enabled(RECORDER) {
+        return;
+    }
+    d.y += d.p(10.);
+    d.c.font(&d.title);
+    d.c.text(
+        d.x,
+        d.y,
+        tr!("Spike recorder", "Ghi nhận đợt tăng vọt"),
+        d.colors.text,
+    );
+    d.y += d.p(24.);
+    let events: Vec<_> = m.recorder.events().iter().take(3).collect();
+    if events.is_empty() {
+        d.line(
+            tr!(
+                "Watching for sustained critical levels",
+                "Đang theo dõi ngưỡng nguy cấp kéo dài"
+            ),
+            "",
+        );
+        return;
+    }
+    for event in events {
+        let y = d.y;
+        let top = event
+            .top_line()
+            .unwrap_or_else(|| tr!("no app attribution", "không có ứng dụng").into());
+        let left = format!("{} · {top}", event.title());
+        d.line(&left, &event.age_text());
+        queue_target(d, d.x, y, d.w, d.p(19.), Action::Event(event.id));
+        if SELECTED_EVENT.get() == Some(event.id) {
+            for (name, value) in event.contributors(3) {
+                d.line(&name, &value);
+            }
+            d.line(&event.coverage(), "");
         }
     }
 }
@@ -165,6 +293,17 @@ fn alerts_use_celsius_and_respect_display_overrides() {
     };
     assert_eq!(heat_level(70., None, custom), 2);
     assert_eq!(heat_level(60., Some(100.), custom), 1);
+    let battery = BatteryInfo {
+        percent: Some(64),
+        discharging: true,
+        rate_w: Some(12.5),
+        remaining_wh: Some(32.0),
+        ..Default::default()
+    };
+    let text = battery_detail(battery, Some(10.0));
+    assert!(text.contains("64%"));
+    assert!(text.contains("12.5 W"));
+    assert!(text.contains("~3h 12m"));
 }
 
 pub(super) fn has_details(m: &Monitor) -> bool {
@@ -174,6 +313,7 @@ pub(super) fn has_details(m: &Monitor) -> bool {
 pub(super) fn begin_dashboard(d: &Doc) {
     if d.c.h > 1 {
         PANEL.with_borrow_mut(|p| p.targets.clear());
+        PENDING_INVESTIGATE.with_borrow_mut(|p| p.clear());
     }
 }
 
@@ -552,6 +692,20 @@ fn act(action: Action) {
             unsafe { overlay::request_exit() };
             return;
         }
+        Action::Investigate(sort) => {
+            close();
+            unsafe { overlay::dashboard_apps(ANCHOR.get(), sort) };
+            return;
+        }
+        Action::Event(id) => {
+            SELECTED_EVENT.set(if SELECTED_EVENT.get() == Some(id) {
+                None
+            } else {
+                Some(id)
+            });
+            refresh();
+            return;
+        }
         Action::Toggle => {
             let open = !expanded();
             let offset = if open {
@@ -689,9 +843,9 @@ pub(crate) unsafe fn exercise_actions(bar: HWND, exit: bool) {
         assert_eq!(
             p.targets.len(),
             if with_monitor(has_details).unwrap() {
-                3
+                6
             } else {
-                2
+                5
             }
         );
         assert_eq!(p.targets[0].1, Action::Settings);
@@ -737,7 +891,7 @@ pub(crate) unsafe fn exercise_sensors(bar: HWND) {
     detach(bar);
     toggle(bar);
     paint();
-    assert_eq!(PANEL.with_borrow(|p| p.targets.len()), 3);
+    assert_eq!(PANEL.with_borrow(|p| p.targets.len()), 6);
     let verify_size = || {
         with_monitor(|m| {
             for scale in [1., 1.25, 1.5, 2., 2.25] {

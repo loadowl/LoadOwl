@@ -21,6 +21,7 @@ fn app_totals_keep_partial_and_busiest_engine() {
     let usage = Usage {
         cpu: Some(10.),
         engines: HashMap::from([("a".into(), 20.), ("b".into(), 30.)]),
+        vram: Some(1024.),
         ..Default::default()
     };
     aggregate(&mut apps, "TEST.exe".into(), usage.clone(), Access::Partial);
@@ -31,7 +32,7 @@ fn app_totals_keep_partial_and_busiest_engine() {
     assert_eq!(app.count, 2);
     assert_eq!(
         app.usage.numbers(),
-        [Some(20.), None, None, None, Some(60.)]
+        [Some(20.), None, None, None, Some(60.), Some(2048.)]
     );
 }
 
@@ -44,12 +45,12 @@ fn readable_counters_warm_up_without_reporting_partial_access() {
     };
     let (first, access) = counts.usage(None, 0., 1., Some(40.));
     assert_eq!(access, Access::Sampling);
-    assert_eq!(first.numbers(), [None, Some(40.), None, None, None]);
+    assert_eq!(first.numbers(), [None, Some(40.), None, None, None, None]);
     let (next, access) = counts.usage(Some(&counts), 1., 1., Some(40.));
     assert_eq!(access, Access::Complete);
     assert_eq!(
         next.numbers(),
-        [Some(0.), Some(40.), Some(0.), Some(0.), None]
+        [Some(0.), Some(40.), Some(0.), Some(0.), None, None]
     );
     assert_eq!(
         counts.usage(Some(&counts), 30., 1., Some(40.)).1,
@@ -91,7 +92,9 @@ fn workload() {
     let exe = std::env::current_exe().unwrap();
     let name = exe.file_name().unwrap().to_string_lossy();
     let mut sample = || {
-        let mut rows = history.sample(Instant::now(), HashMap::new()).unwrap();
+        let mut rows = history
+            .sample(Instant::now(), HashMap::new(), HashMap::new())
+            .unwrap();
         rows.sort_by(|a, b| b.usage.cpu.partial_cmp(&a.usage.cpu).unwrap());
         let (rank, p) = rows
             .iter()
@@ -140,11 +143,15 @@ fn exited_process_drops_its_baseline() {
         .spawn()
         .unwrap();
     let pid = child.id();
-    history.sample(Instant::now(), HashMap::new()).unwrap();
+    history
+        .sample(Instant::now(), HashMap::new(), HashMap::new())
+        .unwrap();
     let key = *history.previous.keys().find(|k| k.pid == pid).unwrap();
     assert!(child.wait().unwrap().success());
     drop(child);
-    history.sample(Instant::now(), HashMap::new()).unwrap();
+    history
+        .sample(Instant::now(), HashMap::new(), HashMap::new())
+        .unwrap();
     assert!(!history.previous.contains_key(&key));
 }
 
@@ -189,8 +196,13 @@ fn worker_inventory() {
         .iter()
         .filter(|p| p.usage.gpu().is_some())
         .count();
+    let vram = current
+        .apps
+        .iter()
+        .filter(|p| p.usage.vram.is_some())
+        .count();
     println!(
-        "{valid} valid app CPU rates, {gpu} GPU rates, {} physical disk counters",
+        "{valid} valid app CPU rates, {gpu} GPU rates, {vram} VRAM readings, {} physical disk counters",
         current.disk.iter().flatten().count()
     );
     assert!(valid > 0);

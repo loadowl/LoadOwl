@@ -39,7 +39,7 @@ LoadOwl remembers your monitor setups, puts quick controls on the right-click me
 
 Prefer a portable copy? Extract the [portable ZIP](https://github.com/loadowl/LoadOwl/releases/latest/download/LoadOwl-Portable-x64.zip) into a permanent folder and run `loadowl.exe`. [Portable updates and removal](docs/GUIDE.md#upgrade-roll-back-or-remove) are manual.
 
-**Already installed Beta 3?** To get Beta 4 in the app, open **Settings → About**, enable **Include beta releases**, then choose **Check for updates → Update & restart**.
+**Already installed Beta 4?** To get Beta 5 in the app, open **Settings → About**, enable **Include beta releases**, then choose **Check for updates → Update & restart**.
 
 A ten-second welcome tip points to one widget on each launch. Two gentle pulses help you find it when Windows animations are enabled and high contrast is off. Click the tip to dismiss it or open the dashboard immediately.
 
@@ -65,13 +65,15 @@ Click the numbers beside the notification area to open the dashboard on that dis
 
 | Reading | What to look for |
 | --- | --- |
-| CPU | Busy time, processor model and clock speed. Enable per-core bars to see whether a few logical processors are doing most of the work. |
+| CPU | Busy time, processor model, effective clock and performance relative to nominal. Under sustained load a persistent drop below nominal is labeled as a clock/power or thermal limit after three samples. |
 | GPU and VRAM | Compare graphics usage with dedicated video memory and shared memory. **More sensors** breaks activity down by engine, including 3D, Copy and Compute where available. |
-| RAM | Compare physical memory in use with the amount still available. The graph shows how quickly usage is changing. |
-| System | Check process count and Windows uptime. Enable **Disk space (C:)** to see used and available capacity on your main drive. |
+| RAM | Compare physical memory in use with the amount still available, plus Windows commit charge to spot memory pressure before free RAM reaches zero. |
+| System | Check process count, Windows uptime, commit charge, and disk activity, queue length and response time. Enable **Disk space (C:)** to see used and available capacity on your main drive. |
 | Network | Read upload and download speeds in bytes per second for the selected adapter. |
-| Battery and power | See battery level, AC status and the selected power meter in watts on supported PCs. |
+| Battery and power | See battery level, AC status, the selected power meter in watts, a recent discharge average and estimated time left on battery. With **Spike recorder** enabled, see relative CPU/GPU activity for the top apps during unplugged samples; this is an activity estimate, not measured per-app watts. |
 | Temperature | Compare current CPU and GPU temperatures with their peaks since launch and known rated limits. |
+
+**Click the CPU, GPU or RAM graph** to open **Settings → Apps** directly sorted for that metric. The Apps table also shows per-app GPU utilization, dedicated VRAM, CPU, RAM and I/O. [App ranking details](docs/GUIDE.md#investigate-a-cpu-spike)
 
 **Right-click** to switch readings, load bars or sign-in startup without reopening the menu. Keep at least one reading selected. **Ctrl+Alt+Shift+L** opens the same menu on the display under the pointer when the shortcut is available.
 
@@ -99,6 +101,14 @@ Open **Settings → Taskbar → Layout** to try four designs. All four use light
 
 Sizes refer to 100% Windows scaling. [Compare all four in light and dark](docs/widget-layouts.png).
 
+## Catch intermittent spikes and alerts
+
+Turn on **Settings → General → Spike recorder** to answer “what caused the fan to spin or the PC to stall?” while you were not watching. It is off by default. LoadOwl keeps the last 30 seconds in memory and saves a snapshot when CPU, GPU, VRAM, RAM or a verified temperature stays at its critical threshold for three samples. Each event keeps 30 seconds of context before and after, plus the top apps by the affected metric.
+
+Recent events appear in the dashboard’s **Spike recorder** section. Click an event to see its top contributors and capture coverage. Up to 20 events are stored locally in `%LOCALAPPDATA%\LoadOwl\events.bin`. Turning the recorder off deletes that file. No command lines, full paths or usernames are stored.
+
+Enable **Threshold alerts** (requires Spike recorder) to show a Windows notification when a new event starts. Click the notification to open the dashboard. Alerts respect critical thresholds and a 60-second cooldown per metric.
+
 ## Settings
 
 Open **Settings** from the dashboard or the right-click menu. **General** controls what runs across the PC. **Taskbar** sets one design for all selected displays. Settings opens on the display you used, scrolls in small windows and brings the focused control into view as you press **Tab**.
@@ -108,7 +118,7 @@ Open **Settings** from the dashboard or the right-click menu. **General** contro
 ![General settings with power, temperature, network speeds, Automatic adapter selection and sign-in startup enabled](docs/settings-general.png)
 
 - **On by default** · Power, temperature, network speeds and **Start with Windows** on new profiles. You can opt out of startup during setup or in General.
-- **Off by default** · Disk space, app ranking, processor utility, CPU core bars, daily update checks and beta notifications. The **Apps** tab appears when you enable ranking.
+- **Off by default** · Disk space, app ranking, spike recorder, threshold alerts, processor utility, CPU core bars, daily update checks and beta notifications. The **Apps** tab appears when you enable ranking; threshold alerts requires the spike recorder.
 - **Language** · Follow Windows automatically or select English or Vietnamese. Unsupported Windows languages fall back to English.
 - **Upgrading** · Existing feature choices are preserved. If startup points elsewhere, **Repair startup** selects the installed copy. With portable files only, **Use this version** selects the running copy.
 
@@ -235,7 +245,7 @@ The meter reads Windows byte counters. It shows current traffic on the selected 
 
 Here, three instances of **CanvasLab.exe** together use 7.4% CPU. LoadOwl groups matching executable names, even across different folders. **Count** shows how many processes share that name. Watch the row as an export finishes to see whether CPU usage falls.
 
-**Sampling** means a rate needs another reading. **Partial** means some counters or instances are missing from the totals. **Unavailable** and **Access denied** distinguish missing readings from an explicit Windows permission refusal. Read and write rates include non-disk transfers. The physical disk totals cover the whole PC. Leaving the Apps tab or minimizing Settings discards the rankings. Restoring Settings on Apps starts fresh with the same search and sorting. [Follow a CPU spike](docs/GUIDE.md#investigate-a-cpu-spike)
+**Sampling** means a rate needs another reading. **Partial** means some counters or instances are missing from the totals. **Unavailable** and **Access denied** distinguish missing readings from an explicit Windows permission refusal. **Click the CPU, GPU or RAM graph** on the dashboard to open this table sorted for that metric. Dedicated GPU memory is shown in the **VRAM MiB** column. Read and write rates include non-disk transfers. The physical disk totals cover the whole PC. Leaving the Apps tab or minimizing Settings discards the rankings. Restoring Settings on Apps starts fresh with the same search and sorting. [Follow a CPU spike](docs/GUIDE.md#investigate-a-cpu-spike)
 
 ## Privacy and local storage
 
